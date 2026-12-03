@@ -6,6 +6,7 @@ import { requireAuth } from '../middleware/requireAuth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { attachMembership, effectivePermissions } from '../lib/membership.js';
 import { createWithPreservedId } from '../lib/idPreservingCreate.js';
+import { unreadByRecord } from '../lib/inboxNotify.js';
 import { paginationFromRequest, paginatedResponse, listPageFromRequest, listPageResponse } from '../lib/pagination.js';
 import { validateEventSchedule } from './events.js';
 
@@ -153,7 +154,8 @@ router.get('/', asyncHandler(async (req, res) => {
       select: { id: true, firstName: true, lastName: true, email: true, phone: true },
     }) : [];
     const clientById = new Map(clients.map((client) => [client.id, client]));
-    return res.json({ bookings: listPageResponse(items.map((item) => ({ ...serializeBookingLite(item), client: clientById.get(item.clientId) || null })), total, pagination) });
+    const unreadEmails = await unreadByRecord(req.membership.accountId, 'bookingId', items.map((item) => item.id));
+    return res.json({ bookings: listPageResponse(items.map((item) => ({ ...serializeBookingLite(item), client: clientById.get(item.clientId) || null, unreadEmails: unreadEmails.get(item.id) || 0 })), total, pagination) });
   }
   const pagination = paginationFromRequest(req);
   if (!pagination) return res.status(400).json({ error: 'Invalid pagination cursor.' });

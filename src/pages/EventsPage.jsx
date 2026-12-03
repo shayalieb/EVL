@@ -1,3 +1,4 @@
+import UnreadEmailBadge from '../components/UnreadEmailBadge';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useData } from '../context/DataContext';
@@ -265,6 +266,7 @@ export default function EventsPage() {
                       ) : (
                         <span>{evt.name}</span>
                       )}
+                      <UnreadEmailBadge count={evt.unreadEmails} path={`/events/${evt.id}?panel=email`} />
                     </td>
                     <td className="px-4 py-3 text-slate-600">{formatDateWithWeekday(evt.eventDate)}</td>
                     <td className="hidden sm:table-cell px-4 py-3">

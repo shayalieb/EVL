@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth, apiFetch } from '../context/AuthContext';
 import { useAgencyGroup } from '../context/AgencyGroupContext';
 import Logo from '../components/ui/Logo';
 import { BellIcon, SparkleIcon } from '../components/ui/icons';
 import { fetchReminders, completeReminder, relatedRecordPath } from '../lib/reminders';
+import { freshMessages, alertTitle, pageTitleWithCount } from '../lib/newMessageAlerts';
 import AssistantModal from '../components/AssistantModal';
 import { ASSISTANT_GUIDES } from '../lib/assistantGuides';
 import { getAssistantTrainingProgress, saveAssistantTrainingProgress } from '../lib/assistant';
@@ -54,6 +55,14 @@ export default function AppLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [inboxUnread, setInboxUnread] = useState(0);
+  const [inboxLatest, setInboxLatest] = useState([]);
+  const [alerts, setAlerts] = useState([]);
+  const [desktopAlerts, setDesktopAlerts] = useState(typeof Notification === 'undefined' ? 'unsupported' : Notification.permission);
+  const seenMessages = useRef(new Set());
+  const firstInboxCheck = useRef(true);
+  const location = useLocation();
+  const locationRef = useRef(location);
+  locationRef.current = location;
   const [reminders, setReminders] = useState([]);
   const [bellOpen, setBellOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
@@ -66,12 +75,39 @@ export default function AppLayout() {
   useEffect(() => {
     if (!can('manageBookings')) return;
     let active = true;
-    const load = () => apiFetch('/inbox/summary').then((data) => { if (active) setInboxUnread(data.unreadCount); }).catch(() => {});
+    const load = () => {
+      if (document.hidden && !firstInboxCheck.current && desktopAlerts !== 'granted') return;
+      apiFetch('/inbox/summary?latest=true').then((data) => {
+        if (!active) return;
+        setInboxUnread(data.unreadCount);
+        setInboxLatest(data.latest || []);
+        const fresh = freshMessages(data.latest || [], seenMessages.current, { first: firstInboxCheck.current });
+        firstInboxCheck.current = false;
+        // Not worth an alert when you're already looking at that page.
+        const here = locationRef.current.pathname;
+        const news = fresh.filter((item) => item.link.split('?')[0] !== here);
+        if (!news.length) return;
+        setAlerts((prev) => [...news.map((item) => ({ ...item, key: item.messageId })), ...prev].slice(0, 3));
+        if (document.hidden && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          news.slice(0, 3).forEach((item) => {
+            try { const n = new Notification(alertTitle(item), { body: item.subject || item.preview, tag: item.threadId }); n.onclick = () => { window.focus(); navigate(item.link); n.close(); }; } catch { /* some browsers only allow this from a service worker */ }
+          });
+        }
+      }).catch(() => {});
+    };
     load();
-    const timer = setInterval(load, 60000);
+    const timer = setInterval(load, 30000);
     window.addEventListener('inbox-changed', load);
-    return () => { active = false; clearInterval(timer); window.removeEventListener('inbox-changed', load); };
-  }, [can]);
+    window.addEventListener('focus', load);
+    return () => { active = false; clearInterval(timer); window.removeEventListener('inbox-changed', load); window.removeEventListener('focus', load); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [can, desktopAlerts]);
+
+  useEffect(() => {
+    const base = document.title;
+    document.title = pageTitleWithCount(base, inboxUnread);
+    return () => { document.title = pageTitleWithCount(document.title, 0); };
+  }, [inboxUnread]);
 
   useEffect(() => {
     let cancelled = false;
@@ -198,6 +234,21 @@ export default function AppLayout() {
 
   return (
     <div className="min-h-screen sm:h-[100dvh] bg-slate-50 flex flex-col">
+      {alerts.length > 0 && (
+        <div aria-live="polite" data-testid="new-message-alerts" className="fixed bottom-4 right-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2">
+          {alerts.map((a) => (
+            <div key={a.key} data-testid="new-message-alert" className="rounded-xl border border-indigo-200 bg-white p-3 shadow-lg">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 text-sm font-semibold text-slate-800">{alertTitle(a)}</div>
+                <button type="button" aria-label="Dismiss" onClick={() => setAlerts((prev) => prev.filter((x) => x.key !== a.key))} className="text-slate-400 hover:text-slate-600">×</button>
+              </div>
+              <div className="mt-0.5 truncate text-xs text-slate-500">{a.label}</div>
+              {(a.subject || a.preview) && <div className="mt-1 line-clamp-2 text-xs text-slate-600">{a.subject || a.preview}</div>}
+              <Link to={a.link} onClick={() => setAlerts((prev) => prev.filter((x) => x.key !== a.key))} className="mt-2 inline-block text-xs font-semibold text-indigo-600 hover:text-indigo-700">Open →</Link>
+            </div>
+          ))}
+        </div>
+      )}
       <a href="#main-content" onClick={() => requestAnimationFrame(() => document.getElementById('main-content')?.focus())} className="fixed left-3 top-3 z-[100] -translate-y-20 focus:translate-y-0 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-lg">
         Skip to main content
       </a>
@@ -271,13 +322,26 @@ export default function AppLayout() {
               <div className="fixed inset-0 z-10" onClick={() => setBellOpen(false)} />
               <div className="absolute right-0 mt-2 w-80 bg-white rounded-lg shadow-lg border border-slate-100 z-20 overflow-hidden" role="dialog" aria-label="Reminder notifications">
                 <div className="px-4 py-3 border-b border-slate-100 text-sm font-semibold text-slate-700">Reminders</div>
+                {inboxLatest.length > 0 && (
+                  <div data-testid="bell-new-messages" className="border-b border-slate-100 bg-indigo-50/40">
+                    <div className="px-4 pt-2 text-[11px] font-bold uppercase tracking-wide text-indigo-700">New messages · {inboxUnread}</div>
+                    {inboxLatest.map((m) => (
+                      <Link key={m.messageId} to={m.link} onClick={() => setBellOpen(false)} data-testid="bell-new-message" className="block px-4 py-2 hover:bg-indigo-50">
+                        <div className="truncate text-xs font-semibold text-slate-600">{m.label}</div>
+                        <div className="truncate text-sm text-slate-800">{m.from}{m.subject ? ` — ${m.subject}` : ''}</div>
+                        <div className="truncate text-xs text-slate-500">{m.preview}</div>
+                      </Link>
+                    ))}
+                    {desktopAlerts === 'default' && <button type="button" data-testid="enable-desktop-alerts" onClick={() => Notification.requestPermission().then(setDesktopAlerts)} className="px-4 pb-2 text-xs font-semibold text-indigo-600 hover:text-indigo-700">Also alert me on this computer when a message arrives</button>}
+                  </div>
+                )}
                 {pendingReminders.length === 0 ? (
                   <div className="px-4 py-6 text-sm text-slate-400 text-center">No reminders</div>
                 ) : (
                   <div className="max-h-80 overflow-y-auto divide-y divide-slate-50">
                     {pendingReminders.slice(0, 8).map((r) => {
                       const overdue = new Date(r.remindAt) <= new Date();
-                      const path = relatedRecordPath(r);
+                      const path = (r.relatedType === 'inbox' && inboxLatest.find((m) => m.threadId === r.relatedId)?.link) || relatedRecordPath(r);
                       const body = (
                         <div className="min-w-0 flex-1">
                           {r.relatedName && (

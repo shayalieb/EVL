@@ -161,3 +161,53 @@ test('record email: send from a booking and an event with CC, conversations stay
   assert.equal((await send('GET', '/api/record-email/event/em-e1/count', { cookie: cookieB })).status, 404);
   assert.equal((await send('GET', '/api/record-email/booking/em-b1')).status, 401);
 });
+
+test('notifications: new texts and emails raise a descriptive notification, a summary that links to the record, and list badges', { timeout: 120_000 }, async () => {
+  await resetAllTables(prisma);
+  const a = await seedTenant(rawPrisma, 'A', 'band_orchestra');
+  const cookie = await login(a);
+  const clientId = a.ids.get('Client');
+  const accountId = (await rawPrisma.client.findUnique({ where: { id: clientId } })).accountId;
+  await rawPrisma.client.update({ where: { id: clientId }, data: { firstName: 'Casey', lastName: 'Client', phone: '(555) 123-0001', phoneNormalized: '5551230001', smsConsentStatus: 'opted_in' } });
+  await rawPrisma.messagingProfile.deleteMany({ where: { accountId } });
+  await rawPrisma.messagingProfile.create({ data: { accountId, status: 'active', phoneNumber: '+15550001111' } });
+  await rawPrisma.reminder.deleteMany({ where: { accountId, ruleKey: 'inbox-unread' } });
+
+  // An incoming text raises the same notification email does, naming who wrote.
+  assert.equal(await twilioWebhook('/api/webhooks/twilio/sms/inbound', { From: '+15551230001', To: '+15550001111', Body: 'Are you free Saturday?', MessageSid: 'SMnotify1' }), 200);
+  const reminder = await rawPrisma.reminder.findFirst({ where: { accountId, ruleKey: 'inbox-unread' } });
+  assert.equal(reminder.note, 'New text message from Casey Client');
+  assert.equal(reminder.completedAt, null);
+
+  // A booking and an event each get a reply waiting.
+  assert.equal((await send('POST', '/api/bookings', { cookie, body: { id: 'nt-b1', eventName: 'Smith wedding', clientId } })).status, 201);
+  assert.equal((await send('POST', '/api/events', { cookie, body: { id: 'nt-e1', name: 'Gala night', clientId } })).status, 201);
+  const mkThread = (extra, subject) => rawPrisma.inboxThread.create({ data: { accountId, contactEmail: 'casey@example.test', subject, ...extra, messages: { create: { direction: 'inbound', fromAddress: 'casey@example.test', toAddress: 'hello@x.test', subject, body: '<p>Can we <b>talk</b> about the date?</p>', deliveryStatus: 'received' } } } });
+  await mkThread({ bookingId: 'nt-b1' }, 'Date question');
+  await mkThread({ eventId: 'nt-e1' }, 'Load-in');
+
+  const summary = await send('GET', '/api/inbox/summary?latest=true', { cookie });
+  assert.equal(summary.json.unreadCount, 3);
+  const byFrom = new Map(summary.json.latest.map((m) => [m.subject || m.channel, m]));
+  assert.equal(byFrom.get('Date question').link, '/bookings/nt-b1?panel=email');
+  assert.match(byFrom.get('Date question').label, /^Booking · Smith wedding/);
+  assert.equal(byFrom.get('Load-in').link, '/events/nt-e1?panel=email');
+  assert.equal(byFrom.get('Load-in').preview, 'Can we talk about the date?');
+  const text = summary.json.latest.find((m) => m.channel === 'sms');
+  assert.equal(text.link, `/clients/${clientId}?tab=messages&channel=sms`);
+  assert.equal(text.from, '+15551230001');
+  assert.equal((await send('GET', '/api/inbox/summary', { cookie })).json.latest.length, 0, 'the light summary skips the list');
+
+  // Rows in the lists carry an unread count.
+  const bookings = await send('GET', '/api/bookings?page=1&pageSize=50', { cookie });
+  assert.equal(bookings.json.bookings.items.find((b) => b.id === 'nt-b1').unreadEmails, 1);
+  const events = await send('GET', '/api/events?page=1&pageSize=50', { cookie });
+  assert.equal(events.json.events.items.find((e) => e.id === 'nt-e1').unreadEmails, 1);
+
+  // Reading it clears the badge.
+  const view = await send('GET', '/api/record-email/booking/nt-b1', { cookie });
+  const csrf = cookie.split('; ').find((c) => c.startsWith('csrf_token='))?.split('=')[1];
+  await fetch(`${baseUrl}/api/inbox/${view.json.messages[0].threadId}/read`, { method: 'POST', headers: { cookie, 'x-csrf-token': csrf, 'content-type': 'application/json', 'x-forwarded-for': ip() }, body: JSON.stringify({ messageIds: [view.json.messages[0].id] }) });
+  const after = await send('GET', '/api/bookings?page=1&pageSize=50', { cookie });
+  assert.equal(after.json.bookings.items.find((b) => b.id === 'nt-b1').unreadEmails, 0);
+});

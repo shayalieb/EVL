@@ -1,11 +1,23 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { fetchRecordEmailCount } from '../lib/clientMessages';
 import RecordEmailPanel from './RecordEmailPanel';
 
 // "Email" button for a booking or event header. Opens a drawer with that
 // record's email conversations and a composer, reachable from any tab.
 export default function EmailButton({ type, id, name, className = '' }) {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  // A notification link (?panel=email) lands here with the drawer already open.
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('panel') !== 'email') return;
+    setOpen(true);
+    params.delete('panel');
+    navigate({ pathname: location.pathname, search: params.toString() ? `?${params}` : '' }, { replace: true });
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search]);
   const [count, setCount] = useState(null);
   const refresh = useCallback(async () => {
     if (!id) return;

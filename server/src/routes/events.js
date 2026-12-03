@@ -6,6 +6,7 @@ import { requireAuth } from '../middleware/requireAuth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { attachMembership, effectivePermissions } from '../lib/membership.js';
 import { createWithPreservedId } from '../lib/idPreservingCreate.js';
+import { unreadByRecord } from '../lib/inboxNotify.js';
 import { paginationFromRequest, paginatedResponse, listPageFromRequest, listPageResponse } from '../lib/pagination.js';
 import { randomUUID } from 'node:crypto';
 import { dollarsToCents } from '../lib/financialLedger.js';
@@ -214,7 +215,8 @@ router.get('/', asyncHandler(async (req, res) => {
         prisma.event.count({ where }),
       ]);
     }
-    return res.json({ events: listPageResponse(items.map(serializeEventLite), total, pagination) });
+    const unreadEmails = await unreadByRecord(req.membership.accountId, 'eventId', items.map((item) => item.id));
+    return res.json({ events: listPageResponse(items.map((item) => ({ ...serializeEventLite(item), unreadEmails: unreadEmails.get(item.id) || 0 })), total, pagination) });
   }
   const pagination = paginationFromRequest(req);
   if (!pagination) return res.status(400).json({ error: 'Invalid pagination cursor.' });

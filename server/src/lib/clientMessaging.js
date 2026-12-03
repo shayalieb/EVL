@@ -1,6 +1,7 @@
 import { prisma } from './prisma.js';
 import { normalizeE164, displayPhone } from './phoneNumber.js';
 import { plainEmailHtml } from './inboxContent.js';
+import { raiseUnreadReminder } from './inboxNotify.js';
 import { sendSms, sendWhatsApp, smsProviderConfigured } from './twilioSms.js';
 
 export const TEXT_CHANNELS = ['sms', 'whatsapp'];
@@ -136,6 +137,7 @@ export async function recordInboundClientText({ accountId, profileId, channel, f
       prisma.inboxThread.update({ where: { id: thread.id }, data: { lastMessageAt: new Date(), archivedAt: null } }),
       prisma.messagingProfile.update({ where: { id: profileId }, data: { currentPeriodCount: { increment: 1 } } }),
     ]);
-  } catch (error) { if (error.code !== 'P2002') throw error; }
+  } catch (error) { if (error.code === 'P2002') return { clientId: client.id }; throw error; }
+  await raiseUnreadReminder(thread, { from: `${client.firstName} ${client.lastName}`.trim() || from, channel }).catch((error) => console.error('Could not raise inbox notification:', error));
   return { clientId: client.id };
 }

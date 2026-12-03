@@ -5,7 +5,7 @@ import multer from 'multer';
 import { requireCsrfHeader } from '../lib/csrf.js';
 import { prisma } from '../lib/prisma.js';
 import { requireAuth } from '../middleware/requireAuth.js';
-import { attachMembership } from '../lib/membership.js';
+import { attachMembership, effectivePermissions } from '../lib/membership.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { emailSendLimiter, requireEmailSendPermission } from '../lib/emailSendPolicy.js';
 import { resolveFromHeader, resolveReplyDomain, sendMail, buildActionEmailHtml } from '../lib/mailer.js';
@@ -23,8 +23,35 @@ const unread = { direction: 'inbound', readAt: null };
 const ownedThread = (req) => prisma.inboxThread.findFirst({ where: { id: req.params.id, accountId: req.membership.accountId } });
 
 router.get('/summary', asyncHandler(async (req, res) => {
-  const unreadCount = await prisma.inboxMessage.count({ where: { ...unread, thread: { accountId: req.membership.accountId, archivedAt: null } } });
-  res.json({ unreadCount });
+  const accountId = req.membership.accountId;
+  const unreadCount = await prisma.inboxMessage.count({ where: { ...unread, thread: { accountId, archivedAt: null } } });
+  if (req.query.latest !== 'true' || !unreadCount) return res.json({ unreadCount, latest: [] });
+  // The newest conversations waiting on you, each with the page it belongs to,
+  // so a notification can open the booking/event/client instead of the inbox.
+  const threads = await prisma.inboxThread.findMany({
+    where: { accountId, archivedAt: null, messages: { some: unread } }, orderBy: { lastMessageAt: 'desc' }, take: 5,
+    select: { id: true, channel: true, contactEmail: true, contactPhone: true, subject: true, bookingId: true, eventId: true, clientId: true,
+      messages: { where: unread, orderBy: { createdAt: 'desc' }, take: 1, select: { id: true, fromAddress: true, subject: true, body: true, createdAt: true } },
+      _count: { select: { messages: { where: unread } } } },
+  });
+  const perms = effectivePermissions(req.membership);
+  const ids = (key) => [...new Set(threads.map((t) => t[key]).filter(Boolean))];
+  const [bookings, events, clients] = await Promise.all([
+    perms.viewBookings && ids('bookingId').length ? prisma.booking.findMany({ where: { accountId, id: { in: ids('bookingId') } }, select: { id: true, eventName: true } }) : [],
+    perms.viewEvents && ids('eventId').length ? prisma.event.findMany({ where: { accountId, id: { in: ids('eventId') } }, select: { id: true, name: true } }) : [],
+    perms.viewClients && ids('clientId').length ? prisma.client.findMany({ where: { accountId, id: { in: ids('clientId') } }, select: { id: true, firstName: true, lastName: true } }) : [],
+  ]);
+  const booking = new Map(bookings.map((b) => [b.id, b.eventName || 'Untitled booking']));
+  const event = new Map(events.map((e) => [e.id, e.name || 'Untitled event']));
+  const client = new Map(clients.map((c) => [c.id, `${c.firstName} ${c.lastName}`.trim()]));
+  res.json({ unreadCount, latest: threads.filter((t) => t.messages[0]).map((t) => {
+    const m = t.messages[0];
+    const where = booking.has(t.bookingId) ? { label: `Booking · ${booking.get(t.bookingId)}`, link: `/bookings/${encodeURIComponent(t.bookingId)}?panel=email` }
+      : event.has(t.eventId) ? { label: `Event · ${event.get(t.eventId)}`, link: `/events/${encodeURIComponent(t.eventId)}?panel=email` }
+      : client.has(t.clientId) ? { label: `Client · ${client.get(t.clientId)}`, link: `/clients/${encodeURIComponent(t.clientId)}?tab=messages${t.channel !== 'email' ? `&channel=${t.channel}` : ''}` }
+        : { label: 'Inbox', link: `/inbox?thread=${encodeURIComponent(t.id)}` };
+    return { threadId: t.id, messageId: m.id, channel: t.channel, from: t.channel === 'email' ? m.fromAddress : t.contactPhone, subject: t.channel === 'email' ? m.subject : '', preview: noteHtmlToText(m.body).slice(0, 140), at: m.createdAt, unread: t._count.messages, ...where };
+  }) });
 }));
 router.get('/', asyncHandler(async (req, res) => {
   const page = Math.max(0, Math.min(100000, Number.parseInt(req.query.page, 10) || 0));

@@ -1,3 +1,4 @@
+import UnreadEmailBadge from '../components/UnreadEmailBadge';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useData } from '../context/DataContext';
@@ -470,6 +471,7 @@ export default function BookingsPage() {
                       ) : (
                         b.eventName || <span className="text-slate-300">—</span>
                       )}
+                      <UnreadEmailBadge count={b.unreadEmails} path={`/bookings/${b.id}?panel=email`} />
                     </td>
                     <td className="hidden sm:table-cell px-4 py-3">
                       {b.nextFollowUpDate ? (
