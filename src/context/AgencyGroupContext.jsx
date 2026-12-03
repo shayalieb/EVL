@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import { listAgencyGroups } from '../lib/agencyGroups';
@@ -17,6 +17,12 @@ export function AgencyGroupProvider({ children }) {
   const [selectedGroupId, setSelectedGroupIdState] = useState('');
   const [loading, setLoading] = useState(isAgency);
   const [initialized, setInitialized] = useState(false);
+  // react-router's navigate() changes identity on every route change. Listing it as a
+  // dependency re-fetched the groups on each click and re-ran the selection logic, which
+  // is how the chosen group used to get forgotten. The ref keeps the latest function
+  // without making the effects below depend on it.
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
 
   useEffect(() => {
     if (!isAgency) {
@@ -42,7 +48,7 @@ export function AgencyGroupProvider({ children }) {
         if (valid && !new URLSearchParams(window.location.search).has('groupId') && SCOPED_PATHS.has(window.location.pathname)) {
           const params = new URLSearchParams(window.location.search);
           params.set('groupId', valid);
-          navigate(`${window.location.pathname}?${params.toString()}`, { replace: true });
+          navigateRef.current(`${window.location.pathname}?${params.toString()}`, { replace: true });
         }
       })
       .catch(() => {
@@ -52,18 +58,32 @@ export function AgencyGroupProvider({ children }) {
         if (!cancelled) { setLoading(false); setInitialized(true); }
       });
     return () => { cancelled = true; };
-  }, [isAgency, navigate, storageKey]);
+  }, [isAgency, storageKey]);
 
   useEffect(() => {
     if (!isAgency || loading || !initialized || !SCOPED_PATHS.has(location.pathname)) return;
-    if (requestedGroupId && groups.some((group) => group.id === requestedGroupId)) {
-      setSelectedGroupIdState(requestedGroupId);
-      window.localStorage.setItem(storageKey, requestedGroupId);
-    } else if (!requestedGroupId) {
+    if (requestedGroupId) {
+      if (groups.some((group) => group.id === requestedGroupId)) {
+        setSelectedGroupIdState(requestedGroupId);
+        window.localStorage.setItem(storageKey, requestedGroupId);
+      }
+      return;
+    }
+    // A scoped page was opened without ?groupId= (a plain link, the back button, a redirect
+    // after saving). The chosen group sticks: put it back in the address instead of
+    // forgetting it. Only choosing "All groups" clears it, and that removes the stored value
+    // before navigating, so it is not restored here.
+    const stored = window.localStorage.getItem(storageKey) || '';
+    if (stored && groups.some((group) => group.id === stored)) {
+      setSelectedGroupIdState(stored);
+      const params = new URLSearchParams(location.search);
+      params.set('groupId', stored);
+      navigateRef.current(`${location.pathname}?${params.toString()}`, { replace: true });
+    } else {
       setSelectedGroupIdState('');
       window.localStorage.removeItem(storageKey);
     }
-  }, [groups, initialized, isAgency, loading, location.pathname, requestedGroupId, storageKey]);
+  }, [groups, initialized, isAgency, loading, location.pathname, location.search, requestedGroupId, storageKey]);
 
   const pathFor = useCallback((path, groupId = selectedGroupId) => {
     if (!isAgency || !SCOPED_PATHS.has(path) || !groupId) return path;

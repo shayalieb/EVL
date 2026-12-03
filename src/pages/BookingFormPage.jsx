@@ -612,6 +612,13 @@ export default function BookingFormPage() {
   const [contractTerms, setContractTerms] = useState('');
 
   const client = clients.find((c) => c.id === form.clientId);
+  // The selected managed group is restored into the address just after a new booking opens
+  // without it. Pick it up here so the group field is not left blank.
+  const requestedGroupId = initialTabSearchParams.get('groupId') || '';
+  useEffect(() => {
+    if (isEditing || !requestedGroupId) return;
+    setForm((f) => (f.groupId ? f : { ...f, groupId: requestedGroupId }));
+  }, [isEditing, requestedGroupId]);
   const autoSaveSkipRef = useRef(true);
   const bookingSaveChainRef = useRef(Promise.resolve());
   const autoCreatedEventRef = useRef(false);

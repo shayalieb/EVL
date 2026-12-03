@@ -281,6 +281,13 @@ export default function EventFormPage() {
   const isAdminOrOwner = role === 'owner' || role === 'admin';
 
   const [form, setForm] = useState(() => ({ ...emptyForm(), groupId: searchParams.get('groupId') || '' }));
+  // The selected managed group is restored into the address just after a new event opens
+  // without it. Pick it up here so the group field is not left blank.
+  const requestedGroupId = searchParams.get('groupId') || '';
+  useEffect(() => {
+    if (isEditing || !requestedGroupId) return;
+    setForm((f) => (f.groupId ? f : { ...f, groupId: requestedGroupId }));
+  }, [isEditing, requestedGroupId]);
   const businessInfo = useAgencyBranding(form.groupId, currentUser?.businessInfo, currentUser?.planTier === 'agency');
   const [addingType, setAddingType] = useState(false);
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
