@@ -42,7 +42,7 @@ export async function prepareInboxMail({ tracking, from, to, subject, html }, db
   // Transactional messages contain bearer sign/pay tokens. Preserve the
   // readable content without retaining those secure links in shared history.
   const message = await db.inboxMessage.create({ data: {
-    threadId: thread.id, direction: 'outbound', fromAddress: from, toAddress: email, subject: subject.slice(0, 500),
+    threadId: thread.id, direction: 'outbound', sentByUserId: tracking.sentByUserId || null, readAt: new Date(), fromAddress: from, toAddress: email, subject: subject.slice(0, 500),
     body: tracking.body ? inboxHtml(tracking.body) : outboundHistoryHtml(html),
     attachments: tracking.storedAttachments?.length ? { create: tracking.storedAttachments } : undefined,
   } });

@@ -1,5 +1,6 @@
 import { withSerializableTransaction } from '../lib/serializableTransaction.js';
 import { Router } from 'express';
+import { publicApiBase } from './messaging.js';
 import multer from 'multer';
 import { requireCsrfHeader } from '../lib/csrf.js';
 import { prisma } from '../lib/prisma.js';
@@ -10,6 +11,8 @@ import { emailSendLimiter, requireEmailSendPermission } from '../lib/emailSendPo
 import { resolveFromHeader, resolveReplyDomain, sendMail, buildActionEmailHtml } from '../lib/mailer.js';
 import { plainEmailHtml } from '../lib/inboxContent.js';
 import { getResendClient } from '../lib/resend.js';
+import { sanitizeNoteHtml, noteHtmlToText } from '../lib/richNote.js';
+import { sendClientText, MessagingError } from '../lib/clientMessaging.js';
 
 const router = Router();
 router.use(requireAuth, asyncHandler(attachMembership), requireEmailSendPermission);
@@ -28,7 +31,7 @@ router.get('/', asyncHandler(async (req, res) => {
   const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 200) : '';
   const where = { accountId: req.membership.accountId, ...(req.query.archived === 'true' ? { archivedAt: { not: null } } : { archivedAt: null }),
     ...(req.query.unread === 'true' ? { messages: { some: unread } } : {}),
-    ...(search ? { OR: [{ subject: { contains: search, mode: 'insensitive' } }, { contactEmail: { contains: search, mode: 'insensitive' } }] } : {}),
+    ...(search ? { OR: [{ subject: { contains: search, mode: 'insensitive' } }, { contactEmail: { contains: search, mode: 'insensitive' } }, { contactPhone: { contains: search.replace(/[^\d+]/g, '') || '\u0000', mode: 'insensitive' } }] } : {}),
   };
   const threads = await prisma.inboxThread.findMany({ where, orderBy: [{ lastMessageAt: 'desc' }, { id: 'desc' }], skip: page * 50, take: 51,
     include: { _count: { select: { messages: { where: unread } } } },
@@ -83,19 +86,33 @@ router.post('/:id/reply', requireCsrfHeader, emailSendLimiter, asyncHandler(asyn
 }), upload.array('attachments', 3), asyncHandler(async (req, res) => {
   const thread = await ownedThread(req);
   if (!thread) return res.status(404).json({ error: 'Conversation not found.' });
-  const body = typeof req.body.body === 'string' ? req.body.body.trim() : '';
-  if (!body || body.length > 50000) return res.status(400).json({ error: 'Enter a reply of at most 50,000 characters.' });
+  const richHtml = typeof req.body.bodyHtml === 'string' && req.body.bodyHtml.trim() ? sanitizeNoteHtml(req.body.bodyHtml.slice(0, 100000)) : '';
+  const body = richHtml ? noteHtmlToText(richHtml) : (typeof req.body.body === 'string' ? req.body.body.trim() : '');
+  if (!body || body.length > 50000 || richHtml.length > 50000) return res.status(400).json({ error: 'Enter a reply of at most 50,000 characters.' });
+  // Text and WhatsApp conversations reply over the same channel they came in on.
+  if (thread.channel === 'sms' || thread.channel === 'whatsapp') {
+    const client = thread.clientId ? await prisma.client.findFirst({ where: { id: thread.clientId, accountId: thread.accountId } }) : null;
+    if (!client) return res.status(409).json({ error: 'Link this conversation to a client before replying.' });
+    try {
+      const publicBase = publicApiBase(req);
+      await sendClientText({ accountId: thread.accountId, userId: req.session.userId, client, channel: thread.channel, body, publicBase });
+      return res.json({ ok: true });
+    } catch (error) {
+      if (error instanceof MessagingError) return res.status(error.status).json({ error: error.message, code: error.code });
+      throw error;
+    }
+  }
   const domain = await resolveReplyDomain(thread.accountId);
   if (!domain) return res.status(409).json({ error: 'Configure a receiving domain in Email Domain settings before replying from the inbox.' });
   const accountData = await prisma.accountData.findUnique({ where: { accountId: thread.accountId } });
   const businessInfo = accountData?.data?.businessInfo || {};
   const from = await resolveFromHeader({ accountId: thread.accountId, fromName: businessInfo.name, localPart: 'hello' });
   const files = req.files || [];
-  const htmlBody = plainEmailHtml(body);
+  const htmlBody = richHtml || plainEmailHtml(body);
   const result = await sendMail({ from, to: thread.contactEmail, subject: /^re:/i.test(thread.subject) ? thread.subject : `Re: ${thread.subject}`,
     html: buildActionEmailHtml({ businessInfo, bodyHtml: htmlBody }),
     attachments: files.map((f) => ({ filename: f.originalname, content: f.buffer, contentType: f.mimetype })),
-    tracking: { accountId: thread.accountId, threadId: thread.id, body: htmlBody, storedAttachments: files.map((f) => ({ filename: f.originalname, contentType: f.mimetype, size: f.size, data: f.buffer })) },
+    tracking: { accountId: thread.accountId, sentByUserId: req.session.userId, threadId: thread.id, body: htmlBody, storedAttachments: files.map((f) => ({ filename: f.originalname, contentType: f.mimetype, size: f.size, data: f.buffer })) },
   });
   res.json({ ok: true, replyTrackingActive: result.replyTrackingActive });
 }));

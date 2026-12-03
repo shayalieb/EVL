@@ -211,7 +211,7 @@ test('security: tripwire — the browser never injects unsanitised HTML', () => 
   const writes = lines.filter(({ line }) => /\.(innerHTML|outerHTML)\s*=[^=]|insertAdjacentHTML|document\.write\(/.test(line)).map(({ where }) => where.split(':')[0]);
   // Rich-text editors that load the account's own template/draft text. Every value merged into those
   // bodies is escaped in src/lib/mergeFields.js, and the browser XSS test proves it end to end.
-  const editors = new Set(['src/components/SetListEmailModal.jsx', 'src/components/PrepEmailModal.jsx', 'src/components/StagePlotEmailModal.jsx', 'src/components/EmailPreviewModal.jsx', 'src/pages/EmailTemplatesPage.jsx']);
+  const editors = new Set(['src/components/SetListEmailModal.jsx', 'src/components/PrepEmailModal.jsx', 'src/components/StagePlotEmailModal.jsx', 'src/components/EmailPreviewModal.jsx', 'src/pages/EmailTemplatesPage.jsx', 'src/components/RichNoteEditor.jsx']);
   assert.deepEqual([...new Set(writes)].filter((file) => !editors.has(file)), [], 'a new innerHTML write needs a review');
   assert.deepEqual(lines.filter(({ line }) => /\beval\(|new Function\(/.test(line)).map(({ where }) => where), []);
 });

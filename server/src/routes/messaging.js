@@ -5,7 +5,13 @@ import { asyncHandler } from '../lib/asyncHandler.js';
 import { attachMembership, effectivePermissions, requireRole } from '../lib/membership.js';
 import { createRateLimiter } from '../lib/rateLimiter.js';
 import { normalizeE164, displayPhone } from '../lib/phoneNumber.js';
-import { sendSms, smsProviderConfigured, validateTwilioSignature } from '../lib/twilioSms.js';
+import { sendSms, smsProviderConfigured, validateTwilioSignature, stripWhatsAppPrefix } from '../lib/twilioSms.js';
+import { recordInboundClientText, TWILIO_STATUS } from '../lib/clientMessaging.js';
+
+// Base URL Twilio should call back. Production requires API_PUBLIC_URL; the Host fallback is for local development only.
+export function publicApiBase(req) {
+  return process.env.API_PUBLIC_URL?.replace(/\/$/, '') || `${req.protocol}://${req.get('host')}`;
+}
 
 const router = Router();
 router.use(requireAuth, asyncHandler(attachMembership));
@@ -70,7 +76,7 @@ router.post('/send', sendLimiter, asyncHandler(async (req, res) => {
   const thread = await prisma.emailThread.upsert({ where: { accountId_eventId_contractorId: { accountId: req.membership.accountId, eventId, contractorId } }, update: { contractorEmail: contractor.email || '' }, create: { accountId: req.membership.accountId, eventId, contractorId, contractorEmail: contractor.email || '' } });
   const message = await prisma.emailMessage.create({ data: { threadId: thread.id, direction: 'outbound', channel: 'sms', fromAddress: profile.phoneNumber, toAddress: to, subject: 'Text message', body, sentByUserId: req.session.userId, provider: profile.provider, deliveryStatus: 'queued' } });
   try {
-    const publicBase = process.env.API_PUBLIC_URL?.replace(/\/$/, '') || `${req.protocol}://${req.get('host')}`;
+    const publicBase = publicApiBase(req);
     const sent = await sendSms({ from: profile.phoneNumber, to, body, messagingServiceSid: profile.messagingServiceSid, statusCallback: `${publicBase}/api/webhooks/twilio/sms/status` });
     const updated = await prisma.$transaction(async (tx) => {
       const saved = await tx.emailMessage.update({ where: { id: message.id }, data: { providerMessageId: sent.id, deliveryStatus: STATUS_MAP[sent.status] || 'queued' } });
@@ -101,12 +107,27 @@ function requireValidTwilio(req, res, next) {
   }
 }
 
-publicMessagingRouter.post('/twilio/sms/status', requireValidTwilio, asyncHandler(async (req, res) => {
-  const status = STATUS_MAP[req.body.MessageStatus] || 'sent';
+async function recordDeliveryStatus(req, res) {
+  const status = TWILIO_STATUS[req.body.MessageStatus] || STATUS_MAP[req.body.MessageStatus] || 'sent';
   const data = { deliveryStatus: status };
   if (status === 'delivered') data.deliveredAt = new Date();
   if (status === 'failed') { data.failedAt = new Date(); data.failureCode = String(req.body.ErrorCode || 'delivery_failed'); }
   await prisma.emailMessage.updateMany({ where: { provider: 'twilio', providerMessageId: req.body.MessageSid }, data });
+  // Client conversations live in the inbox, which tracks status but not timestamps.
+  await prisma.inboxMessage.updateMany({ where: { providerMessageId: req.body.MessageSid, direction: 'outbound', channel: { in: ['sms', 'whatsapp'] } }, data: { deliveryStatus: status } });
+  res.type('text/xml').send('<Response></Response>');
+}
+publicMessagingRouter.post('/twilio/sms/status', requireValidTwilio, asyncHandler(recordDeliveryStatus));
+publicMessagingRouter.post('/twilio/whatsapp/status', requireValidTwilio, asyncHandler(recordDeliveryStatus));
+
+// A client writing on WhatsApp. The "To" side is the account's approved WhatsApp sender.
+publicMessagingRouter.post('/twilio/whatsapp/inbound', requireValidTwilio, asyncHandler(async (req, res) => {
+  const to = normalizeE164(stripWhatsAppPrefix(req.body.To));
+  const from = normalizeE164(stripWhatsAppPrefix(req.body.From));
+  const body = String(req.body.Body || '').trim().slice(0, 1600);
+  const providerMessageId = String(req.body.MessageSid || '');
+  const profile = to ? await prisma.messagingProfile.findUnique({ where: { whatsappSender: to } }) : null;
+  if (profile && from && body && providerMessageId) await recordInboundClientText({ accountId: profile.accountId, profileId: profile.id, channel: 'whatsapp', from, to, body, providerMessageId });
   res.type('text/xml').send('<Response></Response>');
 }));
 
@@ -119,7 +140,10 @@ publicMessagingRouter.post('/twilio/sms/inbound', requireValidTwilio, asyncHandl
   if (!profile || !from || !body || !providerMessageId) return res.type('text/xml').send('<Response></Response>');
   const contractors = await prisma.contractor.findMany({ where: { accountId: profile.accountId }, select: { id: true, phone: true } });
   const contractor = contractors.find((item) => normalizeE164(item.phone) === from);
-  if (!contractor) return res.type('text/xml').send('<Response></Response>');
+  if (!contractor) {
+    await recordInboundClientText({ accountId: profile.accountId, profileId: profile.id, channel: 'sms', from, to, body, providerMessageId });
+    return res.type('text/xml').send('<Response></Response>');
+  }
   // A reply has no gig id. Attach it to the thread containing the most recent
   // outbound SMS to this exact phone number, not merely the contractor's most
   // recently emailed gig.

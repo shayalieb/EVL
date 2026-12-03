@@ -11,11 +11,15 @@ export function smsProviderConfigured() {
   return !!(process.env.TWILIO_ACCOUNT_SID?.trim() && process.env.TWILIO_AUTH_TOKEN?.trim());
 }
 
-export async function sendSms({ from, to, body, messagingServiceSid, statusCallback }) {
+// WhatsApp goes through the same Twilio Messages API; the only differences are
+// the "whatsapp:" prefix on both addresses and that a Messaging Service is not used.
+async function sendTwilioMessage({ channel, from, to, body, messagingServiceSid, statusCallback }) {
   const { accountSid, authToken } = credentials();
-  const form = new URLSearchParams({ To: to, Body: body });
-  if (messagingServiceSid) form.set('MessagingServiceSid', messagingServiceSid);
-  else form.set('From', from);
+  const whatsapp = channel === 'whatsapp';
+  const addr = (value) => (whatsapp ? `whatsapp:${value}` : value);
+  const form = new URLSearchParams({ To: addr(to), Body: body });
+  if (messagingServiceSid && !whatsapp) form.set('MessagingServiceSid', messagingServiceSid);
+  else form.set('From', addr(from));
   if (statusCallback) form.set('StatusCallback', statusCallback);
   const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(accountSid)}/Messages.json`, {
     method: 'POST',
@@ -23,9 +27,15 @@ export async function sendSms({ from, to, body, messagingServiceSid, statusCallb
     body: form,
   });
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw Object.assign(new Error(payload.message || 'The text message could not be sent.'), { status: response.status < 500 ? 400 : 502, code: payload.code ? String(payload.code) : 'SMS_PROVIDER_ERROR' });
+  if (!response.ok) throw Object.assign(new Error(payload.message || (whatsapp ? 'The WhatsApp message could not be sent.' : 'The text message could not be sent.')), { status: response.status < 500 ? 400 : 502, code: payload.code ? String(payload.code) : 'SMS_PROVIDER_ERROR' });
   return { id: payload.sid, status: payload.status || 'queued', from: payload.from || from, to: payload.to || to };
 }
+
+export const sendSms = (args) => sendTwilioMessage({ ...args, channel: 'sms' });
+export const sendWhatsApp = (args) => sendTwilioMessage({ ...args, channel: 'whatsapp' });
+
+// Twilio prefixes WhatsApp numbers ("whatsapp:+1555…"); everything else here uses bare E.164.
+export const stripWhatsAppPrefix = (value) => String(value || '').replace(/^whatsapp:/i, '');
 
 // Twilio signs the complete externally-visible URL followed by each sorted
 // form field. Rejecting unsigned callbacks prevents forged replies/statuses.

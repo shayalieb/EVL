@@ -197,7 +197,7 @@ test('shared inbox reads, links, replies with attachments, and archives a conver
   await page.getByLabel('Reply message').fill('We will arrive at 5 PM.');
   await page.locator('input[type=file]').setInputFiles({ name: 'schedule.txt', mimeType: 'text/plain', buffer: Buffer.from('Schedule') });
   await page.getByRole('button', { name: 'Send reply' }).click();
-  await expect(page.getByLabel('Reply message')).toHaveValue('');
+  await expect(page.getByLabel('Reply message')).toHaveText('');
   await page.getByRole('button', { name: 'Archive', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Restore', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Archived', exact: true }).click();

@@ -529,6 +529,7 @@ model MessagingProfile {
   phoneNumber         String?   @unique
   providerNumberSid   String?   @unique
   messagingServiceSid String?
+  whatsappSender      String? @unique // E.164 of the approved WhatsApp sender, set by a platform admin
   areaCodePreference  String?
   businessName        String?
   businessWebsite     String?
@@ -1653,6 +1654,13 @@ model Client {
   emailNormalized String?
   phoneNormalized String?
   nameNormalized  String?
+  // Permission to text / WhatsApp this client. Email needs none here.
+  smsConsentStatus      String    @default("unknown") // unknown | opted_in | opted_out
+  smsConsentedAt        DateTime?
+  smsOptedOutAt         DateTime?
+  whatsappConsentStatus String    @default("unknown") // unknown | opted_in | opted_out
+  whatsappConsentedAt   DateTime?
+  whatsappOptedOutAt    DateTime?
   address1        String?
   address2        String?
   city            String?
@@ -2351,7 +2359,9 @@ model InboxThread {
   id            String @id @default(cuid())
   accountId     String
   account       Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  contactEmail  String
+  contactEmail  String // empty for text/WhatsApp threads, which use contactPhone
+  contactPhone  String? // E.164, set on sms/whatsapp threads
+  channel       String @default("email") // email | sms | whatsapp
   subject       String
   bookingId     String?
   clientId      String?
@@ -2365,6 +2375,7 @@ model InboxThread {
   messages      InboxMessage[]
   @@index([accountId, lastMessageAt])
   @@index([accountId, contactEmail, bookingId])
+  @@index([accountId, clientId, channel])
 }
 
 model InboxMessage {
@@ -2372,10 +2383,12 @@ model InboxMessage {
   threadId          String
   thread            InboxThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
   direction         String
+  channel           String @default("email") // email | sms | whatsapp
+  sentByUserId      String?
   fromAddress       String
   toAddress         String
   subject           String
-  body              String @db.Text
+  body              String @db.Text // always HTML; text messages are stored escaped
   providerMessageId String? @unique
   internetMessageId String?
   deliveryStatus    String @default("queued")

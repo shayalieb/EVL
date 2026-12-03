@@ -209,6 +209,7 @@ router.get('/accounts/:id/profile', asyncHandler(async (req, res) => {
         status: account.messagingProfile.status,
         phoneNumber: account.messagingProfile.phoneNumber,
         phoneDisplay: displayPhone(account.messagingProfile.phoneNumber),
+        whatsappSender: account.messagingProfile.whatsappSender,
         areaCodePreference: account.messagingProfile.areaCodePreference,
         businessName: account.messagingProfile.businessName,
         requestedAt: account.messagingProfile.requestedAt,
@@ -308,10 +309,15 @@ router.patch('/accounts/:id/messaging', requireAdminPermission('manageAccountSta
   if (status === 'active' && !phoneNumber) return res.status(400).json({ error: 'An active messaging account requires a valid dedicated phone number.' });
   const monthlyMessageLimit = req.body?.monthlyMessageLimit === null || req.body?.monthlyMessageLimit === '' ? null : Number.parseInt(req.body?.monthlyMessageLimit, 10);
   if (monthlyMessageLimit !== null && (!Number.isInteger(monthlyMessageLimit) || monthlyMessageLimit < 1 || monthlyMessageLimit > 1000000)) return res.status(400).json({ error: 'Message allowance must be between 1 and 1,000,000.' });
+  let whatsappSender;
+  if (req.body?.whatsappSender !== undefined) {
+    whatsappSender = String(req.body.whatsappSender || '').trim() ? normalizeE164(String(req.body.whatsappSender).replace(/^whatsapp:/i, '')) : null;
+    if (req.body.whatsappSender && !whatsappSender) return res.status(400).json({ error: 'Enter a valid WhatsApp sender number.' });
+  }
   const existingAccount = await prisma.account.findUnique({ where: { id: req.params.id }, select: { id: true } });
   if (!existingAccount) return res.status(404).json({ error: 'Account not found.' });
   const now = new Date();
-  const common = { status, phoneNumber, providerNumberSid: String(req.body?.providerNumberSid || '').trim() || null, messagingServiceSid: String(req.body?.messagingServiceSid || '').trim() || null, monthlyMessageLimit, internalNote: String(req.body?.internalNote || '').trim().slice(0, 5000) || null, ...(status === 'active' ? { activatedAt: now, suspendedAt: null } : {}), ...(status === 'suspended' ? { suspendedAt: now } : {}) };
+  const common = { ...(whatsappSender !== undefined ? { whatsappSender } : {}), status, phoneNumber, providerNumberSid: String(req.body?.providerNumberSid || '').trim() || null, messagingServiceSid: String(req.body?.messagingServiceSid || '').trim() || null, monthlyMessageLimit, internalNote: String(req.body?.internalNote || '').trim().slice(0, 5000) || null, ...(status === 'active' ? { activatedAt: now, suspendedAt: null } : {}), ...(status === 'suspended' ? { suspendedAt: now } : {}) };
   const profile = await prisma.$transaction(async (tx) => {
     const updated = await tx.messagingProfile.upsert({ where: { accountId: req.params.id }, update: common, create: { accountId: req.params.id, ...common } });
     await tx.accountActivity.create({ data: { accountId: req.params.id, actorUserId: req.user.id, type: 'sms_status_changed', summary: `Messaging status changed to ${status}`, metadata: { status, phoneNumber: phoneNumber ? displayPhone(phoneNumber) : null, monthlyMessageLimit } } });

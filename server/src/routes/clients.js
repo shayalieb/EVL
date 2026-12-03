@@ -330,7 +330,7 @@ router.get('/:id/overview', asyncHandler(async (req, res) => {
     canBookings && bookingIds.length ? prisma.invoice.findMany({ where: { accountId, bookingId: { in: bookingIds } }, orderBy: { createdAt: 'desc' } }) : [],
     canEmail ? prisma.inboxThread.findMany({ where: { accountId, clientId: client.id }, select: { id: true } }) : [],
   ]);
-  const messages = threads.length ? await prisma.inboxMessage.findMany({ where: { threadId: { in: threads.map((t) => t.id) } }, orderBy: { createdAt: 'desc' }, take: 60, select: { direction: true, subject: true, createdAt: true } }) : [];
+  const messages = threads.length ? await prisma.inboxMessage.findMany({ where: { threadId: { in: threads.map((t) => t.id) } }, orderBy: { createdAt: 'desc' }, take: 60, select: { direction: true, channel: true, subject: true, createdAt: true } }) : [];
 
   const statuses = accountData?.data?.eventStatuses || [];
   const counts = { pending: 0, confirmed: 0, declined: 0 };

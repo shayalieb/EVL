@@ -6,6 +6,7 @@ import ClientModal from '../components/ClientModal';
 import ClientNotesPanel from '../components/ClientNotesPanel';
 import ClientClassification from '../components/ClientClassification';
 import ClientContactsPanel from '../components/ClientContactsPanel';
+import ClientMessagesPanel from '../components/ClientMessagesPanel';
 import UnderlineTabs from '../components/ui/UnderlineTabs';
 import Badge from '../components/ui/Badge';
 import { getClientOverview } from '../lib/clients';
@@ -61,6 +62,8 @@ export default function ClientDetailPage() {
   const { can } = useAuth();
   const { clients } = useData();
   const canEdit = can('manageClients');
+  // Conversations live in the shared Inbox, so they need the same permission as the Inbox.
+  const canMessage = can('manageBookings') && can('viewClients');
   const [overview, setOverview] = useState(null);
   const [error, setError] = useState('');
   const [editOpen, setEditOpen] = useState(false);
@@ -100,6 +103,7 @@ export default function ClientDetailPage() {
     { id: 'timeline', label: 'Timeline', testId: 'client-tab-timeline' },
     ...(access.bookings || access.events ? [{ id: 'work', label: `Events & bookings (${stats.bookingCount + stats.eventCount})`, testId: 'client-tab-work' }] : []),
     ...(access.bookings ? [{ id: 'money', label: 'Money', testId: 'client-tab-money' }] : []),
+    ...(canMessage ? [{ id: 'messages', label: 'Messages', testId: 'client-tab-messages' }] : []),
   ];
   const activeTab = tabs.some((t) => t.id === requestedTab) ? requestedTab : 'overview';
 
@@ -116,12 +120,15 @@ export default function ClientDetailPage() {
           </div>
           <ClientClassification client={client} company={overview.company} effectiveStage={overview.effectiveStage} canEdit={canEdit} onSaved={load} />
         </div>
-        {canEdit && (
-          <div className="flex gap-2">
-            {access.bookings && (
+        {(canEdit || canMessage) && (
+          <div className="flex flex-wrap gap-2">
+            {canMessage && [['email', '✉️ Email'], ['sms', '💬 Text'], ['whatsapp', '🟢 WhatsApp']].map(([ch, label]) => (
+              <button key={ch} type="button" data-testid={`client-detail-message-${ch}`} onClick={() => setSearchParams((prev) => { prev.set('tab', 'messages'); prev.set('channel', ch); return prev; }, { replace: true })} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">{label}</button>
+            ))}
+            {canEdit && access.bookings && (
               <button type="button" onClick={() => navigate(`/bookings/new?clientId=${client.id}`)} data-testid="client-detail-new-booking" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">+ New booking</button>
             )}
-            <button type="button" onClick={() => setEditOpen(true)} data-testid="client-detail-edit" className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Edit details</button>
+            {canEdit && <button type="button" onClick={() => setEditOpen(true)} data-testid="client-detail-edit" className="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Edit details</button>}
           </div>
         )}
       </div>
@@ -159,6 +166,8 @@ export default function ClientDetailPage() {
           </div>
         </div>
       )}
+
+      {activeTab === 'messages' && <ClientMessagesPanel client={client} initialChannel={searchParams.get('channel')} onChanged={load} />}
 
       {activeTab === 'timeline' && (
         overview.timeline.length === 0 ? <EmptyNote>Nothing has happened with this client yet.</EmptyNote> : (

@@ -3,6 +3,11 @@ import { Link, useSearchParams } from 'react-router-dom';
 import DOMPurify from 'dompurify';
 import { API_BASE, apiFetch, csrfHeader, useAuth } from '../context/AuthContext';
 import { useToast } from '../components/ui/Toast';
+import RichNoteEditor from '../components/RichNoteEditor';
+
+const CHANNEL_ICON = { email: '✉️', sms: '💬', whatsapp: '🟢' };
+const isTextThread = (t) => t.channel === 'sms' || t.channel === 'whatsapp';
+const contactLabel = (t) => (isTextThread(t) ? t.contactPhone : t.contactEmail);
 
 const fieldClass = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm';
 const buttonClass = 'rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50 disabled:opacity-50';
@@ -53,6 +58,8 @@ export default function InboxPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState('');
+  const [draftHtml, setDraftHtml] = useState('');
+  const [editorKey, setEditorKey] = useState(0);
   const [files, setFiles] = useState([]);
   const [sending, setSending] = useState(false);
   const [loadingThread, setLoadingThread] = useState(false);
@@ -92,7 +99,7 @@ export default function InboxPage() {
     }
   }, []);
   useEffect(() => {
-    setThread(null); setDraft(''); setFiles([]);
+    setThread(null); setDraft(''); setDraftHtml(''); setEditorKey((k) => k + 1); setFiles([]);
     if (fileInput.current) fileInput.current.value = '';
     if (!selectedId) { setLoadingThread(false); return; }
     setLoadingThread(true);
@@ -113,11 +120,11 @@ export default function InboxPage() {
     setSending(true);
     const id = thread.id;
     try {
-      const data = new FormData(); data.append('body', draft); files.forEach((file) => data.append('attachments', file));
+      const data = new FormData(); if (isTextThread(thread)) data.append('body', draft); else data.append('bodyHtml', draftHtml); files.forEach((file) => data.append('attachments', file));
       const response = await fetch(`${API_BASE}/inbox/${encodeURIComponent(id)}/reply`, { method: 'POST', credentials: 'include', headers: csrfHeader(), body: data });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Reply failed.');
-      if (selectedRef.current === id) { setDraft(''); setFiles([]); if (fileInput.current) fileInput.current.value = ''; }
+      if (selectedRef.current === id) { setDraft(''); setDraftHtml(''); setEditorKey((k) => k + 1); setFiles([]); if (fileInput.current) fileInput.current.value = ''; }
       await loadThread(id); await loadList(); showToast('Reply sent');
     } catch (e) { showToast(e.message, 'error'); }
     finally { setSending(false); }
@@ -160,14 +167,14 @@ export default function InboxPage() {
           <div className="flex gap-1">{[['all', 'All'], ['unread', 'Unread'], ['archived', 'Archived']].map(([key, label]) => <button key={key} aria-pressed={view === key} className={`rounded-md px-3 py-1.5 text-sm ${view === key ? 'bg-indigo-100 text-indigo-700' : 'text-slate-500'}`} onClick={() => { setView(key); setPage(0); }}>{label}</button>)}</div>
         </div>
         {loading ? <p className="p-5 text-sm text-slate-500">Loading conversations…</p> : !threads.length ? <p className="p-5 text-sm text-slate-500">No conversations here yet.</p> : threads.map((t) => <button key={t.id} className={`w-full text-left p-4 border-b border-slate-100 ${selectedId === t.id ? 'bg-indigo-50' : 'hover:bg-slate-50'}`} disabled={sending} onClick={() => { if (!draft || window.confirm('Discard your unsent reply?')) setParams({ thread: t.id }); }}>
-          <div className="flex items-center gap-2"><span className={`truncate text-sm ${t.unreadCount ? 'font-bold text-slate-900' : 'text-slate-600'}`}>{t.contactEmail}</span>{t.unreadCount > 0 && <span className="ml-auto rounded-full bg-indigo-600 text-white px-2 text-xs" aria-label={`${t.unreadCount} unread`}>{t.unreadCount}</span>}</div>
+          <div className="flex items-center gap-2"><span className={`truncate text-sm ${t.unreadCount ? 'font-bold text-slate-900' : 'text-slate-600'}`}>{CHANNEL_ICON[t.channel] || CHANNEL_ICON.email} {contactLabel(t)}</span>{t.unreadCount > 0 && <span className="ml-auto rounded-full bg-indigo-600 text-white px-2 text-xs" aria-label={`${t.unreadCount} unread`}>{t.unreadCount}</span>}</div>
           <div className="truncate text-sm mt-1 text-slate-700">{t.subject}</div><div className="text-xs text-slate-400 mt-1">{new Date(t.lastMessageAt).toLocaleString()}</div>
         </button>)}
         {(page > 0 || hasMore) && <div className="flex justify-between p-3"><button className={buttonClass} disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Previous</button><button className={buttonClass} disabled={!hasMore} onClick={() => setPage((p) => p + 1)}>Next</button></div>}
       </section>
       <section aria-label="Selected conversation" className="min-w-0">
         {loadingThread ? <p className="p-8 text-slate-500">Loading conversation…</p> : !thread ? <div className="p-10 text-center text-slate-400">Select a conversation to read or reply.</div> : <>
-          <div className="p-4 border-b border-slate-200 space-y-3"><div className="flex justify-between gap-3"><div className="min-w-0"><h2 className="font-semibold text-slate-800 break-words">{thread.subject}</h2><p className="text-sm text-slate-500 break-all">{thread.contactEmail}</p></div><button className={buttonClass} onClick={() => updateThread({ archived: !thread.archivedAt })}>{thread.archivedAt ? 'Restore' : 'Archive'}</button></div>
+          <div className="p-4 border-b border-slate-200 space-y-3"><div className="flex justify-between gap-3"><div className="min-w-0"><h2 className="font-semibold text-slate-800 break-words">{thread.subject}</h2><p className="text-sm text-slate-500 break-all">{CHANNEL_ICON[thread.channel] || CHANNEL_ICON.email} {contactLabel(thread)}</p></div><button className={buttonClass} onClick={() => updateThread({ archived: !thread.archivedAt })}>{thread.archivedAt ? 'Restore' : 'Archive'}</button></div>
             {thread.contractorId && <Link className="block text-sm text-indigo-600" to={`/contractors?open=${encodeURIComponent(thread.contractorId)}`}>Open contractor ↗</Link>}
             {thread.eventId && <Link className="block text-sm text-indigo-600" to={`/events/${encodeURIComponent(thread.eventId)}`}>Open event ↗</Link>}
             <RecordPicker type="clients" value={thread.clientId} onChange={(clientId) => updateThread({ clientId })} />
@@ -179,8 +186,13 @@ export default function InboxPage() {
             {m.attachments?.length > 0 && <div className="flex flex-wrap gap-2 mt-3">{m.attachments.map((a) => <button key={a.id} className={`${buttonClass} max-w-full truncate`} onClick={() => download(a)}>↓ {a.filename} ({Math.ceil(a.size / 1024)} KB)</button>)}</div>}
           </article>)}</div>
           <form onSubmit={sendReply} className="p-4 border-t border-slate-200 space-y-3">
-            <label className="block text-sm text-slate-600">Reply to {thread.contactEmail}<textarea aria-label="Reply message" className={`${fieldClass} block w-full mt-2 min-h-28`} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={50000} disabled={sending || !trackingActive} required /></label>
-            <div className="flex flex-wrap justify-between items-center gap-3"><label className="text-xs text-slate-500">Attachments · up to 3 files, 5 MB each<input ref={fileInput} type="file" multiple disabled={sending} className="block mt-1 text-xs max-w-64" onChange={(e) => setFiles(Array.from(e.target.files || []))} /></label><button type="submit" className="rounded-lg bg-indigo-600 text-white text-sm font-semibold px-5 py-2 disabled:opacity-50" disabled={sending || !draft.trim() || !trackingActive}>{sending ? 'Sending…' : 'Send reply'}</button></div>
+            {isTextThread(thread) ? <>
+              <label className="block text-sm text-slate-600">Reply to {contactLabel(thread)} by {thread.channel === 'sms' ? 'text' : 'WhatsApp'}<textarea aria-label="Reply message" data-testid="inbox-text-reply" className={`${fieldClass} block w-full mt-2 min-h-24`} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1600} disabled={sending} required /></label>
+              <div className="flex justify-end"><button type="submit" data-testid="inbox-text-reply-send" className="rounded-lg bg-indigo-600 text-white text-sm font-semibold px-5 py-2 disabled:opacity-50" disabled={sending || !draft.trim()}>{sending ? 'Sending…' : 'Send reply'}</button></div>
+            </> : <>
+              <div className="text-sm text-slate-600"><span className="block mb-2">Reply to {thread.contactEmail}</span><RichNoteEditor key={`reply-${editorKey}`} resetKey={editorKey} onChange={(html, text) => { setDraftHtml(html); setDraft(text); }} placeholder="Write your reply…" label="Reply message" testId="inbox-reply-editor" minHeight={112} /></div>
+              <div className="flex flex-wrap justify-between items-center gap-3"><label className="text-xs text-slate-500">Attachments · up to 3 files, 5 MB each<input ref={fileInput} type="file" multiple disabled={sending} className="block mt-1 text-xs max-w-64" onChange={(e) => setFiles(Array.from(e.target.files || []))} /></label><button type="submit" className="rounded-lg bg-indigo-600 text-white text-sm font-semibold px-5 py-2 disabled:opacity-50" disabled={sending || !draft.trim() || !trackingActive}>{sending ? 'Sending…' : 'Send reply'}</button></div>
+            </>}
           </form>
         </>}
       </section>

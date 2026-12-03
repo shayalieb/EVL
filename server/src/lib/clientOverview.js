@@ -102,7 +102,10 @@ export function buildClientTimeline({ client, bookings = [], events = [], contra
   }
   for (const m of messages) {
     const inbound = m.direction === 'inbound';
-    push(m.createdAt, 'email', `${inbound ? 'Email received' : 'Email sent'}: ${m.subject || '(no subject)'}`, null, '/inbox');
+    if (m.channel === 'sms' || m.channel === 'whatsapp') {
+      const label = m.channel === 'sms' ? 'Text message' : 'WhatsApp message';
+      push(m.createdAt, 'email', `${label} ${inbound ? 'received' : 'sent'}`, null, '/inbox');
+    } else push(m.createdAt, 'email', `${inbound ? 'Email received' : 'Email sent'}: ${m.subject || '(no subject)'}`, null, '/inbox');
   }
   for (const n of notes) {
     const preview = n.body.length > 160 ? `${n.body.slice(0, 157)}…` : n.body;

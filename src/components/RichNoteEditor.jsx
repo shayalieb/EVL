@@ -7,17 +7,15 @@ const surface = 'w-full px-3 py-2 rounded-lg border border-slate-300 bg-white te
 // Display rules shared by the editor and the rendered note.
 export const richNoteClass = '[&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_a]:text-indigo-600 [&_a]:underline [&_blockquote]:border-l-4 [&_blockquote]:border-slate-200 [&_blockquote]:pl-3 [&_blockquote]:text-slate-500';
 
-export function cleanNoteHtml(html) {
-  return DOMPurify.sanitize(String(html || ''), {
-    ALLOWED_TAGS: ['p', 'div', 'br', 'b', 'strong', 'i', 'em', 'u', 's', 'strike', 'ul', 'ol', 'li', 'a', 'font', 'blockquote', 'h3', 'span'],
-    ALLOWED_ATTR: ['href', 'target', 'rel', 'size'],
-  });
-}
+const PURIFY = {
+  ALLOWED_TAGS: ['p', 'div', 'br', 'b', 'strong', 'i', 'em', 'u', 's', 'strike', 'ul', 'ol', 'li', 'a', 'font', 'blockquote', 'h3', 'span'],
+  ALLOWED_ATTR: ['href', 'target', 'rel', 'size'],
+};
 
 // A note's body: rich text when it has any, otherwise the plain text kept.
 export function NoteBody({ note, className = '' }) {
   if (note.bodyHtml) {
-    return <div className={`text-sm text-slate-700 break-words ${richNoteClass} ${className}`} dangerouslySetInnerHTML={{ __html: cleanNoteHtml(note.bodyHtml) }} />;
+    return <div className={`text-sm text-slate-700 break-words ${richNoteClass} ${className}`} dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(String(note.bodyHtml), PURIFY) }} />;
   }
   return <p className={`text-sm text-slate-700 whitespace-pre-wrap break-words ${className}`}>{note.body}</p>;
 }
@@ -28,7 +26,7 @@ export default function RichNoteEditor({ initialHtml = '', resetKey = 0, onChang
   const ref = useRef(null);
 
   useEffect(() => {
-    if (ref.current) ref.current.innerHTML = cleanNoteHtml(initialHtml);
+    if (ref.current) ref.current.innerHTML = DOMPurify.sanitize(String(initialHtml || ''), PURIFY);
     // Reseed only when the caller asks (resetKey), not on every keystroke.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [resetKey]);
