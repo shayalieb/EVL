@@ -169,7 +169,7 @@ function serializeEventLite(e) {
 
 router.get('/', asyncHandler(async (req, res) => {
   if (req.query.page !== undefined) {
-    const pagination = listPageFromRequest(req, ['createdAt', 'eventDate', 'name', 'updatedAt'], 'eventDate');
+    const pagination = listPageFromRequest(req, ['createdAt', 'eventDate', 'name', 'updatedAt']);
     const search = String(req.query.search || '').trim();
     const where = {
       accountId: req.membership.accountId,

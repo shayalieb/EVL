@@ -20,6 +20,7 @@ import { useData } from '../context/DataContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/ui/Toast';
 import { uid } from '../lib/storage';
+import { idsOf, mergeById, mergeOfferings } from '../lib/contractSync';
 import { loadDraft, saveDraft, clearDraft } from '../lib/draftStorage';
 import { listBookingDocuments, uploadBookingDocument, deleteBookingDocument, bookingDocumentDownloadUrl } from '../lib/bookingDocuments';
 import { generateProposalPdf, generateProposalPdfAttachment, getProposalPdfBlob } from '../lib/proposalPdf';
@@ -860,6 +861,25 @@ export default function BookingFormPage() {
     // Only a different accepted document should reset user edits in the editor.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [booking?.id, contract?.id, proposalResponse?.id, proposalResponse?.status, revisionDraft]);
+
+  // Before the contract is sent, anything added to the proposal flows into the
+  // contract by default. Items already in (or removed from) the contract are
+  // tracked by id so edits made here are never overwritten or resurrected.
+  const contractSeenRef = useRef({ key: '', items: new Set(), offerings: new Set(), lines: new Set(), sections: new Set() });
+  useEffect(() => {
+    if (!booking || contract || revisionDraft) return;
+    const key = `${booking.id}:${proposalResponse?.id || ''}`;
+    const proposal = proposalResponse?.status === 'accepted' ? (proposalResponse.snapshot?.proposal || {}) : (form.proposal || {});
+    const seen = contractSeenRef.current;
+    if (seen.key !== key) {
+      contractSeenRef.current = { key, items: idsOf(proposal.lineItems), offerings: idsOf(proposal.offerings), lines: new Set((proposal.offerings || []).flatMap((o) => (o.lineItems || []).map((l) => l.id))), sections: idsOf(proposal.sections) };
+      return;
+    }
+    setContractLineItems((cur) => mergeById(cur, proposal.lineItems, seen.items));
+    setContractOfferings((cur) => mergeOfferings(cur, proposal.offerings, seen.offerings, seen.lines));
+    setContractSections((cur) => mergeById(cur, proposal.sections, seen.sections));
+    if (proposal.hours) setContractHours((cur) => (cur === '' || cur == null ? proposal.hours : cur));
+  }, [booking, contract, revisionDraft, proposalResponse, form.proposal]);
 
   useEffect(() => {
     if (!client) return;

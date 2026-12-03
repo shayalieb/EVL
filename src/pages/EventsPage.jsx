@@ -48,7 +48,7 @@ export default function EventsPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [completeTarget, setCompleteTarget] = useState(null);
   const [page, setPage] = useState(1);
-  const [sort, setSort] = useState('eventDate');
+  const [sort, setSort] = useState('createdAt');
   const [activeTab, setActiveTab] = useState('list');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -182,9 +182,9 @@ export default function EventsPage() {
             testId="events-contractors-filter"
           />
           <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort events" className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-600">
+            <option value="createdAt">Newest added</option>
             <option value="eventDate">Event date</option>
             <option value="name">Event name</option>
-            <option value="createdAt">Newest added</option>
             <option value="updatedAt">Recently updated</option>
           </select>
           {hasFilters && (
