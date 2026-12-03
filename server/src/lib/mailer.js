@@ -179,9 +179,10 @@ export function buildInlineImageAttachments(inlineImages) {
 // name on a public RSVP page, a client's name on an inquiry form).
 const oneLine = (value) => (typeof value === 'string' ? [...value].map((character) => (character === '\r' || character === '\n' || character === '\u2028' || character === '\u2029' ? ' ' : character)).filter((character) => character !== String.fromCharCode(0)).join('').replace(/ {2,}/g, ' ').trim() : value);
 
-export async function sendMail({ from: rawFrom, to: rawTo, subject: rawSubject, html, replyTo, headers, attachments, tracking }) {
+export async function sendMail({ from: rawFrom, to: rawTo, cc: rawCc, subject: rawSubject, html, replyTo, headers, attachments, tracking }) {
   const from = oneLine(rawFrom);
   const to = Array.isArray(rawTo) ? rawTo.map(oneLine) : oneLine(rawTo);
+  const cc = Array.isArray(rawCc) ? rawCc.map(oneLine).filter(Boolean) : [];
   const subject = oneLine(rawSubject);
   const resend = getResendClient();
   const finalHtml = typeof html === 'object' && html !== null ? html.toString() : html;
@@ -195,6 +196,7 @@ export async function sendMail({ from: rawFrom, to: rawTo, subject: rawSubject, 
     result = await withTimeout(resend.emails.send({
       from,
       to,
+      ...(cc.length ? { cc } : {}),
       subject,
       html: finalHtml,
       ...((prepared?.replyTo || replyTo) ? { replyTo: prepared?.replyTo || replyTo } : {}),

@@ -2385,6 +2385,7 @@ model InboxMessage {
   direction         String
   channel           String @default("email") // email | sms | whatsapp
   sentByUserId      String?
+  ccAddresses       String[] @default([]) // outside recipients copied on an email
   fromAddress       String
   toAddress         String
   subject           String

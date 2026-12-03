@@ -93,6 +93,13 @@ router.post('/:clientId/send', requireCsrfHeader, asyncHandler(async (req, res, 
 
   const to = normalizeValidEmail(client.email);
   if (!to) return res.status(400).json({ error: 'This client needs a valid email address first.' });
+  const cc = [];
+  for (const entry of (() => { try { const v = JSON.parse(req.body?.cc || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } })()) {
+    const email = normalizeValidEmail(String(entry || '').trim());
+    if (!email) return res.status(400).json({ error: `“${String(entry).slice(0, 80)}” is not a valid CC email address.` });
+    if (email !== to && !cc.includes(email)) cc.push(email);
+  }
+  if (cc.length > 10) return res.status(400).json({ error: 'You can copy at most 10 people.' });
   const subject = String(req.body?.subject || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 300);
   if (!subject) return res.status(400).json({ error: 'Enter a subject.' });
   const rawHtml = String(req.body?.bodyHtml || '');
@@ -111,10 +118,10 @@ router.post('/:clientId/send', requireCsrfHeader, asyncHandler(async (req, res, 
   const from = await resolveFromHeader({ accountId, fromName: businessInfo.name, localPart: 'hello' });
   const files = req.files || [];
   const result = await sendMail({
-    from, to, subject,
+    from, to, cc, subject,
     html: buildActionEmailHtml({ businessInfo, bodyHtml }),
     attachments: files.map((f) => ({ filename: f.originalname, content: f.buffer, contentType: f.mimetype })),
-    tracking: { accountId, sentByUserId: req.session.userId, ...(threadId ? { threadId } : {}), body: bodyHtml, storedAttachments: files.map((f) => ({ filename: f.originalname, contentType: f.mimetype, size: f.size, data: f.buffer })) },
+    tracking: { accountId, sentByUserId: req.session.userId, cc, ...(threadId ? { threadId } : {}), body: bodyHtml, storedAttachments: files.map((f) => ({ filename: f.originalname, contentType: f.mimetype, size: f.size, data: f.buffer })) },
   });
   // The thread is matched to a client by address; when several clients share an
   // address that match is ambiguous, so pin it to the client being written to.

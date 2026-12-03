@@ -35,9 +35,10 @@ async function postForm(clientId, form) {
   return result;
 }
 
-export function sendClientEmail(clientId, { subject, bodyHtml, files = [], threadId }) {
+export function sendClientEmail(clientId, { subject, bodyHtml, files = [], threadId, cc = [] }) {
   const form = new FormData();
   form.append('channel', 'email');
+  form.append('cc', JSON.stringify(cc));
   form.append('subject', subject);
   form.append('bodyHtml', bodyHtml);
   if (threadId) form.append('threadId', threadId);
@@ -64,4 +65,22 @@ export async function downloadAttachment(threadId, attachment) {
   else { link.href = data.url; link.target = '_blank'; link.rel = 'noopener noreferrer'; }
   link.download = data.filename; link.click();
   if (blobUrl) setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+}
+
+// ---- Email from a booking or event ----
+export const fetchRecordEmail = (type, id) => apiFetch(`/record-email/${type}/${encodeURIComponent(id)}`);
+export const fetchRecordEmailCount = (type, id) => apiFetch(`/record-email/${type}/${encodeURIComponent(id)}/count`);
+
+export async function sendRecordEmail(type, id, { to, cc = [], subject, bodyHtml, files = [], threadId }) {
+  const form = new FormData();
+  form.append('to', to);
+  form.append('cc', JSON.stringify(cc));
+  form.append('subject', subject);
+  form.append('bodyHtml', bodyHtml);
+  if (threadId) form.append('threadId', threadId);
+  files.forEach((file) => form.append('attachments', file));
+  const response = await fetch(`${API_BASE}/record-email/${type}/${encodeURIComponent(id)}/send`, { method: 'POST', credentials: 'include', headers: csrfHeader(), body: form });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || 'The email could not be sent.');
+  return result;
 }

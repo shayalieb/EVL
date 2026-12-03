@@ -22,6 +22,7 @@ import { useToast } from '../components/ui/Toast';
 import { uid } from '../lib/storage';
 import { idsOf, mergeById, mergeOfferings } from '../lib/contractSync';
 import NotesButton from '../components/NotesButton';
+import EmailButton from '../components/EmailButton';
 import { loadDraft, saveDraft, clearDraft } from '../lib/draftStorage';
 import { listBookingDocuments, uploadBookingDocument, deleteBookingDocument, bookingDocumentDownloadUrl } from '../lib/bookingDocuments';
 import { generateProposalPdf, generateProposalPdfAttachment, getProposalPdfBlob } from '../lib/proposalPdf';
@@ -2010,6 +2011,7 @@ export default function BookingFormPage() {
               Create Event →
             </button>
           )}
+          {booking && can('manageBookings') && <EmailButton type="booking" id={booking.id} name={booking.eventName || title} />}
           {booking && <NotesButton type="booking" id={booking.id} name={booking.eventName || title} canEdit className="min-h-11 shrink-0" />}
           {booking && (
             <button

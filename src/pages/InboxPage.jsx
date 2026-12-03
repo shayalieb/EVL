@@ -182,6 +182,7 @@ export default function InboxPage() {
           </div>
           <div className="p-4 space-y-4 max-h-[540px] overflow-y-auto">{olderMessages && <button className={buttonClass} onClick={loadOlder}>Load older messages</button>}{thread.messages.map((m) => <article key={m.id} className={`rounded-xl border p-4 ${m.direction === 'outbound' ? 'bg-slate-50 border-slate-200' : 'bg-white border-indigo-100'}`}>
             <div className="flex flex-wrap justify-between gap-2 text-xs text-slate-500 mb-3"><span className="break-all">{m.direction === 'outbound' ? 'Sent' : 'From'}: {m.fromAddress}</span><span>{new Date(m.createdAt).toLocaleString()} · {m.deliveryStatus}</span></div>
+            {m.ccAddresses?.length > 0 && <div className="-mt-2 mb-3 break-all text-xs text-slate-400">CC: {m.ccAddresses.join(', ')}</div>}
             <div className="text-sm text-slate-700 break-words [&_a]:text-indigo-600 [&_a]:underline [&_table]:max-w-full" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(m.body, { FORBID_TAGS: ['img', 'style', 'iframe', 'form'], FORBID_ATTR: ['style'] }) }} />
             {m.attachments?.length > 0 && <div className="flex flex-wrap gap-2 mt-3">{m.attachments.map((a) => <button key={a.id} className={`${buttonClass} max-w-full truncate`} onClick={() => download(a)}>↓ {a.filename} ({Math.ceil(a.size / 1024)} KB)</button>)}</div>}
           </article>)}</div>

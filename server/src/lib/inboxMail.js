@@ -21,9 +21,11 @@ export async function prepareInboxMail({ tracking, from, to, subject, html }, db
   let thread;
   if (tracking.threadId) {
     thread = await db.inboxThread.findFirst({ where: { id: tracking.threadId, accountId } });
-    if (!thread || thread.contactEmail !== email) throw new Error('Inbox conversation not found.');
+    if (!thread || (!tracking.anyRecipient && thread.contactEmail !== email)) throw new Error('Inbox conversation not found.');
   } else if (tracking.bookingId) {
     thread = await db.inboxThread.findFirst({ where: { accountId, bookingId: tracking.bookingId, contactEmail: email }, orderBy: { lastMessageAt: 'desc' } });
+  } else if (tracking.eventId) {
+    thread = await db.inboxThread.findFirst({ where: { accountId, eventId: tracking.eventId, contactEmail: email, channel: 'email' }, orderBy: { lastMessageAt: 'desc' } });
   }
   if (!thread) {
     const contact = await matchInboxContact(accountId, email, db);
@@ -42,7 +44,7 @@ export async function prepareInboxMail({ tracking, from, to, subject, html }, db
   // Transactional messages contain bearer sign/pay tokens. Preserve the
   // readable content without retaining those secure links in shared history.
   const message = await db.inboxMessage.create({ data: {
-    threadId: thread.id, direction: 'outbound', sentByUserId: tracking.sentByUserId || null, readAt: new Date(), fromAddress: from, toAddress: email, subject: subject.slice(0, 500),
+    threadId: thread.id, direction: 'outbound', ccAddresses: tracking.cc || [], sentByUserId: tracking.sentByUserId || null, readAt: new Date(), fromAddress: from, toAddress: email, subject: subject.slice(0, 500),
     body: tracking.body ? inboxHtml(tracking.body) : outboundHistoryHtml(html),
     attachments: tracking.storedAttachments?.length ? { create: tracking.storedAttachments } : undefined,
   } });

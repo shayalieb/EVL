@@ -1,4 +1,5 @@
 import NotesButton from '../components/NotesButton';
+import EmailButton from '../components/EmailButton';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import ContractorPickerRow from '../components/ContractorPickerRow';
@@ -1557,6 +1558,7 @@ export default function EventFormPage() {
               View Booking →
             </button>
           )}
+          {isEditing && can('manageBookings') && <EmailButton type="event" id={eventId} name={event?.name} />}
           {isEditing && <NotesButton type="event" id={eventId} name={event?.name} canEdit className="min-h-11 shrink-0" />}
           {isEditing && currentUser.activeVerticals?.includes('party_planning') && (
             <Link

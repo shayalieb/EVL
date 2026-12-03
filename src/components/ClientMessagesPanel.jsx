@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
 import RichNoteEditor, { richNoteClass } from './RichNoteEditor';
+import EmailAddressField from './EmailAddressField';
 import { useToast } from './ui/Toast';
 import {
   CHANNELS, channelMeta, UNAVAILABLE_TEXT, fetchClientMessages, setClientConsent, sendClientEmail, sendClientText, markThreadRead, downloadAttachment,
@@ -39,6 +40,8 @@ export default function ClientMessagesPanel({ client, initialChannel, onChanged 
   const [filter, setFilter] = useState('all');
   const [channel, setChannel] = useState(['email', 'sms', 'whatsapp'].includes(initialChannel) ? initialChannel : 'email');
   const [subject, setSubject] = useState('');
+  const [cc, setCc] = useState([]);
+  const [showCc, setShowCc] = useState(false);
   const [html, setHtml] = useState('');
   const [text, setText] = useState('');
   const [editorKey, setEditorKey] = useState(0);
@@ -92,8 +95,8 @@ export default function ClientMessagesPanel({ client, initialChannel, onChanged 
     setSending(true);
     try {
       if (channel === 'email') {
-        await sendClientEmail(clientId, { subject, bodyHtml: html, files, threadId: replyThread });
-        setSubject(''); setHtml(''); setEditorKey((k) => k + 1); setFiles([]); setReplyThread(null);
+        await sendClientEmail(clientId, { subject, bodyHtml: html, files, threadId: replyThread, cc });
+        setCc([]); setShowCc(false); setSubject(''); setHtml(''); setEditorKey((k) => k + 1); setFiles([]); setReplyThread(null);
         if (fileInput.current) fileInput.current.value = '';
         showToast('Email sent');
       } else {
@@ -177,6 +180,7 @@ export default function ClientMessagesPanel({ client, initialChannel, onChanged 
           {status.ready && channel === 'email' && (
             <>
               <div className="text-xs text-slate-500">To: {availability.email.address}{replyThread && <> · replying in a conversation <button type="button" onClick={() => { setReplyThread(null); setSubject(''); }} className="font-semibold text-indigo-600">(start a new one instead)</button></>}</div>
+              {showCc ? <EmailAddressField label="CC" value={cc} onChange={setCc} testId="client-email-cc" /> : <button type="button" onClick={() => setShowCc(true)} data-testid="client-email-add-cc" className="text-xs font-semibold text-indigo-600 hover:text-indigo-700">+ Add CC</button>}
               <input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={300} placeholder="Subject" aria-label="Email subject" data-testid="client-email-subject" className={inputClass} />
               <RichNoteEditor key={`mail-${editorKey}`} resetKey={editorKey} onChange={(h) => setHtml(h)} placeholder="Write your message…" label="Email message" testId="client-email-editor" minHeight={140} />
               <div className="flex flex-wrap items-center gap-3">

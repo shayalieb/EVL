@@ -43,6 +43,7 @@ export async function receiveInboxMail(target, full, eventData, db = prisma) {
       }
       const message = await tx.inboxMessage.create({ data: {
         threadId: thread.id, direction: 'inbound', fromAddress: from,
+        ccAddresses: (Array.isArray(full.cc) ? full.cc : []).map(mailbox).filter(Boolean).slice(0, 20),
         toAddress: target.recipient || thread.replyAlias,
         subject, body: inboxHtml(full.html || plainEmailHtml(full.text || '')),
         providerMessageId, deliveryStatus: 'received',
