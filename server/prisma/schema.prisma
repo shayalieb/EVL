@@ -104,6 +104,7 @@ model Account {
   bookings                  Booking[]
   events                    Event[]
   adminNotes                AccountAdminNote[]
+  recordNotes               RecordNote[]
   activities                AccountActivity[]
   agencyGroups              AgencyGroup[]
   financialTransactions     FinancialTransaction[]
@@ -1938,6 +1939,7 @@ model ClientNote {
   authorName    String?
   type          String   @default("general") // general | call | meeting | preference | issue
   body          String   @db.Text
+  bodyHtml      String?  @db.Text // sanitised rich text; `body` stays the plain-text form for search and previews
   pinned        Boolean  @default(false)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -2393,4 +2395,29 @@ model InboxAttachment {
   providerAttachmentId String?
   data                 Bytes?
   @@index([messageId])
+}
+
+// Rich-text note log for bookings, events and contractors (clients keep their
+// own ClientNote table). entityId is a loose reference, like Reminder.relatedId:
+// bookings and events carry client-generated ids, so there is no foreign key and
+// routes check the record belongs to the account. `body` is the plain-text form
+// (search, previews); `bodyHtml` is the sanitised rich text. At most one note
+// per record is pinned (enforced in the route).
+model RecordNote {
+  id           String   @id @default(cuid())
+  accountId    String
+  account      Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  entityType   String // booking | event | contractor
+  entityId     String
+  authorUserId String?
+  authorName   String?
+  type         String   @default("general")
+  body         String   @db.Text
+  bodyHtml     String?  @db.Text
+  pinned       Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([accountId, entityType, entityId, createdAt])
+  @@index([accountId, createdAt])
 }

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import Modal from './ui/Modal';
+import NotesPanel from './NotesPanel';
 import ConfirmDialog from './ui/ConfirmDialog';
 import CurrencyInput from './ui/CurrencyInput';
 import { useData } from '../context/DataContext';
+import { useAuth } from '../context/AuthContext';
 import { uid } from '../lib/storage';
 import { getPricingTiers } from '../lib/pricingTiers';
 import { formatEmailInput, formatPhoneNumber } from '../lib/format';
@@ -25,6 +27,7 @@ const emptyForm = {
 
 export default function ContractorModal({ open, onClose, contractor }) {
   const { contractorTypes, addContractorType, addContractor, updateContractor } = useData();
+  const { can } = useAuth();
   const [form, setForm] = useState(emptyForm);
   const [addingType, setAddingType] = useState(false);
   const [newTypeLabel, setNewTypeLabel] = useState('');
@@ -407,6 +410,7 @@ export default function ContractorModal({ open, onClose, contractor }) {
           </button>
         </div>
       </form>
+      {contractor && <NotesPanel type="contractor" id={contractor.id} name={`${contractor.firstName} ${contractor.lastName}`.trim()} canEdit={can('manageContractors')} />}
     </Modal>
 
     <ConfirmDialog

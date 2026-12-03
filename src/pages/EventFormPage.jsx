@@ -1,3 +1,4 @@
+import NotesButton from '../components/NotesButton';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import ContractorPickerRow from '../components/ContractorPickerRow';
@@ -1556,6 +1557,7 @@ export default function EventFormPage() {
               View Booking →
             </button>
           )}
+          {isEditing && <NotesButton type="event" id={eventId} name={event?.name} canEdit className="min-h-11 shrink-0" />}
           {isEditing && currentUser.activeVerticals?.includes('party_planning') && (
             <Link
               to={`/events/${eventId}/floor-plan`}

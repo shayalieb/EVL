@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 const buttonClass = 'w-7 h-7 rounded text-sm text-slate-700 hover:bg-slate-100';
 const activeClass = 'bg-indigo-100 text-indigo-700 hover:bg-indigo-100';
 
-export default function RichTextToolbar({ editorRef, onFormat }) {
+export default function RichTextToolbar({ editorRef, onFormat, extended = false }) {
   const [active, setActive] = useState({ bold: false, italic: false, underline: false });
 
   // Reflects the format at the current cursor/selection so a toggled style
@@ -53,6 +53,18 @@ export default function RichTextToolbar({ editorRef, onFormat }) {
       <div className="w-px h-4 bg-slate-200 mx-1" />
       <button type="button" title="Smaller text" onMouseDown={(e) => e.preventDefault()} onClick={() => applyFormat('fontSize', '2')} data-testid="rich-text-toolbar-smaller-button" className={`${buttonClass} text-xs`}>A-</button>
       <button type="button" title="Larger text" onMouseDown={(e) => e.preventDefault()} onClick={() => applyFormat('fontSize', '5')} data-testid="rich-text-toolbar-larger-button" className={`${buttonClass} text-base`}>A+</button>
+      {extended && (
+        <>
+          <div className="w-px h-4 bg-slate-200 mx-1" />
+          <button type="button" title="Bulleted list" onMouseDown={(e) => e.preventDefault()} onClick={() => applyFormat('insertUnorderedList')} data-testid="rich-text-toolbar-bullets-button" className={buttonClass}>•≡</button>
+          <button type="button" title="Numbered list" onMouseDown={(e) => e.preventDefault()} onClick={() => applyFormat('insertOrderedList')} data-testid="rich-text-toolbar-numbers-button" className={`${buttonClass} text-xs`}>1.</button>
+          <button type="button" title="Add link" onMouseDown={(e) => e.preventDefault()} onClick={() => {
+            const url = window.prompt('Link address (https://…)');
+            if (url && /^(https?:\/\/|mailto:|tel:)/i.test(url.trim())) applyFormat('createLink', url.trim());
+          }} data-testid="rich-text-toolbar-link-button" className={buttonClass}>🔗</button>
+          <button type="button" title="Clear formatting" onMouseDown={(e) => e.preventDefault()} onClick={() => applyFormat('removeFormat')} data-testid="rich-text-toolbar-clear-button" className={`${buttonClass} text-xs`}>Tx</button>
+        </>
+      )}
     </div>
   );
 }
