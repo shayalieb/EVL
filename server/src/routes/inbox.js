@@ -58,7 +58,7 @@ router.get('/', asyncHandler(async (req, res) => {
   const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 200) : '';
   const where = { accountId: req.membership.accountId, ...(req.query.archived === 'true' ? { archivedAt: { not: null } } : { archivedAt: null }),
     ...(req.query.unread === 'true' ? { messages: { some: unread } } : {}),
-    ...(search ? { OR: [{ subject: { contains: search, mode: 'insensitive' } }, { contactEmail: { contains: search, mode: 'insensitive' } }, { contactPhone: { contains: search.replace(/[^\d+]/g, '') || '\u0000', mode: 'insensitive' } }] } : {}),
+    ...(search ? { OR: [{ subject: { contains: search, mode: 'insensitive' } }, { contactEmail: { contains: search, mode: 'insensitive' } }, ...(search.replace(/[^\d+]/g, '') ? [{ contactPhone: { contains: search.replace(/[^\d+]/g, '') } }] : [])] } : {}),
   };
   const threads = await prisma.inboxThread.findMany({ where, orderBy: [{ lastMessageAt: 'desc' }, { id: 'desc' }], skip: page * 50, take: 51,
     include: { _count: { select: { messages: { where: unread } } } },

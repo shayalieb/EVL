@@ -154,7 +154,8 @@ router.get('/', asyncHandler(async (req, res) => {
       select: { id: true, firstName: true, lastName: true, email: true, phone: true },
     }) : [];
     const clientById = new Map(clients.map((client) => [client.id, client]));
-    const unreadEmails = await unreadByRecord(req.membership.accountId, 'bookingId', items.map((item) => item.id));
+    // Email counts only for people who can open the inbox.
+    const unreadEmails = effectivePermissions(req.membership).manageBookings ? await unreadByRecord(req.membership.accountId, 'bookingId', items.map((item) => item.id)) : new Map();
     return res.json({ bookings: listPageResponse(items.map((item) => ({ ...serializeBookingLite(item), client: clientById.get(item.clientId) || null, unreadEmails: unreadEmails.get(item.id) || 0 })), total, pagination) });
   }
   const pagination = paginationFromRequest(req);

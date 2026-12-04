@@ -215,7 +215,7 @@ router.get('/', asyncHandler(async (req, res) => {
         prisma.event.count({ where }),
       ]);
     }
-    const unreadEmails = await unreadByRecord(req.membership.accountId, 'eventId', items.map((item) => item.id));
+    const unreadEmails = effectivePermissions(req.membership).manageBookings ? await unreadByRecord(req.membership.accountId, 'eventId', items.map((item) => item.id)) : new Map();
     return res.json({ events: listPageResponse(items.map((item) => ({ ...serializeEventLite(item), unreadEmails: unreadEmails.get(item.id) || 0 })), total, pagination) });
   }
   const pagination = paginationFromRequest(req);

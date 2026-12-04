@@ -23,3 +23,18 @@ test('mergeOfferings adds new offerings and new lines on existing ones', () => {
   assert.deepEqual(merged[0].lineItems.map((l) => l.id), ['l1', 'l2']);
   assert.equal(mergeOfferings(merged, incoming, seenO, seenL), merged);
 });
+
+test('mergeById does not duplicate items the copy already holds, even when nothing was marked seen', () => {
+  const seen = new Set();
+  const merged = mergeById([{ id: 'a' }], [{ id: 'a' }, { id: 'b' }], seen);
+  assert.deepEqual(merged.map((i) => i.id), ['a', 'b']);
+  assert.ok(seen.has('a') && seen.has('b'));
+});
+
+test('mergeOfferings does not duplicate an offering or its lines when the seen sets start empty', () => {
+  const current = [{ id: 'o1', lineItems: [{ id: 'l1' }] }];
+  const incoming = [{ id: 'o1', lineItems: [{ id: 'l1' }] }];
+  const merged = mergeOfferings(current, incoming, new Set(), new Set());
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].lineItems.length, 1);
+});

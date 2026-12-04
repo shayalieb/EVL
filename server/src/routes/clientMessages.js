@@ -51,7 +51,7 @@ router.get('/:clientId', asyncHandler(async (req, res) => {
     availability: await clientChannelStatus(accountId, client),
     canSend: can(req, 'manageClients'),
     repliesTracked: receivingDomain?.receivingStatus === 'verified' || !!process.env.RESEND_INBOUND_DOMAIN,
-    threads: threads.map(({ _count, replyAlias, replyAliases, ...t }) => ({ ...t, unreadCount: _count.messages })),
+    threads: threads.map((t) => ({ id: t.id, channel: t.channel, subject: t.subject, contactEmail: t.contactEmail, contactPhone: t.contactPhone, archivedAt: t.archivedAt, lastMessageAt: t.lastMessageAt, unreadCount: t._count.messages })),
     messages: messages.reverse().map((m) => ({ id: m.id, threadId: m.threadId, channel: m.channel, direction: m.direction, subject: m.subject, body: m.body, fromAddress: m.fromAddress, toAddress: m.toAddress, deliveryStatus: m.deliveryStatus, readAt: m.readAt, createdAt: m.createdAt, sentByName: m.sentByUserId ? names.get(m.sentByUserId) || null : null, attachments: m.attachments })),
     hasMore: messages.length === MAX_MESSAGES,
   });

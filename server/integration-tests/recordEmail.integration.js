@@ -68,15 +68,6 @@ async function login(tenant) {
   assert.equal(r.status, 200);
   return r.cookies.map((v) => v.split(';', 1)[0]).join('; ');
 }
-// Multipart send, with the CSRF header the app adds.
-async function sendForm(cookie, clientId, fields, files = []) {
-  const csrf = cookie.split('; ').find((c) => c.startsWith('csrf_token='))?.split('=')[1];
-  const form = new FormData();
-  for (const [k, v] of Object.entries(fields)) form.append(k, v);
-  files.forEach((f) => form.append('attachments', new Blob([f.content]), f.name));
-  const response = await fetch(`${baseUrl}/api/client-messages/${clientId}/send`, { method: 'POST', headers: { cookie, 'x-csrf-token': csrf, 'x-forwarded-for': ip() }, body: form });
-  return { status: response.status, json: await response.json().catch(() => null) };
-}
 // A Twilio-signed webhook.
 async function twilioWebhook(path, params) {
   const url = `${baseUrl}${path}`;
@@ -210,4 +201,19 @@ test('notifications: new texts and emails raise a descriptive notification, a su
   await fetch(`${baseUrl}/api/inbox/${view.json.messages[0].threadId}/read`, { method: 'POST', headers: { cookie, 'x-csrf-token': csrf, 'content-type': 'application/json', 'x-forwarded-for': ip() }, body: JSON.stringify({ messageIds: [view.json.messages[0].id] }) });
   const after = await send('GET', '/api/bookings?page=1&pageSize=50', { cookie });
   assert.equal(after.json.bookings.items.find((b) => b.id === 'nt-b1').unreadEmails, 0);
+});
+
+test('inbox search works for words, addresses and phone digits', { timeout: 60_000 }, async () => {
+  await resetAllTables(prisma);
+  const a = await seedTenant(rawPrisma, 'A', 'band_orchestra');
+  const cookie = await login(a);
+  const accountId = (await rawPrisma.client.findFirst({ where: { id: a.ids.get('Client') } })).accountId;
+  await rawPrisma.inboxThread.create({ data: { accountId, contactEmail: 'casey@example.test', subject: 'Wedding quote' } });
+  await rawPrisma.inboxThread.create({ data: { accountId, channel: 'sms', contactEmail: '', contactPhone: '+15551230001', subject: 'Text messages' } });
+  const find = async (q) => { const r = await send('GET', `/api/inbox?search=${encodeURIComponent(q)}`, { cookie }); assert.equal(r.status, 200, `search "${q}"`); return r.json.threads.map((t) => t.subject); };
+  assert.deepEqual(await find('wedding'), ['Wedding quote']);
+  assert.deepEqual(await find('casey@'), ['Wedding quote']);
+  assert.deepEqual(await find('two words'), []);
+  assert.deepEqual(await find('1230001'), ['Text messages']);
+  assert.deepEqual(await find('(555) 123'), ['Text messages']);
 });

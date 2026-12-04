@@ -13,7 +13,10 @@ export function idsOf(items) {
 
 // Append incoming items whose id is unseen. `seen` is updated in place.
 export function mergeById(current, incoming, seen) {
-  const fresh = asList(incoming).filter((item) => hasId(item) && !seen.has(item.id));
+  const held = idsOf(current);
+  const fresh = asList(incoming).filter((item) => hasId(item) && !seen.has(item.id) && !held.has(item.id));
+  // Whatever the copy already holds counts as seen, even if the seen set started out empty.
+  asList(incoming).forEach((item) => { if (hasId(item) && held.has(item.id)) seen.add(item.id); });
   if (!fresh.length) return current;
   fresh.forEach((item) => seen.add(item.id));
   return [...asList(current), ...fresh];

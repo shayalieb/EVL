@@ -72,47 +72,64 @@ async function ownNotes(accountId, type, id) {
 }
 
 // Notes of other records tied to this one, as { source, relation, notes } groups.
+// Sources are collected first and their notes fetched in one query per record
+// type, so a client with many bookings still costs a handful of queries.
 async function relatedGroups(req, type, record) {
   const accountId = req.membership.accountId;
-  const groups = [];
-  const add = async (srcType, id, label, link, relation, extra = []) => {
-    if (!can(req, TYPES[srcType].view)) return;
-    const notes = [...extra, ...await ownNotes(accountId, srcType, id)];
-    if (notes.length) groups.push({ source: { type: srcType, id, label, link }, relation, notes });
+  const sources = [];
+  const add = (srcType, id, label, link, relation, extra = []) => {
+    if (can(req, TYPES[srcType].view)) sources.push({ srcType, id, label, link, relation, extra });
   };
   const legacyBooking = (b) => (b.notes && b.notes.trim() ? [{ id: `legacy-${b.id}`, entityType: 'booking', entityId: b.id, authorUserId: null, authorName: 'Inquiry / booking form', type: 'general', body: b.notes.trim(), bodyHtml: null, pinned: false, createdAt: b.createdAt, updatedAt: b.createdAt, legacy: true }] : []);
 
   if (type === 'booking') {
     if (record.clientId) {
       const client = await prisma.client.findFirst({ where: { id: record.clientId, accountId }, select: { id: true, firstName: true, lastName: true } });
-      if (client) await add('client', client.id, nameOf(client), `/clients/${client.id}`, 'Client');
+      if (client) add('client', client.id, nameOf(client), `/clients/${client.id}`, 'Client');
     }
     if (record.convertedEventId) {
       const event = await prisma.event.findFirst({ where: { id: record.convertedEventId, accountId, deletedAt: null }, select: { id: true, name: true } });
-      if (event) await add('event', event.id, event.name || 'Untitled event', `/events/${event.id}`, 'Event created from this booking');
+      if (event) add('event', event.id, event.name || 'Untitled event', `/events/${event.id}`, 'Event created from this booking');
     }
   } else if (type === 'event') {
-    const sources = await prisma.booking.findMany({ where: { accountId, convertedEventId: record.id, deletedAt: null }, select: { id: true, eventName: true, notes: true, createdAt: true } });
-    for (const b of sources) await add('booking', b.id, b.eventName || 'Untitled booking', `/bookings/${b.id}`, 'Booking this event came from', legacyBooking(b));
+    const bookings = await prisma.booking.findMany({ where: { accountId, convertedEventId: record.id, deletedAt: null }, select: { id: true, eventName: true, notes: true, createdAt: true } });
+    for (const b of bookings) add('booking', b.id, b.eventName || 'Untitled booking', `/bookings/${b.id}`, 'Booking this event came from', legacyBooking(b));
     if (record.clientId) {
       const client = await prisma.client.findFirst({ where: { id: record.clientId, accountId }, select: { id: true, firstName: true, lastName: true } });
-      if (client) await add('client', client.id, nameOf(client), `/clients/${client.id}`, 'Client');
+      if (client) add('client', client.id, nameOf(client), `/clients/${client.id}`, 'Client');
     }
     const contractorIds = [...new Set((Array.isArray(record.contractorBookings) ? record.contractorBookings : []).map((b) => b?.contractorId).filter((v) => typeof v === 'string'))];
     if (contractorIds.length && can(req, 'viewContractors')) {
       const contractors = await prisma.contractor.findMany({ where: { accountId, id: { in: contractorIds } }, select: { id: true, firstName: true, lastName: true } });
-      for (const c of contractors) await add('contractor', c.id, nameOf(c), `/contractors?open=${c.id}`, 'Contractor on this event');
+      for (const c of contractors) add('contractor', c.id, nameOf(c), `/contractors?open=${c.id}`, 'Contractor on this event');
     }
   } else if (type === 'client') {
     const [bookings, events] = await Promise.all([
       can(req, 'viewBookings') ? prisma.booking.findMany({ where: { accountId, clientId: record.id, deletedAt: null }, select: { id: true, eventName: true, notes: true, createdAt: true }, orderBy: { createdAt: 'desc' }, take: 50 }) : [],
       can(req, 'viewEvents') ? prisma.event.findMany({ where: { accountId, clientId: record.id, deletedAt: null }, select: { id: true, name: true }, orderBy: { createdAt: 'desc' }, take: 50 }) : [],
     ]);
-    for (const b of bookings) await add('booking', b.id, b.eventName || 'Untitled booking', `/bookings/${b.id}`, 'Booking', legacyBooking(b));
-    for (const e of events) await add('event', e.id, e.name || 'Untitled event', `/events/${e.id}`, 'Event');
+    for (const b of bookings) add('booking', b.id, b.eventName || 'Untitled booking', `/bookings/${b.id}`, 'Booking', legacyBooking(b));
+    for (const e of events) add('event', e.id, e.name || 'Untitled event', `/events/${e.id}`, 'Event');
   }
+
+  const idsOfType = (t) => sources.filter((g) => g.srcType === t).map((g) => g.id);
+  const recordTypes = ['booking', 'event', 'contractor'].filter((t) => idsOfType(t).length);
+  const [recordNotes, clientNotes] = await Promise.all([
+    recordTypes.length ? prisma.recordNote.findMany({ where: { accountId, OR: recordTypes.map((t) => ({ entityType: t, entityId: { in: idsOfType(t) } })) }, orderBy: [{ pinned: 'desc' }, { createdAt: 'desc' }] }) : [],
+    idsOfType('client').length ? prisma.clientNote.findMany({ where: { accountId, clientId: { in: idsOfType('client') } }, orderBy: [{ pinned: 'desc' }, { createdAt: 'desc' }] }) : [],
+  ]);
+  const byKey = new Map();
+  for (const n of recordNotes) { const k = `${n.entityType}:${n.entityId}`; byKey.set(k, [...(byKey.get(k) || []), serialize(n, n.entityType, n.entityId)]); }
+  for (const n of clientNotes) { const k = `client:${n.clientId}`; byKey.set(k, [...(byKey.get(k) || []), serialize(n, 'client', n.clientId)]); }
+
   let budget = MAX_RELATED_NOTES;
-  return groups.map((g) => { const notes = g.notes.slice(0, Math.max(0, budget)); budget -= notes.length; return { ...g, notes }; }).filter((g) => g.notes.length);
+  const groups = [];
+  for (const g of sources) {
+    const notes = [...g.extra, ...(byKey.get(`${g.srcType}:${g.id}`) || [])].slice(0, Math.max(0, budget));
+    budget -= notes.length;
+    if (notes.length) groups.push({ source: { type: g.srcType, id: g.id, label: g.label, link: g.link }, relation: g.relation, notes });
+  }
+  return groups;
 }
 
 function checkType(req, res, { manage = false } = {}) {

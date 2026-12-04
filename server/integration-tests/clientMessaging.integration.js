@@ -147,6 +147,12 @@ test('client messaging: email, SMS and WhatsApp with consent, two-way replies an
   view = await send('GET', base, { cookie });
   assert.equal(view.json.availability.sms.consent, 'opted_out');
   assert.equal((await sendForm(cookie, clientId, { channel: 'sms', body: 'More?' })).status, 409);
+  // Only START / UNSTOP restore permission; an ordinary "yes" must not.
+  assert.equal(await twilioWebhook('/api/webhooks/twilio/sms/inbound', { From: '+15551230001', To: '+15550001111', Body: 'Yes', MessageSid: 'SMin3' }), 200);
+  assert.equal((await send('GET', base, { cookie })).json.availability.sms.consent, 'opted_out');
+  assert.equal(await twilioWebhook('/api/webhooks/twilio/sms/inbound', { From: '+15551230001', To: '+15550001111', Body: 'START', MessageSid: 'SMin4' }), 200);
+  assert.equal((await send('GET', base, { cookie })).json.availability.sms.consent, 'opted_in');
+  await send('PATCH', `${base}/consent`, { cookie, body: { channel: 'sms', status: 'opted_out' } });
 
   // Email: rich text is sanitised, attachments sent, conversation linked to the client.
   const before = sentMail.length;

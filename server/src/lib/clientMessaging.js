@@ -10,7 +10,7 @@ export const TEXT_MAX_LENGTH = 1600;
 export const WHATSAPP_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const TWILIO_STATUS = { accepted: 'queued', queued: 'queued', sending: 'queued', sent: 'sent', delivered: 'delivered', read: 'delivered', undelivered: 'failed', failed: 'failed', received: 'received' };
 const STOP_WORDS = new Set(['STOP', 'STOPALL', 'UNSUBSCRIBE', 'CANCEL', 'END', 'QUIT']);
-const START_WORDS = new Set(['START', 'UNSTOP', 'YES']);
+const START_WORDS = new Set(['START', 'UNSTOP']);
 
 export class MessagingError extends Error {
   constructor(message, status, code) { super(message); this.status = status; this.code = code; }
