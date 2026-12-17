@@ -17,7 +17,7 @@ export default function ConfirmDialog({ open, onClose, onConfirm, title = 'Are y
   const canConfirm = !requiresTyping || typed === confirmText;
 
   return (
-    <Modal open={open} onClose={onClose} title={title} widthClass="max-w-sm" descriptionId={description ? descriptionId : undefined}>
+    <Modal open={open} onClose={onClose} guardUnsaved={false} title={title} widthClass="max-w-sm" descriptionId={description ? descriptionId : undefined}>
       <p id={description ? descriptionId : undefined} className="text-sm text-slate-600 mb-3">{description}</p>
       {requiresTyping && (
         <div className="mb-5">

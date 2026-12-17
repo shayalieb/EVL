@@ -70,6 +70,13 @@ function ErrorFallback() {
 
 startAssociatingLabels()
 
+// Scrolling the page with the cursor over a focused number field silently changes its value (and most forms autosave it).
+// Dropping focus on wheel makes the page scroll instead and leaves the value alone.
+document.addEventListener('wheel', () => {
+  const el = document.activeElement;
+  if (el instanceof HTMLInputElement && el.type === 'number') el.blur();
+}, { passive: true });
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <Sentry.ErrorBoundary fallback={<ErrorFallback />}>

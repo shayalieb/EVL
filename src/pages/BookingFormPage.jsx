@@ -465,6 +465,15 @@ function PipelineStepper({ steps }) {
 }
 
 export default function BookingFormPage() {
+  const [askConfirm, confirmDialog] = useConfirm();
+  // Any typing on a brand-new form (or a recovered draft) means leaving would throw work away.
+  const touchedRef = useRef(null);
+  if (touchedRef.current === null) touchedRef.current = !!loadDraft(NEW_BOOKING_DRAFT_KEY);
+  useEffect(() => {
+    const mark = () => { touchedRef.current = true; };
+    document.addEventListener('input', mark, true);
+    return () => document.removeEventListener('input', mark, true);
+  }, []);
   const { bookingId } = useParams();
   const navigate = useNavigate();
   const [initialTabSearchParams] = useSearchParams();
@@ -1102,8 +1111,19 @@ export default function BookingFormPage() {
   }
 
   function handleLeaveWithoutSaving() {
-    if (!booking) clearDraft(NEW_BOOKING_DRAFT_KEY);
-    navigate('/bookings');
+    // An existing booking autosaves, so leaving is safe. A brand-new one only lives in a local draft, which leaving throws away.
+    const untouched = !touchedRef.current;
+    if (booking || isEditing || untouched) {
+      if (!booking) clearDraft(NEW_BOOKING_DRAFT_KEY);
+      navigate('/bookings');
+      return;
+    }
+    askConfirm({
+      title: 'Discard this new booking?',
+      description: "It hasn't been saved yet. Leaving now deletes what you've entered.",
+      confirmLabel: 'Discard',
+      onConfirm: () => { clearDraft(NEW_BOOKING_DRAFT_KEY); navigate('/bookings'); },
+    });
   }
 
   async function handleConvert() {
@@ -3971,6 +3991,7 @@ export default function BookingFormPage() {
         }}
       />
 
+      {confirmDialog}
       <ConfirmDialog
         open={!!pendingAction}
         onClose={() => setPendingAction(null)}

@@ -1,4 +1,5 @@
 import NotesButton from '../components/NotesButton';
+import useConfirm from '../components/ui/useConfirm';
 import EmailButton from '../components/EmailButton';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -195,6 +196,15 @@ const SHOT_CATEGORIES = ['Family Formals', 'Candid', 'Detail', 'Portrait', 'Othe
 const NEW_EVENT_DRAFT_KEY = 'gigworks:newEventDraft';
 
 export default function EventFormPage() {
+  const [askConfirm, confirmDialog] = useConfirm();
+  // Any typing on a brand-new form (or a recovered draft) means leaving would throw work away.
+  const touchedRef = useRef(null);
+  if (touchedRef.current === null) touchedRef.current = !!loadDraft(NEW_EVENT_DRAFT_KEY);
+  useEffect(() => {
+    const mark = () => { touchedRef.current = true; };
+    document.addEventListener('input', mark, true);
+    return () => document.removeEventListener('input', mark, true);
+  }, []);
   const { eventId } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -1337,8 +1347,19 @@ export default function EventFormPage() {
   }
 
   function handleLeaveWithoutSaving() {
-    if (!event) clearDraft(NEW_EVENT_DRAFT_KEY);
-    navigate('/events');
+    // An existing event autosaves, so leaving is safe. A brand-new one only lives in a local draft, which leaving throws away.
+    const untouched = !touchedRef.current;
+    if (event || isEditing || untouched) {
+      if (!event) clearDraft(NEW_EVENT_DRAFT_KEY);
+      navigate('/events');
+      return;
+    }
+    askConfirm({
+      title: 'Discard this new event?',
+      description: "It hasn't been saved yet. Leaving now deletes what you've entered.",
+      confirmLabel: 'Discard',
+      onConfirm: () => { clearDraft(NEW_EVENT_DRAFT_KEY); navigate('/events'); },
+    });
   }
 
   if (isEditing && !event) {
@@ -2832,6 +2853,7 @@ export default function EventFormPage() {
         onConfirm={handleSendPrepEmail}
       />
 
+      {confirmDialog}
       <ConfirmDialog
         open={!!depositPayConfirm}
         onClose={() => setDepositPayConfirm(null)}

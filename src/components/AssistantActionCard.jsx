@@ -95,7 +95,7 @@ export default function AssistantActionCard({ pendingAction, onConfirm, onDismis
         </button>
       </div>
 
-      <Modal open={legalOpen} onClose={() => setLegalOpen(false)} title="Review this contract before it goes out" widthClass="max-w-md" testId="assistant-legal-disclosure">
+      <Modal open={legalOpen} guardUnsaved={false} onClose={() => setLegalOpen(false)} title="Review this contract before it goes out" widthClass="max-w-md" testId="assistant-legal-disclosure">
         <div className="space-y-4 text-sm text-slate-600">
           <p>
             A contract is a <strong className="text-slate-800">legal document</strong>. The Assistant will generate it from your saved proposal and your contract template when you confirm, and once it is sent to your client it is binding on your business as written.

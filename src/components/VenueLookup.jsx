@@ -44,7 +44,7 @@ export default function VenueLookup({ venue, onSelect }) {
   }
   return <>
     <button type="button" className="mt-2 py-2 text-sm font-semibold text-indigo-600" onClick={() => { setSource('geoapify'); setSourceUrl(''); setWebsite(''); setQuery(venue.name || ''); setPlaces(null); setSelected(null); setError(''); setOpen(true); }}>Find venue details</button>
-    <Modal open={open} onClose={() => { if (!busy) { setOpen(false); setPlaces(null); setSelected(null); } }} title="Find venue details">
+    <Modal open={open} guardUnsaved={false} onClose={() => { if (!busy) { setOpen(false); setPlaces(null); setSelected(null); } }} title="Find venue details">
       <div className="space-y-4">
         <p className="text-sm text-slate-500">Enter the venue name, then choose the match with the correct address. Available details fill empty fields only.</p>
         <label className="block text-sm font-semibold">Country<select value={country} disabled={busy} onChange={(event) => { setCountry(event.target.value); setPlaces(null); setSelected(null); setError(''); }} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"><option value="us">United States</option><option value="ca">Canada</option><option value="gb">United Kingdom</option><option value="il">Israel</option><option value="au">Australia</option><option value="nz">New Zealand</option><option value="ie">Ireland</option><option value="fr">France</option><option value="de">Germany</option><option value="mx">Mexico</option></select></label>
