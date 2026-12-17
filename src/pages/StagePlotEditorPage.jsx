@@ -20,6 +20,7 @@ import StagePlotSuggestionBanner from '../components/StagePlotSuggestionBanner';
 import StagePlotReadiness from '../components/StagePlotReadiness';
 import StagePlotAdvancing from '../components/StagePlotAdvancing';
 import StagePlotRiderNotes from '../components/StagePlotRiderNotes';
+import { HeaderMenu, HeaderMenuItem } from '../components/HeaderMenu';
 import StagePlotChangeoverModal from '../components/StagePlotChangeoverModal';
 import StagePlot3DModal from '../components/StagePlot3DModal';
 import { buildStagePlotSvg } from '../lib/stagePlotSvg';
@@ -61,6 +62,20 @@ export default function StagePlotEditorPage({ onClose } = {}) {
   const [event, setEvent] = useState(null);
   const [savedVenue, setSavedVenue] = useState(null);
   const [changeoverOpen, setChangeoverOpen] = useState(false);
+  const SECTIONS = ['plot', 'production', 'backline', 'advancing', 'sent'];
+  // The open tab lives in the address (?tab=backline) so a reload, a shared link or the back button keeps your place.
+  const [section, setSectionState] = useState(() => {
+    if (isModal || typeof window === 'undefined') return 'plot';
+    const requested = new URLSearchParams(window.location.search).get('tab');
+    return SECTIONS.includes(requested) ? requested : 'plot';
+  });
+  function setSection(next) {
+    setSectionState(next);
+    if (isModal) return;
+    const url = new URL(window.location.href);
+    if (next === 'plot') url.searchParams.delete('tab'); else url.searchParams.set('tab', next);
+    window.history.replaceState(window.history.state, '', url);
+  }
   const [view3d, setView3d] = useState(null);
   const venueName = (event?.venue?.name || '').trim();
   // The address book entry for this event's venue (matched by name), which may remember a stage.
@@ -456,10 +471,21 @@ export default function StagePlotEditorPage({ onClose } = {}) {
     .filter(Boolean);
   const activeThreadContractor = activeThreadContractorId ? contractors.find((c) => c.id === activeThreadContractorId) : null;
 
+  const advancingDone = ['plot', 'inputs', 'backline', 'schedule'].filter((key) => plot.advancing?.[key]).length;
+  const unreadReplies = Object.values(threadSummaries).reduce((total, summary) => total + (summary?.unreadCount || 0), 0);
+  // The tab bar is the page's table of contents: what is here, and how much of it is filled in.
+  const sectionTabs = [
+    { id: 'plot', label: 'Stage Plot', badge: sortedPages.length > 1 ? sortedPages.length : null },
+    { id: 'production', label: 'Production List', badge: plot.channels.length || null },
+    { id: 'backline', label: 'Backline', badge: plot.backlineItems.length || null },
+    { id: 'advancing', label: 'Advancing & Notes', badge: `${advancingDone}/4` },
+    { id: 'sent', label: 'Sent Emails', badge: unreadReplies || (contractorsWithThreads.length || null), alert: unreadReplies > 0 },
+  ];
+
   return (
     <div className={isModal ? 'w-full' : 'p-6 w-full'}>
       {confirmDialog}
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         {isModal ? (
           <div />
         ) : (
@@ -469,67 +495,32 @@ export default function StagePlotEditorPage({ onClose } = {}) {
             <h1 className="text-lg font-bold text-slate-800">Stage Plot{event?.name ? ` — ${event.name}` : ''}</h1>
           </div>
         )}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={handleOpenShare} className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-semibold">Share</button>
-          <button
-            type="button"
-            onClick={() => setLibraryPickerOpen(true)}
-            data-testid="stageplot-add-from-library-button"
-            className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-semibold"
-          >
-            + Add from Library
-          </button>
-          <button
-            type="button"
-            onClick={openSaveToLibrary}
-            data-testid="stageplot-save-to-library-button"
-            className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-semibold"
-          >
-            Save to Library
-          </button>
-          <button type="button" onClick={() => handleExportImage('png')} data-testid="stageplot-export-png-button" title="Download this page as a sharp PNG image" className="px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold">PNG</button>
-          <button type="button" onClick={() => handleExportImage('svg')} data-testid="stageplot-export-svg-button" title="Download this page as a vector SVG drawing" className="px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold">SVG</button>
-          <button type="button" onClick={handleOpen3d} data-testid="stageplot-3d-button" title="See the stage in 3D" className="px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold">
-            3D view
-          </button>
-          {sortedPages.length > 1 && (
-            <button type="button" onClick={() => setChangeoverOpen(true)} data-testid="stageplot-changeover-button" title="What changes between two pages: strike, set and move" className="px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold">
-              Changeover
-            </button>
-          )}
+          <HeaderMenu label="Library" testId="stageplot-library-menu">
+            <HeaderMenuItem onClick={() => setLibraryPickerOpen(true)} testId="stageplot-add-from-library-button">Add from library</HeaderMenuItem>
+            <HeaderMenuItem onClick={openSaveToLibrary} testId="stageplot-save-to-library-button">Save to library</HeaderMenuItem>
+          </HeaderMenu>
+          <HeaderMenu label={exporting ? 'Exporting…' : 'Download'} testId="stageplot-download-menu" disabled={exporting}>
+            <HeaderMenuItem onClick={() => handleExportPdf('combined')} testId="stageplot-export-pdf-button">Rider as one PDF</HeaderMenuItem>
+            <HeaderMenuItem onClick={() => handleExportPdf('separate')} testId="stageplot-export-separate-pdfs-button">Rider as separate PDFs</HeaderMenuItem>
+            <HeaderMenuItem onClick={() => handleExportImage('png')} testId="stageplot-export-png-button">This page as PNG</HeaderMenuItem>
+            <HeaderMenuItem onClick={() => handleExportImage('svg')} testId="stageplot-export-svg-button">This page as SVG</HeaderMenuItem>
+          </HeaderMenu>
           <button
             type="button"
             onClick={handleOpenEmail}
             data-testid="stageplot-email-button"
-            className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-semibold"
+            className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700"
           >
             Send Rider
-          </button>
-          <button
-            type="button"
-            onClick={() => handleExportPdf('combined')}
-            disabled={exporting}
-            data-testid="stageplot-export-pdf-button"
-            className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-semibold disabled:opacity-50"
-          >
-            {exporting ? 'Exporting…' : 'Download Rider'}
-          </button>
-          <button
-            type="button"
-            onClick={() => handleExportPdf('separate')}
-            disabled={exporting}
-            data-testid="stageplot-export-separate-pdfs-button"
-            title="One PDF per part: cover, stage plot, input list, monitor mixes, backline"
-            className="px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold disabled:opacity-50"
-          >
-            Separate PDFs
           </button>
           {isModal && (
             <button
               type="button"
               onClick={handleDone}
               data-testid="stageplot-modal-done-button"
-              className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700"
+              className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-semibold"
             >
               Done
             </button>
@@ -541,7 +532,30 @@ export default function StagePlotEditorPage({ onClose } = {}) {
       <StagePlotChangeoverModal open={changeoverOpen} onClose={() => setChangeoverOpen(false)} pages={sortedPages} />
       <StagePlotShareModal open={shareModalOpen} onClose={() => setShareModalOpen(false)} eventId={eventId} onRestored={handleRevisionRestored} />
 
-      <div className="flex items-center gap-1 mb-3 border-b border-slate-200 overflow-x-auto">
+      <div role="tablist" aria-label="Stage plot sections" className="mb-4 flex gap-1 overflow-x-auto border-b border-slate-200" data-testid="stageplot-sections">
+        {sectionTabs.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            id={`stageplot-tab-${item.id}`}
+            aria-selected={section === item.id}
+            aria-controls={`stageplot-panel-${item.id}`}
+            onClick={() => setSection(item.id)}
+            data-testid={`stageplot-tab-${item.id}`}
+            className={`flex shrink-0 items-center gap-2 border-b-2 -mb-px px-4 py-2.5 text-sm font-semibold ${section === item.id ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
+          >
+            {item.label}
+            {item.badge != null && item.badge !== '' && (
+              <span data-testid={`stageplot-tab-${item.id}-badge`} className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${item.alert ? 'bg-red-500 text-white' : 'bg-slate-100 text-slate-600'}`}>{item.badge}</span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {/* Every section stays mounted (just hidden) so the canvas keeps its undo history and zoom when you switch tabs. */}
+      <section role="tabpanel" id="stageplot-panel-plot" aria-labelledby="stageplot-tab-plot" hidden={section !== 'plot'} className="w-full min-w-0">
+        <div className="flex items-center gap-1 mb-3 border-b border-slate-200 overflow-x-auto">
         {sortedPages.map((p) => (
           <button
             key={p.id}
@@ -569,8 +583,12 @@ export default function StagePlotEditorPage({ onClose } = {}) {
           </button>
         )}
       </div>
-
-      <div className="w-full min-w-0">
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <button type="button" onClick={handleOpen3d} data-testid="stageplot-3d-button" title="See the stage in 3D" className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold">3D view</button>
+          {sortedPages.length > 1 && (
+            <button type="button" onClick={() => setChangeoverOpen(true)} data-testid="stageplot-changeover-button" title="What changes between two pages: strike, set and move" className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold">Changeover</button>
+          )}
+        </div>
         {activePage && (
           <StagePlotPageEditor
             ref={pageEditorRef}
@@ -588,13 +606,12 @@ export default function StagePlotEditorPage({ onClose } = {}) {
             onUpdateElementContent={handleUpdateElementContent}
           />
         )}
-        <div className="w-full lg:w-4/5 mx-auto mt-6">
-          <div className="mb-4 space-y-2">
-            <StagePlotReadiness plot={plot} onSelectElement={setSelectedElementId} />
-            <StagePlotAdvancing advancing={plot.advancing || {}} onChange={handleAdvancingChange} />
-            <StagePlotMonitorMixes channels={plot.channels} />
-            <StagePlotRiderNotes notes={plot.riderNotes || {}} onSave={async (notes) => { try { const riderNotes = await saveStagePlotRiderNotes(eventId, notes); setPlot((prev) => ({ ...prev, riderNotes })); } catch (err) { showToast(err.message || 'Could not save the rider notes', 'error'); } }} />
-            {plot.channels.length === 0 && plot.backlineItems.length === 0 &&
+      </section>
+
+      <section role="tabpanel" id="stageplot-panel-production" aria-labelledby="stageplot-tab-production" hidden={section !== 'production'} className="w-full">
+        <div className="space-y-3">
+          <StagePlotReadiness plot={plot} onSelectElement={(id) => { setSelectedElementId(id); }} />
+          {plot.channels.length === 0 && plot.backlineItems.length === 0 &&
               (plot.suggestions || []).filter((s) => !dismissedSuggestionTypes.has(s.type)).map((suggestion) => (
                 <StagePlotSuggestionBanner
                   key={suggestion.type}
@@ -613,59 +630,71 @@ export default function StagePlotEditorPage({ onClose } = {}) {
                 confirming={aiConfirming}
               />
             )}
-          </div>
           <div id="stageplot-production-list" className="scroll-mt-4">
-          <StagePlotChannelList
-            api={channelApi}
-            channels={plot.channels}
-            onChannelsChange={(channels) => setPlot((prev) => ({ ...prev, channels }))}
-            selectedElementId={selectedElementId}
-            selectedElement={selectedElement}
-            onSelectElement={setSelectedElementId}
-          />
+            <StagePlotChannelList
+              api={channelApi}
+              channels={plot.channels}
+              onChannelsChange={(channels) => setPlot((prev) => ({ ...prev, channels }))}
+              selectedElementId={selectedElementId}
+              selectedElement={selectedElement}
+              onSelectElement={setSelectedElementId}
+            />
           </div>
-          <StagePlotBacklineList
-            api={backlineApi}
-            items={plot.backlineItems}
-            onItemsChange={(backlineItems) => setPlot((prev) => ({ ...prev, backlineItems }))}
-          />
-
-          <div className="w-full mt-4">
-            <div className="text-xs font-semibold text-slate-500 mb-2">Sent Emails</div>
-            {contractorsWithThreads.length === 0 ? (
-              <p className="text-sm text-slate-400">No emails sent from here yet.</p>
-            ) : (
-              <div className="border border-slate-200 rounded-lg divide-y divide-slate-100">
-                {contractorsWithThreads.map((c) => {
-                  const summary = threadSummaries[c.id];
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => setActiveThreadContractorId(c.id)}
-                      data-testid="stageplot-email-ledger-row"
-                      className="w-full flex items-center justify-between gap-3 px-3 py-2 text-left hover:bg-slate-50"
-                    >
-                      <span className="text-sm font-medium text-slate-700">{c.firstName} {c.lastName}</span>
-                      <span className="flex items-center gap-2 shrink-0">
-                        <span className="text-xs text-slate-400">{formatTimeAgo(summary.lastMessageAt)}</span>
-                        {summary.unreadCount > 0 && (
-                          <span
-                            data-testid="stageplot-email-ledger-unread-badge"
-                            className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold"
-                          >
-                            {summary.unreadCount}
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          <StagePlotMonitorMixes channels={plot.channels} />
         </div>
-      </div>
+      </section>
+
+      <section role="tabpanel" id="stageplot-panel-backline" aria-labelledby="stageplot-tab-backline" hidden={section !== 'backline'} className="w-full">
+        <StagePlotBacklineList
+          api={backlineApi}
+          items={plot.backlineItems}
+          onItemsChange={(backlineItems) => setPlot((prev) => ({ ...prev, backlineItems }))}
+        />
+      </section>
+
+      <section role="tabpanel" id="stageplot-panel-advancing" aria-labelledby="stageplot-tab-advancing" hidden={section !== 'advancing'} className="w-full">
+        <div className="space-y-3">
+          <StagePlotAdvancing advancing={plot.advancing || {}} onChange={handleAdvancingChange} />
+          <StagePlotRiderNotes notes={plot.riderNotes || {}} onSave={async (notes) => { try { const riderNotes = await saveStagePlotRiderNotes(eventId, notes); setPlot((prev) => ({ ...prev, riderNotes })); } catch (err) { showToast(err.message || 'Could not save the rider notes', 'error'); } }} />
+        </div>
+      </section>
+
+      <section role="tabpanel" id="stageplot-panel-sent" aria-labelledby="stageplot-tab-sent" hidden={section !== 'sent'} className="w-full">
+          <div className="w-full">
+          <div className="text-xs font-semibold text-slate-500 mb-2">Sent Emails</div>
+          {contractorsWithThreads.length === 0 ? (
+            <p className="text-sm text-slate-400">No emails sent from here yet.</p>
+          ) : (
+            <div className="border border-slate-200 rounded-lg divide-y divide-slate-100">
+              {contractorsWithThreads.map((c) => {
+                const summary = threadSummaries[c.id];
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setActiveThreadContractorId(c.id)}
+                    data-testid="stageplot-email-ledger-row"
+                    className="w-full flex items-center justify-between gap-3 px-3 py-2 text-left hover:bg-slate-50"
+                  >
+                    <span className="text-sm font-medium text-slate-700">{c.firstName} {c.lastName}</span>
+                    <span className="flex items-center gap-2 shrink-0">
+                      <span className="text-xs text-slate-400">{formatTimeAgo(summary.lastMessageAt)}</span>
+                      {summary.unreadCount > 0 && (
+                        <span
+                          data-testid="stageplot-email-ledger-unread-badge"
+                          className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold"
+                        >
+                          {summary.unreadCount}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </section>
 
       <StagePlotEmailModal
         open={emailModalOpen}

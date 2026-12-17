@@ -51,6 +51,16 @@ async function openEditor(page, eventId, { keepSetupCard = false } = {}) {
   if (!keepSetupCard) await page.getByTestId('stage-setup-skip-button').click();
 }
 
+// The page is split into tabs; the tests that work on a list or checklist switch to its tab first.
+async function showTab(page, id) {
+  await page.getByTestId(`stageplot-tab-${id}`).click();
+}
+
+async function menuItem(page, menuId, itemId) {
+  await page.getByTestId(menuId).click();
+  await page.getByTestId(itemId).click();
+}
+
 async function placeVocalMic(page, position = { x: 300, y: 180 }) {
   await page.getByTestId('stageplot-icon-vocal-mic').click();
   const canvas = page.locator('canvas').last();
@@ -74,7 +84,9 @@ test.describe('stage plot editor', () => {
     const eventId = await createEvent(page);
     await openEditor(page, eventId);
     await expect(page.getByTestId('stageplot-page-tab')).toHaveCount(1);
+    await showTab(page, 'production');
     await expect(page.getByTestId('stageplot-channel-row')).toHaveCount(0);
+    await showTab(page, 'backline');
     await expect(page.getByTestId('stageplot-backline-row')).toHaveCount(0);
     const plot = await getPlot(page, eventId);
     expect(plot.pages).toHaveLength(1);
@@ -269,6 +281,7 @@ test.describe('starter layouts', () => {
     await expect(page.getByTestId('stage-layouts-modal')).toBeVisible();
     await page.getByTestId('stage-layout-rock-band-button').click();
     await expect(page.getByTestId('stage-layouts-modal')).toBeHidden();
+    await showTab(page, 'production');
     await expect(page.getByTestId('stageplot-channel-row')).toHaveCount(12);
     await waitForAutosave(page);
     const plot = await getPlot(page, eventId);
@@ -278,6 +291,7 @@ test.describe('starter layouts', () => {
     const ids = new Set(plot.pages[0].scene.elements.map((e) => e.id));
     expect(plot.channels.filter((c) => c.elementId).every((c) => ids.has(c.elementId))).toBe(true);
     // One undo removes the whole arrangement from the drawing.
+    await showTab(page, 'plot');
     await page.getByTestId('stageplot-undo-button').click();
     await waitForAutosave(page);
     expect((await getPlot(page, eventId)).pages[0].scene.elements).toHaveLength(0);
@@ -302,6 +316,7 @@ test.describe('advancing and monitor mixes', () => {
     await signIn(page);
     const eventId = await createEvent(page);
     await openEditor(page, eventId);
+    await showTab(page, 'advancing');
     const panel = page.getByTestId('stageplot-advancing');
     await panel.locator('summary').click();
     await expect(page.getByTestId('stageplot-advancing-progress')).toHaveText('0 of 4 confirmed');
@@ -357,12 +372,12 @@ test.describe('rider export', () => {
     await page.reload();
 
     const combined = page.waitForEvent('download');
-    await page.getByTestId('stageplot-export-pdf-button').click();
+    await menuItem(page, 'stageplot-download-menu', 'stageplot-export-pdf-button');
     expect((await combined).suggestedFilename()).toMatch(/Rider-Gig.*-Technical-Rider\.pdf$/);
 
     const names = [];
     page.on('download', (download) => names.push(download.suggestedFilename()));
-    await page.getByTestId('stageplot-export-separate-pdfs-button').click();
+    await menuItem(page, 'stageplot-download-menu', 'stageplot-export-separate-pdfs-button');
     await expect.poll(() => names.length, { timeout: 30_000 }).toBe(5);
     for (const part of ['Cover', 'Stage-Plot', 'Input-List', 'Monitor-Mixes', 'Backline']) {
       expect(names.some((name) => name.endsWith(`-${part}.pdf`)), `${part} PDF`).toBe(true);
@@ -376,6 +391,7 @@ test.describe('production list', () => {
     const eventId = await createEvent(page);
     await openEditor(page, eventId);
 
+    await showTab(page, 'production');
     await page.getByTestId('stageplot-add-channel-button').click();
     await page.getByTestId('stageplot-add-channel-button').click();
     await expect(page.getByTestId('stageplot-channel-row')).toHaveCount(2);
@@ -406,6 +422,7 @@ test.describe('production list', () => {
     await signIn(page);
     const eventId = await createEvent(page);
     await openEditor(page, eventId);
+    await showTab(page, 'production');
     for (let i = 0; i < 3; i += 1) await page.getByTestId('stageplot-add-channel-button').click();
     await expect(page.getByTestId('stageplot-channel-row')).toHaveCount(3);
     await page.getByTestId('stageplot-channel-row').nth(1).getByTestId('stageplot-channel-delete-button').click();
@@ -433,6 +450,7 @@ test.describe('production list', () => {
     await openEditor(page, eventId);
     const canvas = await placeVocalMic(page);
     await canvas.click({ position: { x: 300, y: 180 } });
+    await showTab(page, 'production');
     await page.getByTestId('stageplot-add-channel-for-selected-button').click();
     await expect(page.getByTestId('stageplot-channel-row')).toHaveCount(1);
     await waitForAutosave(page);
@@ -446,6 +464,7 @@ test.describe('production list', () => {
     await signIn(page);
     const eventId = await createEvent(page);
     await openEditor(page, eventId);
+    await showTab(page, 'production');
     await page.getByTestId('stageplot-add-channel-button').click();
     await page.getByRole('button', { name: /Technical details/ }).click();
     await page.getByPlaceholder('e.g. SM58, Radial JDI').fill('SM58');
@@ -459,6 +478,7 @@ test.describe('backline list', () => {
     await signIn(page);
     const eventId = await createEvent(page);
     await openEditor(page, eventId);
+    await showTab(page, 'backline');
     await page.getByTestId('stageplot-add-backline-item-button').click();
     const row = page.getByTestId('stageplot-backline-row').first();
     await expect(row).toBeVisible();
@@ -482,6 +502,7 @@ test.describe('backline list', () => {
     await signIn(page);
     const eventId = await createEvent(page);
     await openEditor(page, eventId);
+    await showTab(page, 'backline');
     await page.getByTestId('stageplot-add-backline-item-button').click();
     const input = page.getByTestId('stageplot-backline-row').first().getByTestId('stageplot-backline-item-input');
     await input.fill('');
@@ -522,6 +543,7 @@ test.describe('pages', () => {
     await page.getByTestId('stageplot-page-tab').nth(1).click();
     const canvas = await placeVocalMic(page);
     await canvas.click({ position: { x: 300, y: 180 } });
+    await showTab(page, 'production');
     await page.getByTestId('stageplot-add-channel-for-selected-button').click();
     await expect(page.getByTestId('stageplot-channel-row')).toHaveCount(1);
     await waitForAutosave(page);
@@ -542,22 +564,26 @@ test.describe('library', () => {
     await openEditor(page, source);
     const canvas = await placeVocalMic(page);
     await canvas.click({ position: { x: 300, y: 180 } });
+    await showTab(page, 'production');
     await page.getByTestId('stageplot-add-channel-for-selected-button').click();
+    await showTab(page, 'backline');
     await page.getByTestId('stageplot-add-backline-item-button').click();
     await waitForAutosave(page);
 
-    await page.getByTestId('stageplot-save-to-library-button').click();
+    await menuItem(page, 'stageplot-library-menu', 'stageplot-save-to-library-button');
     await page.getByTestId('stageplot-save-to-library-name-input').fill('Trio Template');
     await page.getByTestId('stageplot-save-to-library-confirm-button').click();
     await expect(page.getByTestId('stageplot-save-to-library-name-input')).toBeHidden();
 
     const target = await createEvent(page, 'Target Gig');
     await openEditor(page, target);
-    await page.getByTestId('stageplot-add-from-library-button').click();
+    await menuItem(page, 'stageplot-library-menu', 'stageplot-add-from-library-button');
     await page.getByTestId('stageplot-library-picker-item').filter({ hasText: 'Trio Template' }).click();
     const apply = page.getByRole('button', { name: /^(Add|Apply|Use)/ }).last();
     if (await apply.isVisible().catch(() => false)) await apply.click();
+    await showTab(page, 'production');
     await expect(page.getByTestId('stageplot-channel-row')).toHaveCount(1);
+    await showTab(page, 'backline');
     await expect(page.getByTestId('stageplot-backline-row')).toHaveCount(1);
 
     const a = await getPlot(page, source);
@@ -600,9 +626,11 @@ test.describe('sharing and the public page', () => {
     await signIn(page);
     const eventId = await createEvent(page, 'Shared Gig');
     await openEditor(page, eventId);
+    await showTab(page, 'production');
     await page.getByTestId('stageplot-add-channel-button').click();
     await page.getByTestId('stageplot-channel-row').first().getByTestId('stageplot-channel-instrument-input').fill('Upright Bass');
     await page.getByTestId('stageplot-channel-row').first().getByTestId('stageplot-channel-instrument-input').blur();
+    await showTab(page, 'backline');
     await page.getByTestId('stageplot-add-backline-item-button').click();
     await expect.poll(async () => (await getPlot(page, eventId)).channels[0].source).toBe('Upright Bass');
 
@@ -690,9 +718,10 @@ test.describe('export', () => {
     await signIn(page);
     const eventId = await createEvent(page);
     await openEditor(page, eventId);
+    await showTab(page, 'production');
     await page.getByTestId('stageplot-add-channel-button').click();
     const downloadPromise = page.waitForEvent('download', { timeout: 30_000 });
-    await page.getByTestId('stageplot-export-pdf-button').click();
+    await menuItem(page, 'stageplot-download-menu', 'stageplot-export-pdf-button');
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toMatch(/\.pdf$/i);
   });
@@ -914,6 +943,7 @@ test.describe('rider details', () => {
     await openEditor(page, eventId);
 
     // Split and talkback live with the technical details of an input.
+    await showTab(page, 'production');
     await page.getByTestId('stageplot-add-channel-button').click();
     await page.getByRole('button', { name: /Technical details/ }).click();
     await page.getByLabel('Split to').fill('FOH + monitors');
@@ -923,11 +953,13 @@ test.describe('rider details', () => {
     expect((await getPlot(page, eventId)).channels[0].splitTo).toBe('FOH + monitors');
 
     // Fragile backline.
+    await showTab(page, 'backline');
     await page.getByTestId('stageplot-add-backline-item-button').click();
     await page.getByTestId('stageplot-backline-fragile-checkbox').click();
     await expect.poll(async () => (await getPlot(page, eventId)).backlineItems[0]?.fragile).toBe(true);
 
     // Hospitality and rider notes persist across a reload.
+    await showTab(page, 'advancing');
     await page.getByTestId('stageplot-rider-notes').locator('summary').click();
     await page.getByTestId('stageplot-rider-notes-hospitality-input').fill('Hot meal for 6, green room');
     await page.getByTestId('stageplot-rider-notes-general-input').fill('No pyro');
@@ -1031,13 +1063,13 @@ test.describe('image export', () => {
     await placeVocalMic(page);
     await waitForAutosave(page);
 
-    const [png] = await Promise.all([page.waitForEvent('download'), page.getByTestId('stageplot-export-png-button').click()]);
+    const [png] = await Promise.all([page.waitForEvent('download'), menuItem(page, 'stageplot-download-menu', 'stageplot-export-png-button')]);
     expect(png.suggestedFilename()).toMatch(/\.png$/);
     const pngBytes = await (await import('node:fs/promises')).readFile(await png.path());
     expect([...pngBytes.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     expect(pngBytes.length).toBeGreaterThan(5000);
 
-    const [svg] = await Promise.all([page.waitForEvent('download'), page.getByTestId('stageplot-export-svg-button').click()]);
+    const [svg] = await Promise.all([page.waitForEvent('download'), menuItem(page, 'stageplot-download-menu', 'stageplot-export-svg-button')]);
     expect(svg.suggestedFilename()).toMatch(/\.svg$/);
     const markup = (await (await import('node:fs/promises')).readFile(await svg.path())).toString('utf8');
     expect(markup).toContain('<svg xmlns="http://www.w3.org/2000/svg"');
@@ -1047,3 +1079,44 @@ test.describe('image export', () => {
   });
 });
 
+
+test.describe('section tabs', () => {
+  test('tabs switch between plot, production list, backline, advancing and sent emails, and remember the tab on reload', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await expect(page.getByTestId('stageplot-tab-plot')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('stageplot-editor-root')).toBeVisible();
+    await expect(page.getByTestId('stageplot-add-channel-button')).toBeHidden();
+
+    await showTab(page, 'production');
+    await expect(page.getByTestId('stageplot-add-channel-button')).toBeVisible();
+    await expect(page.getByTestId('stageplot-editor-root')).toBeHidden();
+    await page.getByTestId('stageplot-add-channel-button').click();
+    await expect(page.getByTestId('stageplot-tab-production-badge')).toHaveText('1');
+
+    await showTab(page, 'backline');
+    await expect(page.getByTestId('stageplot-add-backline-item-button')).toBeVisible();
+    await showTab(page, 'advancing');
+    await expect(page.getByTestId('stageplot-advancing')).toBeVisible();
+    await expect(page.getByTestId('stageplot-tab-advancing-badge')).toHaveText('0/4');
+    await showTab(page, 'sent');
+    await expect(page.getByText('No emails sent from here yet.')).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByTestId('stageplot-tab-sent')).toHaveAttribute('aria-selected', 'true');
+    await showTab(page, 'plot');
+    await expect(page.getByTestId('stageplot-editor-root')).toBeVisible();
+    // Switching away and back keeps the canvas as it was (nothing was thrown away).
+    await placeVocalMic(page);
+    await showTab(page, 'backline');
+    await showTab(page, 'plot');
+    await page.getByTestId('stageplot-undo-button').click();
+    await waitForAutosave(page);
+    expect((await getPlot(page, eventId)).pages[0].scene.elements).toHaveLength(0);
+
+    // The email button is always available, whichever tab is open.
+    await showTab(page, 'backline');
+    await expect(page.getByTestId('stageplot-email-button')).toBeVisible();
+  });
+});
