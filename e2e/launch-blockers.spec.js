@@ -100,6 +100,7 @@ test('a booking’s private notes never reach the contract, even from a proposal
   await page.goto('/bookings/blk-contract?tab=contract');
   await page.getByTestId('booking-form-contract-recipient-email-input').fill('client@e2e.test');
   await page.getByTestId('booking-form-contract-send-button').click();
+  await page.getByTestId('confirm-dialog-confirm-button').click();
   await expect(page.getByTestId('booking-form-contract-what-was-sent-toggle')).toBeVisible();
 
   const contract = await prisma.contract.findFirstOrThrow({ where: { bookingId: 'blk-contract' } });

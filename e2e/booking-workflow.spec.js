@@ -92,6 +92,14 @@ test.describe('inquiry to invoice keeps every detail', () => {
     });
     const sendProposal = page.getByTestId('booking-form-proposal-send-button');
     await sendProposal.click();
+    // Sending to a client always asks first, naming the recipient.
+    await expect(page.getByText('Send this proposal?')).toBeVisible();
+    // Backing out sends nothing and leaves the button idle.
+    await expect(page.getByRole('dialog')).toContainText('wendy.workflow@e2e.test');
+    await page.getByTestId('confirm-dialog-cancel-button').click();
+    await expect(sendProposal).toHaveText('Send Proposal');
+    await sendProposal.click();
+    await page.getByTestId('confirm-dialog-confirm-button').click();
     await expect(sendProposal).toHaveText('Sending…'); // loader while the send is in flight
     await expect(sendProposal).toBeDisabled();
     await expect(sendProposal).toHaveText('Resend Proposal', { timeout: 20_000 });
@@ -125,6 +133,8 @@ test.describe('inquiry to invoice keeps every detail', () => {
     await page.route('**/api/contracts', async (route) => { if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 700)); await route.fallback(); });
     const sendContract = page.getByTestId('booking-form-contract-send-button');
     await sendContract.click();
+    await expect(page.getByText('Send this contract?')).toBeVisible();
+    await page.getByTestId('confirm-dialog-confirm-button').click();
     await expect(sendContract).toHaveText('Sending…');
     await expect(sendContract).toBeDisabled();
     await expect(page.getByTestId('booking-form-contract-what-was-sent-toggle')).toBeVisible({ timeout: 20_000 });
@@ -153,6 +163,8 @@ test.describe('inquiry to invoice keeps every detail', () => {
     await expect(page.getByText('Custom cancellation terms')).toHaveCount(0); // no contract sections on an invoice
     const sendInvoice = page.getByTestId('booking-form-invoice-send-button');
     await sendInvoice.click();
+    await expect(page.getByText('Send this invoice?')).toBeVisible();
+    await page.getByTestId('confirm-dialog-confirm-button').click();
     await expect(sendInvoice).toHaveText('Sending…');
     await expect(sendInvoice).toBeDisabled();
     await expect(sendInvoice).toHaveText('Send Invoice', { timeout: 20_000 });

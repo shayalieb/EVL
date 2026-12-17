@@ -572,6 +572,9 @@ export default function BookingFormPage() {
   // when there is none instead of failing on the first send.
   const [stripeReady, setStripeReady] = useState(null);
   const [emptyProposalConfirmOpen, setEmptyProposalConfirmOpen] = useState(false);
+  // One confirmation for anything that emails a client or voids a document: { title, description, confirmLabel, danger, run }.
+  const [pendingAction, setPendingAction] = useState(null);
+  const [converting, setConverting] = useState(false);
   // Set right after one of the quick-create buttons (Full/Deposit/Final)
   // pre-fills the composer, so the "Copied from your Proposal" note below
   // shows the right explanation instead for offerings that actually came
@@ -1097,6 +1100,8 @@ export default function BookingFormPage() {
   }
 
   async function handleConvert() {
+    if (converting) return;
+    setConverting(true);
     try {
       const event = await convertBookingToEvent(booking.id);
       if (!event) return;
@@ -1104,6 +1109,8 @@ export default function BookingFormPage() {
       navigate(`/events/${event.id}`);
     } catch (err) {
       showToast(err.message || 'Failed to create event', 'error');
+    } finally {
+      setConverting(false);
     }
   }
 
@@ -1185,7 +1192,46 @@ export default function BookingFormPage() {
       setEmptyProposalConfirmOpen(true);
       return;
     }
-    handleSendProposal();
+    if (!client?.email) { handleSendProposal(); return; }
+    setPendingAction({
+      title: 'Send this proposal?',
+      description: `The proposal link will be emailed to ${client.email}. Check the recipient and pricing first — a sent email can't be recalled.`,
+      confirmLabel: 'Send proposal', danger: false, run: handleSendProposal,
+    });
+  }
+
+  function requestSendContract() {
+    if (!contractRecipientEmail.trim()) { handleSendContract(); return; }
+    setPendingAction({
+      title: revisionDraft ? 'Send this replacement contract?' : 'Send this contract?',
+      description: `${contractRecipientEmail.trim()} will receive a link to review and sign. A contract is a legal document — read it in full first. A sent email can't be recalled.`,
+      confirmLabel: 'Send contract', danger: false, run: handleSendContract,
+    });
+  }
+
+  function requestSendNewInvoice() {
+    if (!newInvoiceRecipientEmail.trim()) { handleSendNewInvoice(); return; }
+    setPendingAction({
+      title: 'Send this invoice?',
+      description: `${newInvoiceRecipientEmail.trim()} will receive the invoice and a payment link. A sent email can't be recalled.`,
+      confirmLabel: 'Send invoice', danger: false, run: handleSendNewInvoice,
+    });
+  }
+
+  function requestSendExistingInvoice(inv) {
+    setPendingAction({
+      title: 'Send this invoice?',
+      description: `${inv.recipientEmail || 'The client'} will receive the invoice and a payment link. A sent email can't be recalled.`,
+      confirmLabel: 'Send invoice', danger: false, run: () => handleSendExistingInvoice(inv.id),
+    });
+  }
+
+  function requestVoidInvoice(inv) {
+    setPendingAction({
+      title: 'Void this invoice?',
+      description: `Voiding ${(inv.displayNumber || inv.number) ? `invoice ${inv.displayNumber || inv.number}` : 'this invoice'} cancels it so it can no longer be paid. This can't be undone — you would need to create a new invoice.`,
+      confirmLabel: 'Void invoice', danger: true, run: () => handleVoidInvoiceClick(inv.id),
+    });
   }
 
   async function handleSendProposal() {
@@ -1965,10 +2011,12 @@ export default function BookingFormPage() {
             <button
               type="button"
               onClick={handleConvert}
+              disabled={converting}
+              aria-busy={converting}
               data-testid="booking-form-convert-button"
               className="min-h-11 shrink-0 px-4 py-2 rounded-lg border border-indigo-300 text-indigo-600 text-sm font-semibold hover:bg-indigo-50"
             >
-              Create Event →
+              {converting ? 'Creating…' : 'Create Event →'}
             </button>
           )}
           {booking && can('manageBookings') && <EmailButton type="booking" id={booking.id} name={booking.eventName || title} />}
@@ -2981,7 +3029,7 @@ export default function BookingFormPage() {
                 </OverflowMenu>
                 <button
                   type="button"
-                  onClick={handleSendContract}
+                  onClick={requestSendContract}
                   disabled={sendingContract || !contractRecipientEmail.trim()}
                   aria-busy={sendingContract}
                   data-testid="booking-form-contract-send-button"
@@ -3628,7 +3676,7 @@ export default function BookingFormPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={handleSendNewInvoice}
+                        onClick={requestSendNewInvoice}
                         disabled={sendingNewInvoice || savingInvoiceDraft}
                         aria-busy={sendingNewInvoice}
                         data-testid="booking-form-invoice-send-button"
@@ -3712,7 +3760,7 @@ export default function BookingFormPage() {
                               {inv.status === 'draft' && editingInvoiceId !== inv.id && (
                                 <button
                                   type="button"
-                                  onClick={() => handleSendExistingInvoice(inv.id)}
+                                  onClick={() => requestSendExistingInvoice(inv)}
                                   disabled={acting}
                                   data-testid="booking-form-invoice-send-existing-button"
                                   className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50"
@@ -3834,7 +3882,7 @@ export default function BookingFormPage() {
                               {(inv.status === 'sent' || inv.status === 'partial') && (
                                 <button
                                   type="button"
-                                  onClick={() => handleVoidInvoiceClick(inv.id)}
+                                  onClick={() => requestVoidInvoice(inv)}
                                   disabled={acting}
                                   data-testid="booking-form-invoice-void-button"
                                   className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-600 text-xs font-semibold hover:bg-slate-50 disabled:opacity-50"
@@ -3914,6 +3962,16 @@ export default function BookingFormPage() {
           setInvoices((prev) => prev.map((inv) => (inv.id === updated.id ? updated : inv)));
           showToast('Payment accepted');
         }}
+      />
+
+      <ConfirmDialog
+        open={!!pendingAction}
+        onClose={() => setPendingAction(null)}
+        onConfirm={() => { const run = pendingAction?.run; setPendingAction(null); run?.(); }}
+        title={pendingAction?.title}
+        description={pendingAction?.description}
+        confirmLabel={pendingAction?.confirmLabel}
+        danger={pendingAction?.danger ?? false}
       />
 
       <ConfirmDialog

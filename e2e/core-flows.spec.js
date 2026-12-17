@@ -121,6 +121,7 @@ test('edited package add-ons remain in the contract without changing its total',
   await page.getByTestId('booking-form-offering-row').getByLabel('QTY').fill('3');
   await expect(page.getByTestId('booking-form-contract-pricing-toggle')).toContainText('$500.00');
   await page.getByTestId('booking-form-contract-send-button').click();
+  await page.getByTestId('confirm-dialog-confirm-button').click();
   await expect(page.getByTestId('booking-form-contract-what-was-sent-toggle')).toBeVisible();
   await page.getByTestId('booking-form-contract-what-was-sent-toggle').click();
   await expect(page.getByText('Optional add-ons for later selection (not billed in this contract):')).toBeVisible();
