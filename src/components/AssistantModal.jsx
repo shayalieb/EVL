@@ -141,12 +141,22 @@ export default function AssistantModal({ open, onClose, initialView = 'chat', in
   async function handleConfirmAction(index, proposalId, clientChoice) {
     setConfirmingIndex(index);
     try {
-      const completed = await confirmAssistantAction(proposalId, clientChoice);
+      const isEmail = Boolean(messages[index]?.pendingAction?.emailPreview);
+      const completed = await confirmAssistantAction(proposalId, clientChoice, isEmail);
+      const emailResult = isEmail ? completed.result : null;
       setMessages((prev) => prev.map((m, i) => (i === index ? {
         ...m,
-        pendingAction: { ...m.pendingAction, done: true, targetType: completed.targetType, targetId: completed.result?.id },
+        pendingAction: { ...m.pendingAction, done: true, targetType: completed.targetType, targetId: completed.result?.id, emailResult },
       } : m)));
-      showToast(completed.targetType ? `Saved ${completed.targetType} in Gigworks.` : 'Saved in Gigworks.');
+      if (emailResult) {
+        const failedCount = emailResult.failed?.length || 0;
+        const problem = emailResult.uncertain.length || failedCount;
+        showToast(emailResult.uncertain.length ? 'Some email sends could not be confirmed. Check the results below.'
+          : failedCount ? (emailResult.sent ? `Sent ${emailResult.sent}; ${failedCount} not sent. See below.` : 'No emails were sent. See below.')
+            : `Sent ${emailResult.sent} ${emailResult.sent === 1 ? 'email' : 'emails'}.`, problem ? 'error' : undefined);
+      } else {
+        showToast(completed.targetType ? `Saved ${completed.targetType} in Gigworks.` : 'Saved in Gigworks.');
+      }
     } catch (err) {
       showToast(err.message || 'Failed to complete that action.', 'error');
     } finally {
@@ -388,7 +398,16 @@ export default function AssistantModal({ open, onClose, initialView = 'chat', in
                         />
                       </div>
                     )}
-                    {m.pendingAction?.done && <div className="flex items-center gap-3 text-xs font-semibold text-emerald-700"><span>✓ Saved in Gigworks</span>{m.pendingAction.targetType && m.pendingAction.targetId && <button type="button" onClick={() => goTo(m.pendingAction.targetType, m.pendingAction.targetId)} className="text-indigo-600 hover:underline">View {m.pendingAction.targetType} →</button>}</div>}
+                    {m.pendingAction?.done && <div className="flex items-center gap-3 text-xs font-semibold text-emerald-700"><span>{m.pendingAction.emailResult ? `Sent ${m.pendingAction.emailResult.sent} ${m.pendingAction.emailResult.sent === 1 ? 'email' : 'emails'}` : '✓ Saved in Gigworks'}</span>{m.pendingAction.targetType && m.pendingAction.targetId && <button type="button" onClick={() => goTo(m.pendingAction.targetType, m.pendingAction.targetId)} className="text-indigo-600 hover:underline">View {m.pendingAction.targetType} →</button>}</div>}
+                    {m.pendingAction?.emailResult?.failed?.length > 0 && (
+                      <div className="text-xs text-red-700">
+                        Not sent: {m.pendingAction.emailResult.failed.map((item) => `${item.to} (${item.reason})`).join('; ')}.
+                        {m.pendingAction.emailResult.retryable ? ' Nothing was sent, so you can ask the assistant to prepare the email again.' : ' Ask the assistant to prepare a new draft for these recipients.'}
+                      </div>
+                    )}
+                    {m.pendingAction?.emailResult?.uncertain.length > 0 && (
+                      <div className="text-xs text-amber-800">Could not confirm sending to {m.pendingAction.emailResult.uncertain.join(', ')}. Check the email history before sending again.</div>
+                    )}
                     {m.pendingAction?.dismissed && <div className="text-xs text-slate-400">Dismissed</div>}
                   </div>
                 ))}

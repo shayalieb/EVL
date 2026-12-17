@@ -177,3 +177,12 @@ test('guided training paths only link to real Help Center articles', () => {
     }
   }
 });
+
+test('staffing and pricing email tools require the applicable permissions together', () => {
+  const bookingOnly = assistantToolNamesForPermissions({ manageBookings: true });
+  assert.equal(bookingOnly.includes('propose_staffing_email'), false);
+  assert.equal(bookingOnly.includes('propose_pricing_email'), false);
+  const emailTools = assistantToolNamesForPermissions({ manageBookings: true, manageEvents: true, viewContractors: true, viewClients: true });
+  assert.equal(emailTools.includes('propose_staffing_email'), true);
+  assert.equal(emailTools.includes('propose_pricing_email'), true);
+});

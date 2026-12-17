@@ -48,16 +48,16 @@ function serializeMessage(m) {
   };
 }
 
-router.post('/send', requireEmailSendPermission, emailSendLimiter, asyncHandler(async (req, res) => {
-  const { eventId, contractorId, subject, body, templateId, fromName, documentIds, pdfAttachment, inlineImages } = req.body || {};
+export async function sendContractorEmail({ accountId, userId, payload, expectedEmail }) {
+  const { eventId, contractorId, subject, body, templateId, fromName, documentIds, pdfAttachment, inlineImages } = payload;
   if (!eventId?.trim() || !contractorId?.trim() || !subject?.trim() || !body?.trim()) {
-    return res.status(400).json({ error: 'eventId, contractorId, subject, and body are required.' });
+    throw Object.assign(new Error('eventId, contractorId, subject, and body are required.'), { status: 400, notSent: true });
   }
 
-  const { accountId } = req.membership;
   const participants = await resolveCommunicationParticipants(accountId, eventId, contractorId);
-  if (participants.error) return res.status(400).json({ error: participants.error });
+  if (participants.error) throw Object.assign(new Error(participants.error), { status: 400, notSent: true });
   const { contractorEmail } = participants;
+  if (expectedEmail && contractorEmail !== expectedEmail) throw Object.assign(new Error('The contractor email address changed.'), { status: 409, notSent: true });
 
   let attachments;
   if (documentIds?.length) {
@@ -156,9 +156,11 @@ router.post('/send', requireEmailSendPermission, emailSendLimiter, asyncHandler(
     sent = await sendMail({ from: fromAddress, to: contractorEmail, subject, html: buildActionEmailHtml({ businessInfo, bodyHtml: emailBody, maxWidth: 640 }), replyTo: thread.replyToAlias, headers, attachments });
   } catch (err) {
     const unconfigured = err.message?.includes('RESEND_API_KEY');
-    return res.status(unconfigured ? 503 : 502).json({ error: unconfigured ? 'Email sending is not configured yet.' : (err.message || 'Failed to send email.') });
+    // notSent: the provider rejected it or never got it. A timeout is the
+    // one ambiguous case — the request may still complete upstream.
+    throw Object.assign(new Error(unconfigured ? 'Email sending is not configured yet.' : (err.message || 'Failed to send email.')), { status: unconfigured ? 503 : 502, notSent: !err.timedOut });
   }
-  if (sent.error) return res.status(502).json({ error: sent.error.message || 'Failed to send email.' });
+  if (sent.error) throw Object.assign(new Error(sent.error.message || 'Failed to send email.'), { status: 502, notSent: true });
 
   const message = await prisma.emailMessage.create({
     data: {
@@ -170,7 +172,7 @@ router.post('/send', requireEmailSendPermission, emailSendLimiter, asyncHandler(
       subject,
       body: emailBody,
       templateId: templateId || null,
-      sentByUserId: req.session.userId,
+      sentByUserId: userId,
       resendMessageId: sent.data?.id || null,
       provider: 'resend',
       providerMessageId: sent.data?.id || null,
@@ -205,7 +207,16 @@ router.post('/send', requireEmailSendPermission, emailSendLimiter, asyncHandler(
     }
   }
 
-  res.json({ ok: true, threadId: thread.id, messageId: message.id, resendId: sent.data?.id, replyTrackingActive: !!thread.replyToAlias, responseActionsIncluded: !!actionBlock });
+  return { ok: true, threadId: thread.id, messageId: message.id, resendId: sent.data?.id, replyTrackingActive: !!thread.replyToAlias, responseActionsIncluded: !!actionBlock };
+}
+
+router.post('/send', requireEmailSendPermission, emailSendLimiter, asyncHandler(async (req, res) => {
+  try {
+    res.json(await sendContractorEmail({ accountId: req.membership.accountId, userId: req.session.userId, payload: req.body || {} }));
+  } catch (error) {
+    if (!error.status) throw error;
+    res.status(error.status).json({ error: error.message });
+  }
 }));
 
 // Logs a non-email touchpoint (phone call, text, in-person, etc.) into the

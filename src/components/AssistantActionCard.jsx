@@ -7,6 +7,7 @@ import { useState } from 'react';
 export default function AssistantActionCard({ pendingAction, onConfirm, onDismiss, confirming }) {
   const [clientChoice, setClientChoice] = useState(null);
 
+  const emailPreview = pendingAction.emailPreview;
   const needsClientDecision = pendingAction.type === 'add_client' && (pendingAction.candidates || []).length > 0;
   const confirmDisabled = confirming || (needsClientDecision && !clientChoice);
 
@@ -16,9 +17,21 @@ export default function AssistantActionCard({ pendingAction, onConfirm, onDismis
 
   return (
     <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3 text-sm" data-testid="assistant-action-card">
-      <div className="mb-1 text-[10px] font-bold uppercase tracking-wide text-indigo-600">Review before saving</div>
+      <div className="mb-1 text-[10px] font-bold uppercase tracking-wide text-indigo-600">{emailPreview ? 'Review before sending' : 'Review before saving'}</div>
       <div className="font-semibold text-slate-700 mb-2">{pendingAction.description}</div>
       {pendingAction.expiresAt && <p className="mb-3 text-xs text-slate-500">This confirmation expires at {new Date(pendingAction.expiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</p>}
+
+      {emailPreview && (
+        <ul className="mb-3 max-h-64 space-y-2 overflow-auto">
+          {emailPreview.map(({ to, subject, body }) => (
+            <li key={to} className="break-words rounded-md border border-slate-200 bg-white p-2">
+              <div><strong>To</strong> {to}</div>
+              <div><strong>Subject</strong> {subject}</div>
+              <p className="mt-2 whitespace-pre-wrap text-slate-700">{body}</p>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {needsClientDecision && (
         <fieldset className="mb-3 space-y-1.5">
@@ -48,7 +61,7 @@ export default function AssistantActionCard({ pendingAction, onConfirm, onDismis
           className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-60 flex items-center gap-2"
         >
           {confirming && <span className="w-3 h-3 rounded-full border-2 border-white/40 border-t-white animate-spin" />}
-          Confirm
+          {emailPreview ? (emailPreview.length === 1 ? 'Send email' : `Send ${emailPreview.length} emails`) : 'Confirm'}
         </button>
         <button
           type="button"

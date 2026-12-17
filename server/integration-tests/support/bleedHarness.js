@@ -8,7 +8,7 @@ import { hashToken } from '../../src/lib/resetToken.js';
 
 const SERVER_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-export const MARK = { A: 'BLEED-A', B: 'BLEED-B' };
+export const MARK = { A: 'BLEED-A', B: 'BLEED-B', C: 'BLEED-C', D: 'BLEED-D' };
 export const MARK_A_PATTERN = /BLEED[-_ ]?A/i;
 
 // What the probe currently being sent is. Set around every request so that

@@ -197,6 +197,7 @@ function specialBodies(A) {
     'POST /api/catalog/sync': [{ offerings: [{ id: id('Offering'), name: 'Probe', type: 'general' }], contractorGroups: [{ id: id('ContractorGroup'), name: 'Probe', contractorIds: [id('Contractor')] }] }],
     'POST /api/set-list-library/sync': [{ setListLibrary: [{ id: id('SetListLibraryItem'), name: 'Probe', songs: [] }] }],
     'POST /api/run-of-show-library/sync': [{ runOfShowLibrary: [{ id: id('RunOfShowLibraryItem'), name: 'Probe', items: [] }] }],
+    'POST /api/assistant/send-email': [{ proposalId: id('AssistantProposal') }],
     'POST /api/assistant/confirm-action': [{ proposalId: id('AssistantProposal') }],
     'POST /api/assistant/draft-proposal': [{ bookingId: id('Booking'), inquiryText: 'Probe' }],
     'POST /api/stage-plots/:eventId/ai-items/confirm': [{ items: [{ listType: 'channel', source: 'Probe' }] }],

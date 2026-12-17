@@ -16,8 +16,8 @@ export async function askAssistant(question) {
 // The executable proposal stays server-side. The client returns only its
 // opaque, short-lived id and (when duplicate clients were found) the user's
 // explicit comparison choice.
-export async function confirmAssistantAction(proposalId, clientChoice = null) {
-  const data = await apiFetch('/assistant/confirm-action', {
+export async function confirmAssistantAction(proposalId, clientChoice = null, isEmail = false) {
+  const data = await apiFetch(isEmail ? '/assistant/send-email' : '/assistant/confirm-action', {
     method: 'POST',
     body: JSON.stringify({ proposalId, clientChoice }),
   });
@@ -41,7 +41,7 @@ export async function getAssistantMessages() {
     ...data.messages.map((message) => ({ ...message, sortAt: message.createdAt })),
     ...(data.pendingActions || []).map((pendingAction) => ({
       role: 'assistant',
-      content: 'Pending confirmation — this record is not saved in Gigworks yet.',
+      content: pendingAction.emailPreview ? 'Review the recipients and message below before sending.' : 'Pending confirmation — this record is not saved in Gigworks yet.',
       pendingAction,
       sortAt: pendingAction.createdAt,
     })),

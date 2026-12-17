@@ -4,6 +4,9 @@ import { requireAuth } from '../middleware/requireAuth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { attachMembership, effectivePermissions } from '../lib/membership.js';
 import { createRateLimiter } from '../lib/rateLimiter.js';
+import { emailSendLimiter, requireEmailSendPermission } from '../lib/emailSendPolicy.js';
+import { sendContractorEmail } from './emailThreads.js';
+import { assistantEmailBodyHtml, assistantEmailPermissions, buildAssistantEmailDraft, isAssistantEmailAction, sendAssistantPricingEmail } from '../lib/assistantEmail.js';
 import {
   answerAssistantQuestion,
   draftProposalFromInquiry,
@@ -81,6 +84,10 @@ export function fallbackTrainingAnswer(question) {
   };
 }
 
+function publicProposal({ fields, ...proposal }) {
+  return isAssistantEmailAction(proposal.type) ? { ...proposal, emailPreview: fields.draft.messages } : proposal;
+}
+
 router.post('/ask', assistantLimiter, asyncHandler(async (req, res) => {
   const { question } = req.body || {};
   const trimmedQuestion = question?.trim();
@@ -108,8 +115,10 @@ router.post('/ask', assistantLimiter, asyncHandler(async (req, res) => {
     if (result.pendingAction) {
       const action = result.pendingAction;
       const proposal = await prisma.assistantProposal.create({ data: { accountId: req.membership.accountId, userId: req.session.userId, type: action.type, description: action.description, fields: action.fields, candidates: action.candidates || [], expiresAt: new Date(Date.now() + PROPOSAL_TTL_MS) } });
-      result.pendingAction = { id: proposal.id, type: proposal.type, description: proposal.description, candidates: proposal.candidates, expiresAt: proposal.expiresAt };
-      result.answer = 'Review the details below, then click Confirm. This record is not saved in Gigworks yet.';
+      result.pendingAction = publicProposal({ id: proposal.id, type: proposal.type, description: proposal.description, candidates: proposal.candidates, expiresAt: proposal.expiresAt, fields: proposal.fields });
+      result.answer = isAssistantEmailAction(proposal.type)
+        ? 'Review the recipients and message below before sending.'
+        : 'Review the details below, then click Confirm. This record is not saved in Gigworks yet.';
     }
     // A proposed action can come back with no accompanying text (e.g. the
     // model went straight to propose_update_booking) — pendingAction/link
@@ -146,11 +155,14 @@ router.get('/messages', asyncHandler(async (req, res) => {
     }),
     prisma.assistantProposal.findMany({
       where: { accountId: req.membership.accountId, userId: req.session.userId, usedAt: null, expiresAt: { gt: new Date() } },
-      select: { id: true, type: true, description: true, candidates: true, expiresAt: true, createdAt: true },
+      select: { id: true, type: true, description: true, candidates: true, expiresAt: true, createdAt: true, fields: true },
       orderBy: { createdAt: 'asc' },
     }),
   ]);
-  res.json({ messages, pendingActions });
+  const permissions = effectivePermissions(req.membership);
+  const visibleActions = pendingActions.filter(({ type }) =>
+    !isAssistantEmailAction(type) || assistantEmailPermissions[`propose_${type}`].every((permission) => permissions[permission] === true));
+  res.json({ messages, pendingActions: visibleActions.map(publicProposal) });
 }));
 
 // Only ever clears the caller's own chat — never another team member's,
@@ -249,6 +261,100 @@ router.post('/confirm-action', assistantLimiter, asyncHandler(async (req, res) =
     console.error('GigWorks Assistant /confirm-action failed:', err);
     res.status(err.status || 400).json({ error: err.message || 'Failed to complete that action.' });
   }
+}));
+
+const SEND_BATCH_CONCURRENCY = 3;
+const SEND_BATCH_DEADLINE_MS = 35_000;
+
+// A batch uses one shared send slot and has an additional per-account cap.
+const assistantEmailBatchLimiter = createRateLimiter('assistant-email-batch', {
+  windowMs: 15 * 60 * 1000,
+  limit: 3,
+  keyGenerator: (req) => req.membership.accountId,
+  message: { error: 'Too many assistant email batches. Please try again later.' },
+});
+
+// Claim the proposal before the external side effect. Even an uncertain
+// provider response must not let a retry replay a previously attempted batch.
+router.post('/send-email', requireEmailSendPermission, assistantLimiter, assistantEmailBatchLimiter, emailSendLimiter, asyncHandler(async (req, res) => {
+  const accountId = req.membership.accountId;
+  const userId = req.session.userId;
+  const where = {
+    id: String(req.body?.proposalId || ''), accountId, userId, usedAt: null,
+    expiresAt: { gt: new Date() }, type: { in: ['staffing_email', 'pricing_email'] },
+  };
+  const proposal = await prisma.assistantProposal.findFirst({ where });
+  if (!proposal) return res.status(409).json({ error: 'This email draft expired or was already used. Check the email history before preparing it again.' });
+  const permissions = effectivePermissions(req.membership);
+  if (!assistantEmailPermissions[`propose_${proposal.type}`].every((permission) => permissions[permission] === true)) {
+    return res.status(403).json({ error: 'You do not have permission to send this email.' });
+  }
+
+  const { input, draft } = proposal.fields;
+  let current;
+  try {
+    current = await buildAssistantEmailDraft(accountId, proposal.type, input);
+  } catch (error) {
+    if (error.name !== 'AssistantEmailDraftError') throw error;
+    return res.status(409).json({ error: error.message });
+  }
+  // JSONB can reorder object keys, so compare the stable array of message values.
+  const messageValues = (messages) => messages.map(({ contractorId, to, subject, body }) => [contractorId, to, subject, body]);
+  if (current.proposalId !== draft.proposalId ||
+      current.description !== draft.description ||
+      JSON.stringify(messageValues(current.messages)) !== JSON.stringify(messageValues(draft.messages))) {
+    return res.status(409).json({ error: 'The event, price, or recipients changed. Ask the assistant to prepare a fresh email draft.' });
+  }
+  const claim = await prisma.assistantProposal.updateMany({ where: { ...where, expiresAt: { gt: new Date() } }, data: { usedAt: new Date() } });
+  if (claim.count !== 1) return res.status(409).json({ error: 'This email draft was already used or has expired.' });
+
+  // Bounded concurrency plus a deadline keeps one request well inside the
+  // gateway timeout. Anything not started by the deadline is reported as not
+  // attempted rather than left in limbo.
+  const sentTo = [];
+  const failed = []; // definitely not sent: { to, reason }
+  const uncertain = []; // may have been sent (timeout, or a failure after the provider accepted it)
+  const deadline = Date.now() + SEND_BATCH_DEADLINE_MS;
+  const queue = [...current.messages];
+  const sendOne = async (message) => {
+    try {
+      if (proposal.type === 'staffing_email') {
+        await sendContractorEmail({
+          accountId, userId, expectedEmail: message.to,
+          payload: { eventId: input.eventId, contractorId: message.contractorId, subject: message.subject, body: assistantEmailBodyHtml(message.body) },
+        });
+      } else {
+        await sendAssistantPricingEmail({ accountId, userId, bookingId: input.bookingId, message });
+      }
+      sentTo.push(message.to);
+    } catch (error) {
+      console.error('Assistant email send failed:', { proposalId: proposal.id, errorName: error.name, code: error.code, notSent: !!error.notSent });
+      if (error.notSent) failed.push({ to: message.to, reason: error.status && error.status < 500 ? error.message : 'The email provider did not accept this message.' });
+      else uncertain.push(message.to);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(SEND_BATCH_CONCURRENCY, queue.length) }, async () => {
+    while (queue.length) {
+      const message = queue.shift();
+      if (Date.now() > deadline) { failed.push({ to: message.to, reason: 'Not attempted — the batch ran out of time.' }); continue; }
+      await sendOne(message);
+    }
+  }));
+  const sent = sentTo.length;
+
+  // Nothing went out and nothing is in doubt: give the draft back so the user can retry.
+  if (!sent && !uncertain.length) {
+    await prisma.assistantProposal.updateMany({ where: { id: proposal.id, usedAt: { not: null } }, data: { usedAt: null } });
+  }
+
+  const targetType = proposal.type === 'staffing_email' ? 'event' : 'booking';
+  const targetId = input.eventId || input.bookingId;
+  if (sent) {
+    await prisma.assistantAction.create({
+      data: { accountId, userId, type: proposal.type, description: `Sent ${sent} of ${current.messages.length} emails. ${proposal.description}`, targetType, targetId },
+    }).catch((error) => console.error('Assistant email activity could not be recorded:', error.name));
+  }
+  res.json({ type: proposal.type, targetType, result: { id: targetId, sent, failed, uncertain, retryable: !sent && !uncertain.length } });
 }));
 
 router.get('/activity', asyncHandler(async (req, res) => {

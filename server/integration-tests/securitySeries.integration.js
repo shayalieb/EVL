@@ -694,6 +694,16 @@ test('security: email: hostile text from public forms is escaped in the owner no
   const submit = await call('POST', `/api/inquiry/${inquiryToken}/submit`, { body: { firstName: xss[0], lastName: xss[1], email: 'client@example.test', eventDate: '2027-05-05', eventType: xss[2], brideName: xss[3], groomName: xss[4], eventName: xss[5], venueName: xss[0], address1: xss[1], city: xss[2], details: xss.join(' ') } });
   assert.ok(submit.status < 400, `inquiry submit failed: ${submit.status} ${submit.text}`);
 
+  // Proposal response from the public page -> email to the owner (hostile client name and note).
+  const proposalToken = generateToken();
+  await prisma.proposalResponse.create({ data: {
+    accountId: owner.account.id, bookingId: `proposal-booking-${owner.account.id}`, snapshot: { businessInfo: { name: hostileBusiness } },
+    status: 'sent', recipientEmail: 'client@example.test', recipientName: `${xss[0]}\r\nBcc: spy@evil.test`, ownerEmail: owner.email,
+    tokenHash: hashToken(proposalToken), expiresAt: new Date(Date.now() + 86_400_000), sentAt: new Date(),
+  } });
+  const respond = await call('POST', `/api/proposal-respond/${proposalToken}/respond`, { body: { action: 'request_revision', note: xss.join(' ') } });
+  assert.ok(respond.status < 400, `proposal response failed: ${respond.status} ${respond.text}`);
+
   assert.ok(sentMail.length >= 1, 'no notification emails were produced to inspect');
   for (const mail of sentMail) {
     const label = `${mail.subject}`.slice(0, 50);
