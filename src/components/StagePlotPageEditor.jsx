@@ -8,6 +8,9 @@ import { STAGE_PLOT_ICON_LIST, STAGE_PLOT_ICONS, ICON_CREDITS } from '../lib/can
 import CanvasIconPalette from './CanvasIconPalette';
 import StageDefinitionPanel from './StageDefinitionPanel';
 import StageSetupCard from './StageSetupCard';
+import StageLayoutsModal from './StageLayoutsModal';
+import { layoutForStage } from '../lib/stagePlotLayouts';
+import { useToast } from './ui/Toast';
 import { stagePixelGeometry, stageDefinition } from '../lib/canvasEngine/stageGeometry';
 
 const AUTOSAVE_DELAY_MS = 2000;
@@ -71,7 +74,8 @@ function isTypingTarget(el) {
 // so deleting a page right after placing an icon on it could race a save
 // that hasn't landed yet, leaving that icon's channel un-cleaned. Flushing
 // on demand before the delete request closes that window.
-const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ onSavePage, page, onSaved, selectedElementId, onSelectElement, onElementDeleted, onElementAdded, elementNumbers, elementContent, onUpdateElementContent }, ref) {
+const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ onSavePage, page, onSaved, selectedElementId, onSelectElement, onElementDeleted, onElementAdded, onCreateChannels, elementNumbers, elementContent, onUpdateElementContent }, ref) {
+  const { showToast } = useToast();
   const initialScene = initialSceneForPage(page);
   const { scene, apply, replaceCurrent, undo, redo, canUndo, canRedo } = useUndoRedo(initialScene);
   const [mode, setMode] = useState('select');
@@ -88,6 +92,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ onSavePage
   const [focusMode, setFocusMode] = useState(false);
   const [gearHidden, setGearHidden] = useState(false);
   const [stagePanelOpen, setStagePanelOpen] = useState(false);
+  const [layoutsOpen, setLayoutsOpen] = useState(false);
   const [focusCanvasHeight, setFocusCanvasHeight] = useState(STAGE_HEIGHT);
   const focusModeRef = useRef(false);
   focusModeRef.current = focusMode;
@@ -138,6 +143,26 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ onSavePage
     const timer = setTimeout(() => canvasApiRef.current?.fitToStage?.(), 120);
     return () => clearTimeout(timer);
   }, [focusMode]);
+
+  // Adds a starter arrangement (and, optionally, its input-list rows) in one undo step. The icons go onto the canvas
+  // first so each new row has a real icon to point at; rows are created one at a time because the server numbers
+  // them as "highest + 1" and parallel requests collide.
+  async function handleApplyLayout(layout, { withChannels }) {
+    const geometry = stagePixelGeometry(scene);
+    const layerId = scene.layers.find((l) => !l.locked)?.id || scene.layers[0]?.id;
+    const { elements, channels } = layoutForStage(layout, { stage: geometry, scale: geometry.scale }, { layerId });
+    apply((s) => ({ ...s, elements: [...s.elements, ...elements] }));
+    setTimeout(() => canvasApiRef.current?.fitToStage?.(), 150);
+    let created = 0;
+    if (withChannels && onCreateChannels && channels.length) {
+      try {
+        created = await onCreateChannels(channels);
+      } catch (err) {
+        showToast(err.message || 'The layout was added, but some input list rows could not be created.', 'error');
+      }
+    }
+    showToast(`Added the ${layout.name} layout${created ? ` and ${created} input list rows` : ''}`);
+  }
 
   const persist = useCallback(async () => {
     setSaveStatus('saving');
@@ -523,6 +548,9 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ onSavePage
         >
           Stage · {stageDefinition(scene).width}×{stageDefinition(scene).depth} {scene.unit}
         </button>
+        <button type="button" onClick={() => setLayoutsOpen(true)} data-testid="stageplot-layouts-button" title="Drop a typical arrangement (rock band, jazz trio, strings…) onto the stage" className={`${toolbarButtonClass} font-semibold`}>
+          Layouts
+        </button>
         <button
           type="button"
           onClick={() => setFocusMode((on) => !on)}
@@ -659,6 +687,14 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ onSavePage
           ) : 'Saved'}
         </span>
       </div>
+
+      <StageLayoutsModal
+        open={layoutsOpen}
+        onClose={() => setLayoutsOpen(false)}
+        onApply={handleApplyLayout}
+        canCreateChannels={!!onCreateChannels}
+        hasContent={scene.elements.length > 0}
+      />
 
       {stagePanelOpen && (
         <aside

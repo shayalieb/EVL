@@ -260,6 +260,43 @@ test.describe('stage setup, stage panel and full screen', () => {
   });
 });
 
+test.describe('starter layouts', () => {
+  test('a layout drops icons and matching input list rows onto the stage, in one undo step', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await page.getByTestId('stageplot-layouts-button').click();
+    await expect(page.getByTestId('stage-layouts-modal')).toBeVisible();
+    await page.getByTestId('stage-layout-rock-band-button').click();
+    await expect(page.getByTestId('stage-layouts-modal')).toBeHidden();
+    await expect(page.getByTestId('stageplot-channel-row')).toHaveCount(12);
+    await waitForAutosave(page);
+    const plot = await getPlot(page, eventId);
+    expect(plot.pages[0].scene.elements).toHaveLength(10);
+    expect(plot.channels).toHaveLength(12);
+    // Linked rows point at real icons on the page.
+    const ids = new Set(plot.pages[0].scene.elements.map((e) => e.id));
+    expect(plot.channels.filter((c) => c.elementId).every((c) => ids.has(c.elementId))).toBe(true);
+    // One undo removes the whole arrangement from the drawing.
+    await page.getByTestId('stageplot-undo-button').click();
+    await waitForAutosave(page);
+    expect((await getPlot(page, eventId)).pages[0].scene.elements).toHaveLength(0);
+  });
+
+  test('without input rows ticked, only icons are added', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await page.getByTestId('stageplot-layouts-button').click();
+    await page.getByTestId('stage-layouts-channels-checkbox').uncheck();
+    await page.getByTestId('stage-layout-duo-button').click();
+    await waitForAutosave(page);
+    const plot = await getPlot(page, eventId);
+    expect(plot.pages[0].scene.elements).toHaveLength(6);
+    expect(plot.channels).toHaveLength(0);
+  });
+});
+
 test.describe('production list', () => {
   test('add, edit, toggle and delete items; edits persist', async ({ page }) => {
     await signIn(page);

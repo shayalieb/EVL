@@ -313,6 +313,20 @@ export default function StagePlotEditorPage({ onClose } = {}) {
     setDismissedSuggestionTypes((prev) => new Set(prev).add(type));
   }
 
+  // Rows from a starter layout, created one at a time (the server numbers them as highest + 1).
+  async function handleCreateChannels(rows) {
+    const created = [];
+    try {
+      for (const row of rows) {
+        // eslint-disable-next-line no-await-in-loop
+        created.push(await addStagePlotChannel(eventId, row));
+      }
+    } finally {
+      if (created.length) setPlot((prev) => ({ ...prev, channels: [...prev.channels, ...created] }));
+    }
+    return created.length;
+  }
+
   async function handleAiConfirm(items) {
     setAiConfirming(true);
     try {
@@ -470,6 +484,7 @@ export default function StagePlotEditorPage({ onClose } = {}) {
             ref={pageEditorRef}
             key={activePage.id}
             onSavePage={(pageId, patch) => saveStagePlotPage(eventId, pageId, patch)}
+            onCreateChannels={handleCreateChannels}
             page={activePage}
             onSaved={(patch) => handlePageSaved(activePage.id, patch)}
             selectedElementId={selectedElementId}
