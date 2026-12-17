@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { applyStageToScene, describeStage, sameStage, stageFromScene } from '../lib/venueStage';
+import { SEATING_KINDS, defaultSeatingPosition, sectionCapacity, sectionSize, seatingCapacity } from '../lib/canvasEngine/seating';
 import { STAGE_PRESETS, convertStageUnits, stageDefinition } from '../lib/canvasEngine/stageGeometry';
 
 // The handful of terms a plot actually leans on. Directions are always from the performer facing the audience.
@@ -19,6 +20,11 @@ const STAGE_TERMS = [
 ];
 
 const fieldClass = 'w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700';
+
+function positiveInt(value, max) {
+  const n = Math.trunc(Number(value));
+  return Number.isFinite(n) && n > 0 ? Math.min(n, max) : 1;
+}
 
 function positive(value, fallback = 1) {
   return Math.max(0.25, Number(value) || fallback);
@@ -82,6 +88,24 @@ export default function StageDefinitionPanel({ scene, onChange, venue }) {
         zones: [...(current.zones || []), { id: `zone_${Date.now().toString(36)}`, name: 'Riser', x: 2, y: 2, width: current.unit === 'm' ? 2.5 : 8, depth: current.unit === 'm' ? 2 : 6, height: raised, color: '#a5b4fc' }],
       };
     });
+  }
+
+  function addSeating(kind = 'rows') {
+    onChange((current) => {
+      const section = kind === 'tables' ? { kind, name: 'Tables', tables: 8, seatsPerTable: 8, tablesPerRow: 4 }
+        : kind === 'standing' ? { kind, name: 'Standing', capacity: 200, width: current.unit === 'm' ? 12 : 40, depth: current.unit === 'm' ? 6 : 20 }
+        : { kind: 'rows', name: 'Orchestra', rows: 10, seatsPerRow: 20 };
+      const position = defaultSeatingPosition({ stage: stageDefinition(current) }, sectionSize(section, current.unit));
+      return { ...current, seating: [...(current.seating || []), { id: `seat_${Date.now().toString(36)}`, ...section, x: Math.round(position.x * 100) / 100, y: Math.round(position.y * 100) / 100 }] };
+    });
+  }
+
+  function patchSeating(id, patch) {
+    onChange((current) => ({ ...current, seating: (current.seating || []).map((section) => (section.id === id ? { ...section, ...patch } : section)) }));
+  }
+
+  function removeSeating(id) {
+    onChange((current) => ({ ...current, seating: (current.seating || []).filter((section) => section.id !== id) }));
   }
 
   function patchZone(id, patch) {
@@ -187,6 +211,43 @@ export default function StageDefinitionPanel({ scene, onChange, venue }) {
                 <label className="text-[10px] text-slate-400">From upstage<input type="number" min="0" value={zone.y} onChange={(e) => patchZone(zone.id, { y: Math.max(0, Number(e.target.value) || 0) })} className={fieldClass} aria-label="Zone upstage position" /></label>
                 <label className="col-span-2 text-[10px] text-slate-400">Height above the stage floor ({scene.unit}, 0 = floor level)<input type="number" min="0" step="0.25" value={zone.height || 0} onChange={(e) => patchZone(zone.id, { height: Math.max(0, Number(e.target.value) || 0) })} className={fieldClass} aria-label="Zone height" data-testid="stage-zone-height-input" /></label>
               </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div data-testid="stage-seating">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-semibold text-slate-600" title="Audience seating shown beside the stage. It is included on the printed plot.">Audience seating{seatingCapacity(scene) > 0 ? ` · ${seatingCapacity(scene)}` : ''}</span>
+          <select value="" onChange={(e) => { if (e.target.value) addSeating(e.target.value); }} className="text-xs font-semibold text-indigo-600 bg-transparent" data-testid="stage-add-seating-select" aria-label="Add seating">
+            <option value="">+ Add…</option>
+            {SEATING_KINDS.map((kind) => <option key={kind.id} value={kind.id}>{kind.label}</option>)}
+          </select>
+        </div>
+        <div className="space-y-2 mt-2">
+          {(scene.seating || []).map((section) => (
+            <div key={section.id} className="rounded border border-slate-200 p-2" data-testid="stage-seating-section">
+              <div className="flex gap-1"><input value={section.name} onChange={(e) => patchSeating(section.id, { name: e.target.value })} className={fieldClass} aria-label="Seating name" /><button type="button" onClick={() => removeSeating(section.id)} className="text-red-400" aria-label={`Delete ${section.name}`}>×</button></div>
+              <div className="grid grid-cols-2 gap-1 mt-1">
+                {section.kind === 'rows' && <>
+                  <label className="text-[10px] text-slate-400">Rows<input type="number" min="1" max="100" value={section.rows} onChange={(e) => patchSeating(section.id, { rows: positiveInt(e.target.value, 100) })} className={fieldClass} aria-label="Seating rows" data-testid="stage-seating-rows-input" /></label>
+                  <label className="text-[10px] text-slate-400">Seats per row<input type="number" min="1" max="100" value={section.seatsPerRow} onChange={(e) => patchSeating(section.id, { seatsPerRow: positiveInt(e.target.value, 100) })} className={fieldClass} aria-label="Seats per row" /></label>
+                </>}
+                {section.kind === 'tables' && <>
+                  <label className="text-[10px] text-slate-400">Tables<input type="number" min="1" max="400" value={section.tables} onChange={(e) => patchSeating(section.id, { tables: positiveInt(e.target.value, 400) })} className={fieldClass} aria-label="Tables" /></label>
+                  <label className="text-[10px] text-slate-400">Seats per table<input type="number" min="1" max="20" value={section.seatsPerTable} onChange={(e) => patchSeating(section.id, { seatsPerTable: positiveInt(e.target.value, 20) })} className={fieldClass} aria-label="Seats per table" /></label>
+                  <label className="text-[10px] text-slate-400">Tables per row<input type="number" min="1" max="40" value={section.tablesPerRow} onChange={(e) => patchSeating(section.id, { tablesPerRow: positiveInt(e.target.value, 40) })} className={fieldClass} aria-label="Tables per row" /></label>
+                </>}
+                {section.kind === 'standing' && <>
+                  <label className="text-[10px] text-slate-400">Capacity<input type="number" min="0" value={section.capacity} onChange={(e) => patchSeating(section.id, { capacity: Math.max(0, Math.trunc(Number(e.target.value) || 0)) })} className={fieldClass} aria-label="Standing capacity" /></label>
+                  <span />
+                  <label className="text-[10px] text-slate-400">Width<input type="number" min="1" value={section.width} onChange={(e) => patchSeating(section.id, { width: positive(e.target.value, 20) })} className={fieldClass} aria-label="Standing width" /></label>
+                  <label className="text-[10px] text-slate-400">Depth<input type="number" min="1" value={section.depth} onChange={(e) => patchSeating(section.id, { depth: positive(e.target.value, 10) })} className={fieldClass} aria-label="Standing depth" /></label>
+                </>}
+                <label className="text-[10px] text-slate-400">From left<input type="number" value={section.x} onChange={(e) => patchSeating(section.id, { x: Number(e.target.value) || 0 })} className={fieldClass} aria-label="Seating left position" /></label>
+                <label className="text-[10px] text-slate-400">From upstage<input type="number" value={section.y} onChange={(e) => patchSeating(section.id, { y: Number(e.target.value) || 0 })} className={fieldClass} aria-label="Seating upstage position" /></label>
+              </div>
+              <div className="mt-1 text-[10px] text-slate-400">{sectionCapacity(section)} {section.kind === 'standing' ? 'standing' : 'seats'}</div>
             </div>
           ))}
         </div>

@@ -959,5 +959,21 @@ test.describe('stage shapes and levels', () => {
     const scene = (await getPlot(page, eventId)).pages[0].scene;
     expect(scene.zones[0]).toMatchObject({ name: 'Riser', height: 3 });
   });
+
+  test('audience seating is added, counted and saved with the plot', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await page.getByTestId('stageplot-stage-button').click();
+    await page.getByTestId('stage-add-seating-select').selectOption('rows');
+    await page.getByTestId('stage-seating-rows-input').fill('12');
+    await expect(page.getByTestId('stage-seating')).toContainText('Audience seating · 240');
+    await page.getByTestId('stage-add-seating-select').selectOption('standing');
+    await expect(page.getByTestId('stage-seating')).toContainText('Audience seating · 440');
+    await expect.poll(async () => (await getPlot(page, eventId)).pages[0].scene.seating?.length).toBe(2);
+    const seating = (await getPlot(page, eventId)).pages[0].scene.seating;
+    expect(seating[0]).toMatchObject({ kind: 'rows', rows: 12, seatsPerRow: 20 });
+    expect(seating[0].y).toBeGreaterThan(24); // in front of the stage, past its depth
+  });
 });
 

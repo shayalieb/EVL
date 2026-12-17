@@ -1,3 +1,4 @@
+import { seatingSummary } from './canvasEngine/seating';
 import { getDocumentStyle } from './documentLayouts';
 import { drawLetterhead, drawHeaderRule, drawImageBlock, getAutoTableStyle } from './documentPdfKit';
 import { fetchStagePlotPageThumbnail } from './stagePlots';
@@ -95,6 +96,8 @@ async function buildStagePlotDoc({ eventId, eventName, event, stagePlot, busines
         doc.setTextColor(100);
         doc.text(`Stage ${stage.width} × ${stage.depth} ${page.scene.unit || 'ft'} · ${stage.shape || 'rectangle'} · audience ${stage.audienceEdge || 'bottom'} · directions are from the performer facing the audience`, marginX, y);
         y += 5;
+        const seating = seatingSummary(page.scene);
+        if (seating) { doc.text(seating, marginX, y); y += 5; }
         const levels = (page.scene.zones || []).filter((zone) => zone.height > 0);
         if (levels.length) {
           doc.text(`Levels: ${levels.map((zone) => `${zone.name || 'Riser'} ${zone.width}×${zone.depth} at +${zone.height} ${page.scene.unit || 'ft'}`).join('; ')}`, marginX, y);

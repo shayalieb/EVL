@@ -12,6 +12,7 @@ import StageLayoutsModal from './StageLayoutsModal';
 import { layoutForStage } from '../lib/stagePlotLayouts';
 import { useToast } from './ui/Toast';
 import { stagePixelGeometry, stageDefinition } from '../lib/canvasEngine/stageGeometry';
+import { seatingLayout } from '../lib/canvasEngine/seating';
 
 const AUTOSAVE_DELAY_MS = 2000;
 const MIN_STAGE_WIDTH = 420;
@@ -43,11 +44,29 @@ function initialSceneForPage(page) {
 // default view, capturing, then restoring is synchronous (no await between
 // reset and restore), so the on-screen view never visibly jumps for the
 // person still editing.
-function captureCleanThumbnail(stage) {
+//
+// Audience seating sits beyond the stage and can run off the canvas; when there is any, the capture is scaled down
+// just enough to take in the stage and every seating section, so the printed plot shows the whole room.
+function captureView(stage, scene) {
+  const sections = scene?.seating || [];
+  if (!sections.length) return { scale: 1, x: 0, y: 0 };
+  const geometry = stagePixelGeometry(scene);
+  let left = geometry.x; let top = geometry.y; let right = geometry.x + geometry.widthPx; let bottom = geometry.y + geometry.depthPx;
+  for (const section of sections) {
+    const { box } = seatingLayout(section, scene, geometry);
+    left = Math.min(left, box.x); top = Math.min(top, box.y); right = Math.max(right, box.x + box.width); bottom = Math.max(bottom, box.y + box.height);
+  }
+  const margin = 24;
+  const scale = Math.min(1, stage.width() / (right - left + margin * 2), stage.height() / (bottom - top + margin * 2));
+  return { scale, x: (stage.width() - (right - left) * scale) / 2 - left * scale, y: margin * scale - top * scale };
+}
+
+function captureCleanThumbnail(stage, scene) {
   const originalScale = stage.scale();
   const originalPosition = stage.position();
-  stage.scale({ x: 1, y: 1 });
-  stage.position({ x: 0, y: 0 });
+  const view = captureView(stage, scene);
+  stage.scale({ x: view.scale, y: view.scale });
+  stage.position({ x: view.x, y: view.y });
   stage.batchDraw();
   const dataUrl = stage.toDataURL({ pixelRatio: 1 });
   stage.scale(originalScale);
@@ -172,7 +191,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
       // affordances and must never appear in emailed/PDF thumbnails.
       setCleanCapture(true);
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const thumbnailBase64 = stageRef.current ? captureCleanThumbnail(stageRef.current) : undefined;
+      const thumbnailBase64 = stageRef.current ? captureCleanThumbnail(stageRef.current, sceneRef.current) : undefined;
       setCleanCapture(false);
       const saved = await onSavePage(page.id, { scene: sceneRef.current, thumbnailBase64, expectedUpdatedAt: page.updatedAt });
       onSaved({ scene: saved.scene, hasThumbnail: saved.hasThumbnail, updatedAt: saved.updatedAt });

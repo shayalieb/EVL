@@ -88,6 +88,12 @@ export function convertStageUnits(scene, nextUnit) {
       depth: Math.round(stage.depth * factor * 100) / 100,
       safeArea: Math.round(stage.safeArea * factor * 100) / 100,
     },
+    seating: (scene.seating || []).map((section) => ({
+      ...section,
+      x: Math.round((section.x || 0) * factor * 100) / 100,
+      y: Math.round((section.y || 0) * factor * 100) / 100,
+      ...(section.kind === 'standing' ? { width: Math.round((section.width || 0) * factor * 100) / 100, depth: Math.round((section.depth || 0) * factor * 100) / 100 } : {}),
+    })),
     zones: (scene.zones || []).map((zone) => ({
       ...zone,
       width: Math.round(zone.width * factor * 100) / 100,

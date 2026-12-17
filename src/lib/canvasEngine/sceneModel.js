@@ -46,6 +46,7 @@ export function createEmptyScene({ unit = 'ft', paperSize = 'letter', scalePxPer
       showGrid: true, showCenterLine: true, showSafeArea: true, safeArea: 2,
     },
     zones: [],
+    seating: [],
     backgroundPlan: null,
     layers: [{ id: DEFAULT_LAYER_ID, name: 'Layer 1', visible: true, locked: false }],
     elements: [],

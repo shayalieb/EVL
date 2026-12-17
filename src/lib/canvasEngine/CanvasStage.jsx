@@ -1,10 +1,11 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { Stage, Layer, Rect, Text, Line, Arrow, Group, Image as KonvaImage, Transformer, Circle } from 'react-konva';
+import { Stage, Layer, Rect, Text, Line, Arrow, Group, Image as KonvaImage, Transformer, Circle, Shape } from 'react-konva';
 import { gridLinePositions, snapPointToGrid } from './measurement';
 import { computeDragSnap, SNAP_THRESHOLD_PX } from './alignment';
 import { useSvgImage, useCanvasImage, preloadIconRegistry } from './useSvgImage';
 import { stagePlotNotesToPlainText } from '../stagePlotNotes';
 import { stagePixelGeometry, stageOutlinePoints } from './stageGeometry';
+import { seatingLayout, sectionCapacity } from './seating';
 
 // Exported for alignment.js's autoAlignAll — its row/cluster-gap thresholds
 // scale off this same fixed icon footprint, so it reads sensibly against
@@ -624,6 +625,16 @@ const CanvasStage = forwardRef(function CanvasStage({
       for (let i = 0; i < s.points.length; i += 2) points.push({ x: s.points[i], y: s.points[i + 1] });
     }
 
+    // With audience seating the whole room matters, not just what has been placed: take in the stage and every section.
+    if (scene.seating?.length) {
+      const geometry = stagePixelGeometry(scene);
+      points.push({ x: geometry.x, y: geometry.y }, { x: geometry.x + geometry.widthPx, y: geometry.y + geometry.depthPx });
+      for (const section of scene.seating) {
+        const { box } = seatingLayout(section, scene, geometry);
+        points.push({ x: box.x, y: box.y }, { x: box.x + box.width, y: box.y + box.height });
+      }
+    }
+
     if (!points.length) {
       setZoom(1);
       setStagePos({ x: 0, y: 0 });
@@ -1017,6 +1028,30 @@ const CanvasStage = forwardRef(function CanvasStage({
               <Text x={stageGeometry.x + zone.x * stageGeometry.scale + 4} y={stageGeometry.y + zone.y * stageGeometry.scale + 4} text={`${zone.name || 'Zone'}${zone.height > 0 ? ` · +${zone.height} ${scene.unit}` : ''}`} fontSize={11 / zoom} fill="#4338ca" />
             </Group>
           ))}
+          {(scene.seating || []).map((section) => {
+            const layout = seatingLayout(section, scene, stageGeometry);
+            return (
+              <Group key={section.id} listening={false}>
+                <Rect x={layout.box.x} y={layout.box.y} width={layout.box.width} height={layout.box.height} fill={section.kind === 'standing' ? '#fef3c7' : '#f1f5f9'} stroke="#94a3b8" strokeWidth={1 / zoom} dash={[4 / zoom, 3 / zoom]} />
+                {layout.seats.length > 0 && (
+                  <Shape
+                    sceneFunc={(ctx, shape) => { ctx.beginPath(); layout.seats.forEach((seat) => { ctx.moveTo(seat.x + layout.seatRadius, seat.y); ctx.arc(seat.x, seat.y, layout.seatRadius, 0, Math.PI * 2); }); ctx.fillShape(shape); }}
+                    fill="#64748b"
+                  />
+                )}
+                {layout.tables.map((table, index) => (
+                  <Group key={index}>
+                    <Circle x={table.x} y={table.y} radius={layout.tableRadius} fill="#cbd5e1" stroke="#64748b" strokeWidth={1 / zoom} />
+                    <Shape
+                      sceneFunc={(ctx, shape) => { ctx.beginPath(); for (let i = 0; i < table.seats; i += 1) { const angle = (i / table.seats) * Math.PI * 2; const cx = table.x + Math.cos(angle) * layout.tableRadius * 1.45; const cy = table.y + Math.sin(angle) * layout.tableRadius * 1.45; ctx.moveTo(cx + layout.tableRadius * 0.28, cy); ctx.arc(cx, cy, layout.tableRadius * 0.28, 0, Math.PI * 2); } ctx.fillShape(shape); }}
+                      fill="#64748b"
+                    />
+                  </Group>
+                ))}
+                <Text x={layout.box.x + 4 / zoom} y={layout.box.y + 3 / zoom} text={`${section.name || 'Seating'} · ${sectionCapacity(section)}${section.kind === 'standing' ? ' standing' : ' seats'}`} fontSize={10 / zoom} fontStyle="bold" fill="#334155" />
+              </Group>
+            );
+          })}
           {stageGeometry.showCenterLine && <Line points={[stageGeometry.x + stageGeometry.widthPx / 2, stageGeometry.y, stageGeometry.x + stageGeometry.widthPx / 2, stageGeometry.y + stageGeometry.depthPx]} stroke="#64748b" strokeWidth={1 / zoom} dash={[8 / zoom, 5 / zoom]} />}
           {!cleanRender && stageGeometry.showSafeArea && safeInsetPx > 0 && <Rect x={stageGeometry.x + safeInsetPx} y={stageGeometry.y + safeInsetPx} width={stageGeometry.widthPx - safeInsetPx * 2} height={stageGeometry.depthPx - safeInsetPx * 2} stroke="#f59e0b" strokeWidth={1 / zoom} dash={[6 / zoom, 4 / zoom]} />}
           <Text x={stageGeometry.x} y={stageGeometry.y - 31 / zoom} width={stageGeometry.widthPx} text={`${stageGeometry.width} ${scene.unit} WIDE`} align="center" fontSize={11 / zoom} fontStyle="bold" fill="#475569" />
