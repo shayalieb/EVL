@@ -7,7 +7,8 @@ import { alignElementsCenter, distributeElements, centerElementsOnStage, autoAli
 import { STAGE_PLOT_ICON_LIST, STAGE_PLOT_ICONS, ICON_CREDITS } from '../lib/canvasEngine/stagePlotIcons';
 import CanvasIconPalette from './CanvasIconPalette';
 import StageDefinitionPanel from './StageDefinitionPanel';
-import { stagePixelGeometry } from '../lib/canvasEngine/stageGeometry';
+import StageSetupCard from './StageSetupCard';
+import { stagePixelGeometry, stageDefinition } from '../lib/canvasEngine/stageGeometry';
 
 const AUTOSAVE_DELAY_MS = 2000;
 const MIN_STAGE_WIDTH = 420;
@@ -82,6 +83,16 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ onSavePage
   const [alignPopoverOpen, setAlignPopoverOpen] = useState(false);
   const [cleanCapture, setCleanCapture] = useState(false);
   const [stageWidth, setStageWidth] = useState(DEFAULT_STAGE_WIDTH);
+  // Focus mode gives the drawing the whole window. It is the same element tree with different classes, so the
+  // editing session (undo history, autosave, selection) is never remounted or reset by entering or leaving it.
+  const [focusMode, setFocusMode] = useState(false);
+  const [gearHidden, setGearHidden] = useState(false);
+  const [stagePanelOpen, setStagePanelOpen] = useState(false);
+  const [focusCanvasHeight, setFocusCanvasHeight] = useState(STAGE_HEIGHT);
+  const focusModeRef = useRef(false);
+  focusModeRef.current = focusMode;
+  const stagePanelOpenRef = useRef(false);
+  stagePanelOpenRef.current = stagePanelOpen;
   const stageRef = useRef(null);
   const canvasApiRef = useRef(null);
   const canvasContainerRef = useRef(null);
@@ -100,6 +111,33 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ onSavePage
     observer.observe(container);
     return () => observer.disconnect();
   }, []);
+
+  useEffect(() => {
+    if (!focusMode) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    function measure() {
+      const top = canvasContainerRef.current?.getBoundingClientRect().top ?? 160;
+      setFocusCanvasHeight(Math.max(420, Math.floor(window.innerHeight - top - 24)));
+    }
+    const frame = requestAnimationFrame(measure);
+    window.addEventListener('resize', measure);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', measure);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [focusMode, gearHidden]);
+
+  // Whatever the canvas size does, keep the stage in view after the space changes.
+  const lastFocusModeRef = useRef(false);
+  useEffect(() => {
+    // Compare with the previous value (not "first run") so React StrictMode's double mount doesn't refit the view.
+    if (lastFocusModeRef.current === focusMode) return undefined;
+    lastFocusModeRef.current = focusMode;
+    const timer = setTimeout(() => canvasApiRef.current?.fitToStage?.(), 120);
+    return () => clearTimeout(timer);
+  }, [focusMode]);
 
   const persist = useCallback(async () => {
     setSaveStatus('saving');
@@ -435,15 +473,24 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ onSavePage
         return;
       }
       if (e.key === 'Escape') {
+        if (stagePanelOpenRef.current) { setStagePanelOpen(false); return; }
+        const hadToolActive = mode !== 'select' || !!pendingIconId || multiSelectedIds.size > 0;
         setMode('select');
         setPendingIconId(null);
         setMultiSelectedIds(new Set());
+        // With nothing left to cancel, Escape leaves focus mode.
+        if (!hadToolActive && focusModeRef.current) setFocusMode(false);
       }
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedElementId, selectedAnnotationId, selectedStrokeId, multiSelectedIds, undo, redo]);
+  }, [selectedElementId, selectedAnnotationId, selectedStrokeId, multiSelectedIds, mode, pendingIconId, undo, redo]);
+
+  // Offered on a plot's first page until the stage has been chosen (or deliberately kept) — only for a page opened empty.
+  // Decided once at open, so placing the first icon doesn't make the card vanish and shove the canvas up mid-click.
+  const openedEmptyRef = useRef(scene.elements.length === 0 && scene.strokes.length === 0 && scene.annotations.length === 0);
+  const showStageSetup = !scene.stage?.configured && (page.order ?? 0) === 0 && openedEmptyRef.current;
 
   return (
     // No flex-1/min-w-0 here on purpose: those let this shrink below the
@@ -453,8 +500,45 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ onSavePage
     // flex-wrap row) dropping to its own line first. Leaving this as a
     // plain block keeps its default min-width:auto, so the browser wraps
     // the Production List away before it ever squeezes this.
-    <div className="w-full min-w-0">
+    <div
+      className={focusMode ? 'fixed inset-0 z-[35] overflow-auto bg-white p-4' : 'w-full min-w-0'}
+      data-testid="stageplot-editor-root"
+      data-focus={focusMode ? 'true' : 'false'}
+    >
+      {showStageSetup && (
+        <StageSetupCard
+          scene={scene}
+          onApply={(updater) => { apply(updater); setTimeout(() => canvasApiRef.current?.fitToStage?.(), 150); }}
+          onSkip={() => apply((s) => ({ ...s, stage: { ...stageDefinition(s), configured: true } }))}
+        />
+      )}
       <div className="flex flex-wrap items-center gap-2 mb-3 overflow-x-auto">
+        <button
+          type="button"
+          onClick={() => setStagePanelOpen((open) => !open)}
+          aria-expanded={stagePanelOpen}
+          data-testid="stageplot-stage-button"
+          title="Stage size, shape, zones and venue plan"
+          className={`${toolbarButtonClass} font-semibold ${stagePanelOpen ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : ''}`}
+        >
+          Stage · {stageDefinition(scene).width}×{stageDefinition(scene).depth} {scene.unit}
+        </button>
+        <button
+          type="button"
+          onClick={() => setFocusMode((on) => !on)}
+          aria-pressed={focusMode}
+          data-testid="stageplot-focus-button"
+          title={focusMode ? 'Back to the normal layout (Esc)' : 'Give the drawing the whole window'}
+          className={`${toolbarButtonClass} font-semibold ${focusMode ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : ''}`}
+        >
+          {focusMode ? 'Exit full screen' : 'Full screen'}
+        </button>
+        {focusMode && (
+          <button type="button" onClick={() => setGearHidden((hidden) => !hidden)} data-testid="stageplot-gear-toggle-button" className={toolbarButtonClass}>
+            {gearHidden ? 'Show gear panel' : 'Hide gear panel'}
+          </button>
+        )}
+        <div className="w-px h-6 bg-slate-200 mx-1" />
         <button type="button" onClick={undo} disabled={!canUndo} data-testid="stageplot-undo-button" className={toolbarButtonClass}>Undo</button>
         <button type="button" onClick={redo} disabled={!canRedo} data-testid="stageplot-redo-button" className={toolbarButtonClass}>Redo</button>
         <button
@@ -576,15 +660,23 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ onSavePage
         </span>
       </div>
 
-      <details className="mb-3 rounded-lg border border-slate-200 bg-slate-50" data-testid="stageplot-setup-details">
-        <summary className="cursor-pointer px-3 py-2 text-sm font-semibold text-slate-700">Stage setup, dimensions and venue plan</summary>
-        <div className="border-t border-slate-200 p-3 max-w-3xl">
+      {stagePanelOpen && (
+        <aside
+          role="dialog"
+          aria-label="Stage setup"
+          data-testid="stageplot-stage-panel"
+          className="fixed right-4 top-24 z-[38] max-h-[75vh] w-80 overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 shadow-xl"
+        >
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-sm font-bold text-slate-800">Stage setup</h3>
+            <button type="button" onClick={() => setStagePanelOpen(false)} data-testid="stageplot-stage-panel-close-button" aria-label="Close stage setup" className="rounded p-1 text-slate-400 hover:text-slate-600">✕</button>
+          </div>
           <StageDefinitionPanel scene={scene} onChange={apply} />
-        </div>
-      </details>
+        </aside>
+      )}
 
       <div className="flex gap-4 w-full min-w-0">
-        <div className="w-44 shrink-0 space-y-4">
+        <div className={`w-44 shrink-0 space-y-4 ${focusMode && gearHidden ? 'hidden' : ''}`}>
           <CanvasIconPalette
             icons={STAGE_PLOT_ICON_LIST}
             title="Gear"
@@ -680,7 +772,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ onSavePage
             onSelectStroke={setSelectedStrokeId}
             stageRef={stageRef}
             width={stageWidth}
-            height={STAGE_HEIGHT}
+            height={focusMode ? focusCanvasHeight : STAGE_HEIGHT}
             showGrid={false}
             iconRegistry={STAGE_PLOT_ICONS}
             elementNumbers={elementNumbers}

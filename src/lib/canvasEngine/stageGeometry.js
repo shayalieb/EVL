@@ -12,11 +12,26 @@ export const DEFAULT_STAGE = {
 };
 
 export const STAGE_PRESETS = [
+  { id: 'corner', label: 'Small deck', width: 12, depth: 8 },
   { id: 'club', label: 'Small club', width: 24, depth: 16 },
   { id: 'ballroom', label: 'Ballroom', width: 32, depth: 20 },
   { id: 'festival', label: 'Festival', width: 40, depth: 32 },
   { id: 'theater', label: 'Theater', width: 48, depth: 32 },
+  { id: 'large-festival', label: 'Large festival', width: 60, depth: 40 },
 ];
+
+export const STAGE_SHAPES = [
+  { id: 'rectangle', label: 'Rectangle', hint: 'Standard proscenium or deck' },
+  { id: 'rounded', label: 'Rounded', hint: 'Softened corners' },
+  { id: 'thrust', label: 'Thrust', hint: 'Extends into the audience' },
+];
+
+// Presets are defined in feet; show them in the scene's unit, rounded to something a person would say out loud.
+export function presetSize(preset, unit) {
+  if (unit === 'm') return { width: Math.round(preset.width * 0.3048 * 2) / 2, depth: Math.round(preset.depth * 0.3048 * 2) / 2 };
+  if (unit === 'in') return { width: preset.width * 12, depth: preset.depth * 12 };
+  return { width: preset.width, depth: preset.depth };
+}
 
 export function stageDefinition(scene) {
   return { ...DEFAULT_STAGE, ...(scene?.stage || {}) };

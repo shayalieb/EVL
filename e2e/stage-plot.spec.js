@@ -44,9 +44,11 @@ async function getPlot(page, eventId) {
   return (await res.json()).stagePlot;
 }
 
-async function openEditor(page, eventId) {
+async function openEditor(page, eventId, { keepSetupCard = false } = {}) {
   await page.goto(`/events/${eventId}/stage-plot`);
   await expect(page.getByTestId('stageplot-save-status')).toHaveText('Saved');
+  // Most tests are about the editor itself, so they accept the default stage like a user who skips the picker.
+  if (!keepSetupCard) await page.getByTestId('stage-setup-skip-button').click();
 }
 
 async function placeVocalMic(page, position = { x: 300, y: 180 }) {
@@ -172,16 +174,84 @@ test.describe('stage plot editor', () => {
     await signIn(page);
     const eventId = await createEvent(page);
     await openEditor(page, eventId);
-    await page.getByTestId('stageplot-setup-details').click();
+    await page.getByTestId('stageplot-stage-button').click();
     await page.getByTestId('stage-width-input').fill('40');
     await page.getByTestId('stage-depth-input').fill('28');
     await waitForAutosave(page);
     const scene = (await getPlot(page, eventId)).pages[0].scene;
     expect(JSON.stringify(scene)).toMatch(/40/);
     await page.reload();
-    await page.getByTestId('stageplot-setup-details').click();
+    await page.getByTestId('stageplot-stage-button').click();
     await expect(page.getByTestId('stage-width-input')).toHaveValue('40');
     await expect(page.getByTestId('stage-depth-input')).toHaveValue('28');
+  });
+});
+
+test.describe('stage setup, stage panel and full screen', () => {
+  test('a new plot offers a stage picker and applies the choice', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId, { keepSetupCard: true });
+    await expect(page.getByTestId('stage-setup-card')).toBeVisible();
+    await page.getByTestId('stage-setup-shape-thrust').click();
+    await page.getByTestId('stage-setup-audience-top').click();
+    await page.getByTestId('stage-setup-preset-festival').click();
+    await expect(page.getByTestId('stage-setup-width-input')).toHaveValue('40');
+    await expect(page.getByTestId('stage-setup-depth-input')).toHaveValue('32');
+    await page.getByTestId('stage-setup-unit-select').selectOption('m');
+    await expect(page.getByTestId('stage-setup-width-input')).toHaveValue('12');
+    await page.getByTestId('stage-setup-apply-button').click();
+    await expect(page.getByTestId('stage-setup-card')).toBeHidden();
+    await waitForAutosave(page);
+    const scene = (await getPlot(page, eventId)).pages[0].scene;
+    expect(scene.unit).toBe('m');
+    expect(scene.stage).toMatchObject({ shape: 'thrust', audienceEdge: 'top', configured: true });
+    // The choice sticks: reloading does not offer the picker again.
+    await page.reload();
+    await expect(page.getByTestId('stageplot-stage-button')).toBeVisible();
+    await expect(page.getByTestId('stage-setup-card')).toBeHidden();
+  });
+
+  test('keeping the default dismisses the picker for good', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId, { keepSetupCard: true });
+    await page.getByTestId('stage-setup-skip-button').click();
+    await expect(page.getByTestId('stage-setup-card')).toBeHidden();
+    await waitForAutosave(page);
+    await page.reload();
+    await expect(page.getByTestId('stageplot-stage-button')).toBeVisible();
+    await expect(page.getByTestId('stage-setup-card')).toBeHidden();
+  });
+
+  test('the Stage button opens size and shape settings, and full screen keeps the session', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId, { keepSetupCard: true });
+    await page.getByTestId('stage-setup-skip-button').click();
+    await page.getByTestId('stageplot-stage-button').click();
+    await expect(page.getByTestId('stageplot-stage-panel')).toBeVisible();
+    await expect(page.getByTestId('stage-preset-select')).toBeVisible();
+    await page.getByTestId('stageplot-stage-panel-close-button').click();
+    await expect(page.getByTestId('stageplot-stage-panel')).toBeHidden();
+
+    // Place something, then go full screen: the drawing stays and the canvas gets taller.
+    await page.getByTestId('stageplot-icon-vocal-mic').click();
+    await page.locator('canvas').last().click({ position: { x: 300, y: 200 } });
+    await waitForAutosave(page);
+    const normalHeight = (await page.locator('canvas').last().boundingBox()).height;
+    await page.getByTestId('stageplot-focus-button').click();
+    await expect(page.getByTestId('stageplot-editor-root')).toHaveAttribute('data-focus', 'true');
+    await expect.poll(async () => (await page.locator('canvas').last().boundingBox()).height).toBeGreaterThan(normalHeight);
+    expect(await elementCount(page, eventId)).toBe(1);
+    await page.getByTestId('stageplot-gear-toggle-button').click();
+    await expect(page.getByTestId('stageplot-icon-vocal-mic')).toBeHidden();
+    await page.getByTestId('stageplot-gear-toggle-button').click();
+    // Escape first cancels any active tool, then leaves full screen.
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('stageplot-editor-root')).toHaveAttribute('data-focus', 'false');
+    expect(await elementCount(page, eventId)).toBe(1);
   });
 });
 
