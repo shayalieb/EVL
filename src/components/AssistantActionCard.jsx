@@ -98,7 +98,7 @@ export default function AssistantActionCard({ pendingAction, onConfirm, onDismis
       <Modal open={legalOpen} onClose={() => setLegalOpen(false)} title="Review this contract before it goes out" widthClass="max-w-md" testId="assistant-legal-disclosure">
         <div className="space-y-4 text-sm text-slate-600">
           <p>
-            A contract is a <strong className="text-slate-800">legal document</strong>. The Assistant prepared this one from your saved proposal and your contract template, and once it is sent to your client it is binding on your business as written.
+            A contract is a <strong className="text-slate-800">legal document</strong>. The Assistant will generate it from your saved proposal and your contract template when you confirm, and once it is sent to your client it is binding on your business as written.
           </p>
           <p>
             We recommend you <strong className="text-slate-800">read it in full before sending</strong>. If you have not had an attorney review your contract template, consider doing that too. GigWorks does not provide legal advice.
@@ -111,7 +111,7 @@ export default function AssistantActionCard({ pendingAction, onConfirm, onDismis
               data-testid="assistant-legal-review-link"
               className="inline-flex items-center gap-1 text-sm font-semibold text-indigo-600 hover:underline"
             >
-              Review the contract on the booking (opens in a new tab) →
+              Open the booking, proposal and contract template (opens in a new tab) →
             </a>
           )}
           <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-slate-700">

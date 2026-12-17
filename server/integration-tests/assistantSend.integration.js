@@ -146,6 +146,6 @@ test('assistant send: proposal then contract carry the booking details, and fail
   assert.deepEqual(contract.snapshot.lineItems.map((i) => i.name), ['Travel']);
   assert.ok(contract.snapshot.sections.some((s) => s.title === 'Custom terms'));
   assert.ok(contract.snapshot.sections.some((s) => s.title === 'Electronic Signature Consent'));
-  assert.match((await rawPrisma.assistantAction.findFirst({ where: { type: 'send_contract' } })).description, /legal review acknowledged/);
+  assert.match((await rawPrisma.assistantAction.findFirst({ where: { type: 'send_contract' } })).description, /acknowledged by the user/);
   await assert.rejects(proposalFor(a, 'propose_send_contract', { bookingId }), /already has a contract/);
 });
