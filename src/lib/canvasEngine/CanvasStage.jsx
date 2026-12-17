@@ -858,12 +858,12 @@ const CanvasStage = forwardRef(function CanvasStage({
   const safeInsetPx = Math.min(stageGeometry.widthPx / 3, stageGeometry.depthPx / 3, Math.max(0, stageGeometry.safeArea * stageGeometry.scale));
   const oppositeEdge = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' }[stageGeometry.audienceEdge];
   const sideLabels = { top: '', bottom: '', left: '', right: '' };
-  sideLabels[stageGeometry.audienceEdge] = 'AUDIENCE / DOWNSTAGE';
-  sideLabels[oppositeEdge] = 'UPSTAGE';
-  if (stageGeometry.audienceEdge === 'bottom') { sideLabels.left = 'STAGE RIGHT'; sideLabels.right = 'STAGE LEFT'; }
-  if (stageGeometry.audienceEdge === 'top') { sideLabels.left = 'STAGE LEFT'; sideLabels.right = 'STAGE RIGHT'; }
-  if (stageGeometry.audienceEdge === 'left') { sideLabels.top = 'STAGE RIGHT'; sideLabels.bottom = 'STAGE LEFT'; }
-  if (stageGeometry.audienceEdge === 'right') { sideLabels.top = 'STAGE LEFT'; sideLabels.bottom = 'STAGE RIGHT'; }
+  sideLabels[stageGeometry.audienceEdge] = 'AUDIENCE / DOWNSTAGE (DS)';
+  sideLabels[oppositeEdge] = 'UPSTAGE (US)';
+  if (stageGeometry.audienceEdge === 'bottom') { sideLabels.left = 'STAGE RIGHT (SR)'; sideLabels.right = 'STAGE LEFT (SL)'; }
+  if (stageGeometry.audienceEdge === 'top') { sideLabels.left = 'STAGE LEFT (SL)'; sideLabels.right = 'STAGE RIGHT (SR)'; }
+  if (stageGeometry.audienceEdge === 'left') { sideLabels.top = 'STAGE RIGHT (SR)'; sideLabels.bottom = 'STAGE LEFT (SL)'; }
+  if (stageGeometry.audienceEdge === 'right') { sideLabels.top = 'STAGE LEFT (SL)'; sideLabels.bottom = 'STAGE RIGHT (SR)'; }
   const visibleLayerIds = new Set(scene.layers.filter((l) => l.visible).map((l) => l.id));
   const editingAnnotation = editingAnnotationId ? scene.annotations.find((a) => a.id === editingAnnotationId) : null;
   const selectedElement = selectedElementId ? scene.elements.find((e) => e.id === selectedElementId) : null;

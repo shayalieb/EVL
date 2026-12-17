@@ -189,11 +189,11 @@ export default function StagePlotChannelList({ api, channels, onChannelsChange, 
           <thead className="bg-slate-50 text-slate-400">
             <tr>
               <th className="px-1 py-1.5 w-5" aria-hidden="true" />
-              <th className="px-2 py-1.5 text-left w-8">#</th>
+              <th className="px-2 py-1.5 text-left w-8" title="Input channel number — the patch list">#</th>
               <th className="px-2 py-1.5 text-left w-28">Musician</th>
-              <th className="px-2 py-1.5 text-left w-28">Instrument</th>
-              <th className="px-2 py-1.5 text-center w-10" title="Needs 48V phantom power">48V</th>
-              <th className="px-2 py-1.5 text-center w-10" title="Needs AC power at this position">Power</th>
+              <th className="px-2 py-1.5 text-left w-28" title="Source: the instrument or role patched to this channel">Instrument</th>
+              <th className="px-2 py-1.5 text-center w-10" title="Needs +48V phantom power (condenser mics, active DIs)">48V</th>
+              <th className="px-2 py-1.5 text-center w-10" title="Needs an AC power drop at this position">Power</th>
               <th className="px-2 py-1.5 text-left w-64">Notes</th>
               <th className="px-2 py-1.5 text-right w-16">Icon</th>
             </tr>

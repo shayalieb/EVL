@@ -1,6 +1,22 @@
 import { useState } from 'react';
 import { STAGE_PRESETS, convertStageUnits, stageDefinition } from '../lib/canvasEngine/stageGeometry';
 
+// The handful of terms a plot actually leans on. Directions are always from the performer facing the audience.
+const STAGE_TERMS = [
+  ['DS / US', 'Downstage is the front, nearest the audience. Upstage is the back.'],
+  ['SL / SR', 'Stage left and right, from the performer facing the audience — not the audience\'s left and right.'],
+  ['Wings', 'Offstage areas beside the playing area for gear, tuning and crew.'],
+  ['Riser', 'Raised platform, usually for drums, keys or horns.'],
+  ['Thrust', 'Part of the stage that extends toward the audience.'],
+  ['Wedge', 'Floor monitor angled at a performer. Side fill is a larger monitor at the stage edge; drum fill is a dedicated drummer monitor.'],
+  ['IEM', 'In-ear monitors worn instead of wedges. Mixes are labeled M1, M2, M3.'],
+  ['FOH / MON', 'Front of house is the main mix position in the audience. MON is the monitor console.'],
+  ['Stagebox', 'Collects stage inputs and sends them to the consoles. A split gives FOH and MON their own copy.'],
+  ['DI / +48V', 'A DI box converts an instrument signal to a balanced mic-level one. +48V is phantom power for condensers and active DIs.'],
+  ['Backline', 'Amps, drums and keys supplied by the venue or promoter. Breakables are the personal items a drummer still brings.'],
+  ['Advancing', 'Confirming plot, inputs, backline and schedule with the venue before show day.'],
+];
+
 const fieldClass = 'w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700';
 
 function positive(value, fallback = 1) {
@@ -148,6 +164,18 @@ export default function StageDefinitionPanel({ scene, onChange }) {
         <p className="text-[10px] text-slate-400 mt-1">PNG, JPG or WebP up to 5 MB; optimized automatically.</p>
         {backgroundError && <p className="text-[10px] text-red-500 mt-1">{backgroundError}</p>}
       </div>
+
+      <details className="rounded border border-slate-200 bg-slate-50 p-2" data-testid="stage-terms">
+        <summary className="cursor-pointer text-xs font-semibold text-slate-600">Stage terms</summary>
+        <dl className="mt-2 space-y-1.5">
+          {STAGE_TERMS.map(([term, meaning]) => (
+            <div key={term}>
+              <dt className="text-[11px] font-semibold text-slate-700">{term}</dt>
+              <dd className="text-[11px] leading-snug text-slate-500">{meaning}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
     </div>
   );
 }

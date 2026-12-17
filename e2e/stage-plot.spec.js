@@ -232,6 +232,11 @@ test.describe('stage setup, stage panel and full screen', () => {
     await page.getByTestId('stageplot-stage-button').click();
     await expect(page.getByTestId('stageplot-stage-panel')).toBeVisible();
     await expect(page.getByTestId('stage-preset-select')).toBeVisible();
+    // Pro terminology is one click away, collapsed so the panel stays tidy.
+    await page.getByTestId('stage-terms').getByText('Stage terms').click();
+    await expect(page.getByTestId('stage-terms')).toContainText('Downstage is the front');
+    await expect(page.getByTestId('stageplot-icon-side-fill')).toBeVisible();
+    await expect(page.getByTestId('stageplot-icon-monitor-console')).toBeVisible();
     await page.getByTestId('stageplot-stage-panel-close-button').click();
     await expect(page.getByTestId('stageplot-stage-panel')).toBeHidden();
 

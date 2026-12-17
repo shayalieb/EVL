@@ -116,6 +116,20 @@ export const STAGE_PLOT_ICON_LIST = [
     svg: equipmentSvg('<path d="M7 53h50L49 22H19L7 53Z"/><path d="M19 22l8 9h22M13 48h41" fill="none"/><ellipse cx="34" cy="40" rx="11" ry="6"/><ellipse cx="34" cy="40" rx="5" ry="3"/><path d="M11 53v4M53 53v4" fill="none"/>'),
   },
   {
+    id: 'side-fill',
+    label: 'Side Fill',
+    category: 'Amps',
+    // Tall cabinet on a stand at the edge of the stage, aimed across it.
+    svg: equipmentSvg('<rect x="20" y="6" width="24" height="40" rx="3"/><ellipse cx="32" cy="18" rx="7" ry="5"/><ellipse cx="32" cy="34" rx="9" ry="7"/><ellipse cx="32" cy="34" rx="4" ry="3"/><path d="M32 46v10M22 58h20" fill="none"/>'),
+  },
+  {
+    id: 'drum-fill',
+    label: 'Drum Fill',
+    category: 'Amps',
+    // Monitor (often with a sub) dedicated to the drummer.
+    svg: equipmentSvg('<rect x="10" y="14" width="44" height="36" rx="3"/><ellipse cx="32" cy="28" rx="11" ry="8"/><ellipse cx="32" cy="28" rx="5" ry="3.5"/><rect x="16" y="40" width="32" height="6" rx="2"/>'),
+  },
+  {
     id: 'iem-pack',
     label: 'IEM Pack',
     category: 'Amps',
@@ -577,6 +591,19 @@ export const STAGE_PLOT_ICON_LIST = [
     label: 'Power Strip',
     category: 'Utility',
     svg: svgFor('Utility', '<rect x="12" y="24" width="40" height="16" rx="4"/><circle cx="20" cy="32" r="2"/><circle cx="30" cy="32" r="2"/><circle cx="40" cy="32" r="2"/><circle cx="48" cy="32" r="2"/>'),
+  },
+  {
+    id: 'monitor-console',
+    label: 'Monitor Console (MON)',
+    category: 'PA & AV',
+    svg: svgFor('PA & AV', '<rect x="8" y="18" width="48" height="28" rx="3"/><line x1="16" y1="26" x2="16" y2="40"/><line x1="24" y1="26" x2="24" y2="40"/><line x1="32" y1="26" x2="32" y2="40"/><line x1="40" y1="26" x2="40" y2="40"/><line x1="48" y1="26" x2="48" y2="40"/><rect x="14" y="30" width="4" height="4"/><rect x="30" y="34" width="4" height="4"/><rect x="46" y="28" width="4" height="4"/>'),
+  },
+  {
+    id: 'power-drop',
+    label: 'Power Drop (AC)',
+    category: 'Utility',
+    // AC outlet position; use the Production List "Power" column and notes for circuit/clean-power detail.
+    svg: svgFor('Utility', '<rect x="16" y="14" width="32" height="36" rx="5"/><line x1="26" y1="24" x2="26" y2="32"/><line x1="38" y1="24" x2="38" y2="32"/><path d="M26 42h12" fill="none"/>'),
   },
   {
     id: 'stage-box',

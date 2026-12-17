@@ -63,7 +63,17 @@ async function buildStagePlotDoc({ eventId, eventName, event, stagePlot, busines
       doc.setFontSize(13);
       doc.setTextColor(30);
       doc.text(`${eventName || 'Event'} — ${page.name}${stagePlot.revisionLabel ? ` · ${stagePlot.revisionLabel}` : ''}`, marginX, y);
-      y += 6;
+      y += 5;
+      // Pros read the stage size, shape and audience side before anything else on the plot.
+      const stage = page.scene?.stage;
+      if (stage?.width && stage?.depth) {
+        doc.setFontSize(9);
+        doc.setTextColor(100);
+        doc.text(`Stage ${stage.width} × ${stage.depth} ${page.scene.unit || 'ft'} · ${stage.shape || 'rectangle'} · audience ${stage.audienceEdge || 'bottom'} · directions are from the performer facing the audience`, marginX, y);
+        y += 5;
+      } else {
+        y += 1;
+      }
 
       const thumbnail = page.hasThumbnail ? await fetchStagePlotPageThumbnail(eventId, page.id) : null;
       if (thumbnail) {
