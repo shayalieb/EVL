@@ -4,6 +4,13 @@ import { useState } from 'react';
 // ReviewInquiryModal.jsx's preview-before-commit pattern. Nothing the
 // assistant proposes is ever applied until the user clicks Confirm here;
 // Dismiss is always safe, it just discards the proposal.
+const CONFIRM_LABELS = {
+  send_invoice: 'Send invoice',
+  void_invoice: 'Void invoice',
+  record_invoice_payment: 'Record payment',
+  convert_booking_to_event: 'Convert to event',
+};
+
 export default function AssistantActionCard({ pendingAction, onConfirm, onDismiss, confirming }) {
   const [clientChoice, setClientChoice] = useState(null);
 
@@ -58,10 +65,10 @@ export default function AssistantActionCard({ pendingAction, onConfirm, onDismis
           onClick={handleConfirmClick}
           disabled={confirmDisabled}
           data-testid="assistant-action-confirm-button"
-          className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-60 flex items-center gap-2"
+          className={`px-3 py-1.5 rounded-lg text-white text-xs font-semibold disabled:opacity-60 flex items-center gap-2 ${pendingAction.type === 'void_invoice' ? 'bg-red-600 hover:bg-red-700' : 'bg-indigo-600 hover:bg-indigo-700'}`}
         >
           {confirming && <span className="w-3 h-3 rounded-full border-2 border-white/40 border-t-white animate-spin" />}
-          {emailPreview ? (emailPreview.length === 1 ? 'Send email' : `Send ${emailPreview.length} emails`) : 'Confirm'}
+          {confirming ? 'Working…' : emailPreview ? (emailPreview.length === 1 ? 'Send email' : `Send ${emailPreview.length} emails`) : (CONFIRM_LABELS[pendingAction.type] || 'Confirm')}
         </button>
         <button
           type="button"

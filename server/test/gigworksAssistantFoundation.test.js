@@ -186,3 +186,15 @@ test('staffing and pricing email tools require the applicable permissions togeth
   assert.equal(emailTools.includes('propose_staffing_email'), true);
   assert.equal(emailTools.includes('propose_pricing_email'), true);
 });
+
+test('invoice and conversion tools follow their module permissions', () => {
+  const none = assistantToolNamesForPermissions({});
+  assert.equal(none.includes('propose_send_invoice'), false);
+  const finance = assistantToolNamesForPermissions({ viewFinancials: true });
+  assert.equal(finance.includes('find_invoices'), true);
+  assert.equal(finance.includes('propose_send_invoice'), false);
+  const bookings = assistantToolNamesForPermissions({ manageBookings: true });
+  for (const name of ['propose_send_invoice', 'propose_record_invoice_payment', 'propose_void_invoice']) assert.equal(bookings.includes(name), true);
+  assert.equal(bookings.includes('propose_convert_booking_to_event'), false, 'converting also needs manageEvents');
+  assert.equal(assistantToolNamesForPermissions({ manageBookings: true, manageEvents: true }).includes('propose_convert_booking_to_event'), true);
+});

@@ -217,48 +217,45 @@ router.patch('/:id', asyncHandler(async (req, res) => {
   res.json({ invoice: serializeForOwner(updated) });
 }));
 
-router.post('/:id/send', asyncHandler(async (req, res) => {
-  if (!effectivePermissions(req.membership).manageBookings) {
-    return res.status(403).json({ error: 'Not authorized.' });
-  }
-  const invoice = await prisma.invoice.findUnique({ where: { id: req.params.id } });
-  if (!invoice || invoice.accountId !== req.membership.accountId) {
-    return res.status(404).json({ error: 'Invoice not found.' });
-  }
-  if (invoice.status !== 'draft') {
-    return res.status(400).json({ error: 'This invoice has already been sent.' });
-  }
-  if (invoiceTotal(invoice) <= 0) {
-    return res.status(400).json({ error: 'Add at least one line item before sending.' });
-  }
+export class InvoiceActionError extends Error {
+  constructor(status, message) { super(message); this.name = 'InvoiceActionError'; this.status = status; }
+}
+
+// The status change behind "send": validates, moves the draft to sent and mints the pay link.
+// Shared by the invoice route and the assistant so both enforce identical rules.
+export async function markInvoiceSent(db, { accountId, invoiceId }) {
+  const invoice = await db.invoice.findUnique({ where: { id: invoiceId } });
+  if (!invoice || invoice.accountId !== accountId) throw new InvoiceActionError(404, 'Invoice not found.');
+  if (invoice.status !== 'draft') throw new InvoiceActionError(400, 'This invoice has already been sent.');
+  if (invoiceTotal(invoice) <= 0) throw new InvoiceActionError(400, 'Add at least one line item before sending.');
 
   // Invoices whose payment is arranged outside GigWorks skip the
   // Stripe-connected gate entirely — the pay link just shows the document.
   if (invoice.acceptPayment) {
-    const account = await prisma.account.findUnique({ where: { id: req.membership.accountId } });
+    const account = await db.account.findUnique({ where: { id: accountId } });
     if (!account.stripeChargesEnabled) {
-      return res.status(400).json({ error: 'Connect your Stripe account in Settings → Billing before sending invoices, or turn off Accept Payment for this invoice.' });
+      throw new InvoiceActionError(400, 'Connect your Stripe account in Settings → Billing before sending invoices, or turn off Accept Payment for this invoice.');
     }
   }
 
   const payToken = generateToken();
-  const updated = await prisma.invoice.update({
+  const updated = await db.invoice.update({
     where: { id: invoice.id },
     data: { status: 'sent', sentAt: new Date(), payTokenHash: hashToken(payToken) },
   });
+  return { invoice: updated, payUrl: `${frontendUrl()}/invoice/${payToken}` };
+}
 
-  const payUrl = `${frontendUrl()}/invoice/${payToken}`;
+// Best-effort, same as contracts.js's POST / — the invoice already exists and its pay link works
+// even if this fails; callers surface a soft error rather than failing the request.
+export async function emailInvoiceLink({ accountId, invoice, payUrl }) {
   const fromName = invoice.snapshot?.businessInfo?.name || 'GigWorks';
   const total = invoiceTotal(invoice);
   const totalLabel = total.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
-  // Same best-effort pattern as contracts.js's POST / — the invoice already
-  // exists and its pay link works even if this send fails; surface a soft
-  // error rather than failing the whole request.
-  let emailError = null;
   try {
     await sendMail({
       tracking: { accountId: invoice.accountId, bookingId: invoice.bookingId },
-      from: await resolveFromHeader({ accountId: req.membership.accountId, fromName, localPart: 'invoices' }),
+      from: await resolveFromHeader({ accountId, fromName, localPart: 'invoices' }),
       to: invoice.recipientEmail,
       subject: `Invoice #${invoice.displayNumber} for ${totalLabel} from ${fromName}`,
       html: buildActionEmailHtml({
@@ -269,12 +266,25 @@ router.post('/:id/send', asyncHandler(async (req, res) => {
         buttonUrl: payUrl,
       }),
     });
+    return null;
   } catch (err) {
     console.error(`Failed to email invoice ${invoice.id}:`, err);
-    emailError = 'Invoice was sent, but the email could not be delivered — copy the link below to share it manually.';
+    return 'Invoice was sent, but the email could not be delivered — copy the link below to share it manually.';
   }
+}
 
-  res.json({ invoice: serializeForOwner(updated), payLink: payUrl, emailError });
+router.post('/:id/send', asyncHandler(async (req, res) => {
+  if (!effectivePermissions(req.membership).manageBookings) {
+    return res.status(403).json({ error: 'Not authorized.' });
+  }
+  try {
+    const { invoice, payUrl } = await markInvoiceSent(prisma, { accountId: req.membership.accountId, invoiceId: req.params.id });
+    const emailError = await emailInvoiceLink({ accountId: req.membership.accountId, invoice, payUrl });
+    res.json({ invoice: serializeForOwner(invoice), payLink: payUrl, emailError });
+  } catch (error) {
+    if (error instanceof InvoiceActionError) return res.status(error.status).json({ error: error.message });
+    throw error;
+  }
 }));
 
 // Manual payment-status override — covers money collected outside Stripe
@@ -285,19 +295,17 @@ router.post('/:id/send', asyncHandler(async (req, res) => {
 // including moving a draft straight to sent/partial/paid without ever
 // going through the Stripe-gated POST /:id/send. Only 'void' is off-limits
 // — there's nothing to record a payment against once cancelled.
-router.post('/:id/mark-payment', asyncHandler(async (req, res) => {
-  if (!effectivePermissions(req.membership).manageBookings) {
-    return res.status(403).json({ error: 'Not authorized.' });
-  }
-  const invoice = await prisma.invoice.findUnique({ where: { id: req.params.id } });
-  if (!invoice || invoice.accountId !== req.membership.accountId) {
-    return res.status(404).json({ error: 'Invoice not found.' });
+// Records money collected outside the online pay link (or moves a draft straight to sent/partial/paid).
+export async function markInvoicePayment(db, { accountId, invoiceId, actorUserId, input }) {
+  const invoice = await db.invoice.findUnique({ where: { id: invoiceId } });
+  if (!invoice || invoice.accountId !== accountId) {
+    throw new InvoiceActionError(404, 'Invoice not found.');
   }
   if (invoice.status === 'void') {
-    return res.status(400).json({ error: 'A voided invoice cannot have its payment status changed.' });
+    throw new InvoiceActionError(400, 'A voided invoice cannot have its payment status changed.');
   }
 
-  const { status, paidAmount, paidAt, paymentMethod, paymentReference, paymentMemo } = req.body || {};
+  const { status, paidAmount, paidAt, paymentMethod, paymentReference, paymentMemo } = input || {};
   const total = invoiceTotal(invoice);
   let data;
   if (status === 'paid') {
@@ -307,10 +315,10 @@ router.post('/:id/mark-payment', asyncHandler(async (req, res) => {
     // without filling out every field.
     const amount = paidAmount !== undefined && paidAmount !== null && paidAmount !== '' ? Number(paidAmount) : total;
     if (!(amount > 0)) {
-      return res.status(400).json({ error: 'Amount must be greater than $0.' });
+      throw new InvoiceActionError(400, 'Amount must be greater than $0.');
     }
     if (paymentMethod && !['ach', 'check', 'card', 'other'].includes(paymentMethod)) {
-      return res.status(400).json({ error: 'Invalid payment method.' });
+      throw new InvoiceActionError(400, 'Invalid payment method.');
     }
     data = {
       status: 'paid',
@@ -323,22 +331,22 @@ router.post('/:id/mark-payment', asyncHandler(async (req, res) => {
   } else if (status === 'partial') {
     const amount = Number(paidAmount);
     if (!(amount > 0) || amount >= total) {
-      return res.status(400).json({ error: 'Partial amount must be greater than $0 and less than the invoice total.' });
+      throw new InvoiceActionError(400, 'Partial amount must be greater than $0 and less than the invoice total.');
     }
     data = { status: 'partial', paidAmount: amount, paidAt: null, paymentMethod: null, paymentReference: null, paymentMemo: null };
   } else if (status === 'sent') {
     data = { status: 'sent', paidAmount: null, paidAt: null, paymentMethod: null, paymentReference: null, paymentMemo: null };
   } else {
-    return res.status(400).json({ error: "status must be 'sent', 'partial', or 'paid'." });
+    throw new InvoiceActionError(400, "status must be 'sent', 'partial', or 'paid'.");
   }
   // Leaving draft status behind for the first time — stamp sentAt so it
   // reads consistently with an invoice that went out through POST /:id/send.
   if (invoice.status === 'draft') data.sentAt = new Date();
 
   const postingDate = status === 'paid' && paidAt ? new Date(paidAt) : new Date();
-  if (Number.isNaN(postingDate.getTime())) return res.status(400).json({ error: 'Select a valid payment date.' });
+  if (Number.isNaN(postingDate.getTime())) throw new InvoiceActionError(400, 'Select a valid payment date.');
 
-  const updated = await prisma.$transaction(async (tx) => {
+  const updated = await runInTransaction(db, async (tx) => {
     const saved = await tx.invoice.update({ where: { id: invoice.id }, data });
     await recordInvoicePayment({
       db: tx,
@@ -346,7 +354,7 @@ router.post('/:id/mark-payment', asyncHandler(async (req, res) => {
       previousPaidAmount: invoice.paidAmount || 0,
       newPaidAmount: saved.paidAmount || 0,
       sourceType: 'manual_invoice_payment',
-      actorUserId: req.session.userId,
+      actorUserId,
       occurredAt: saved.paidAt || new Date(),
       paymentMethod: saved.paymentMethod,
       reference: saved.paymentReference,
@@ -354,7 +362,25 @@ router.post('/:id/mark-payment', asyncHandler(async (req, res) => {
     });
     return saved;
   });
-  res.json({ invoice: serializeForOwner(updated) });
+  return updated;
+}
+
+// Inside an interactive transaction already? Reuse it; otherwise open one.
+function runInTransaction(db, work) {
+  return typeof db.$transaction === 'function' ? db.$transaction(work) : work(db);
+}
+
+router.post('/:id/mark-payment', asyncHandler(async (req, res) => {
+  if (!effectivePermissions(req.membership).manageBookings) {
+    return res.status(403).json({ error: 'Not authorized.' });
+  }
+  try {
+    const updated = await markInvoicePayment(prisma, { accountId: req.membership.accountId, invoiceId: req.params.id, actorUserId: req.session.userId, input: req.body });
+    res.json({ invoice: serializeForOwner(updated) });
+  } catch (error) {
+    if (error instanceof InvoiceActionError) return res.status(error.status).json({ error: error.message });
+    throw error;
+  }
 }));
 
 // A receipt only makes sense once money has actually landed — gated on
@@ -406,26 +432,25 @@ router.post('/:id/send-receipt', asyncHandler(async (req, res) => {
   res.json({ invoice: serializeForOwner(updated), emailError });
 }));
 
+export async function voidInvoiceRecord(db, { accountId, invoiceId }) {
+  const invoice = await db.invoice.findUnique({ where: { id: invoiceId } });
+  if (!invoice || invoice.accountId !== accountId) throw new InvoiceActionError(404, 'Invoice not found.');
+  if (invoice.status === 'paid') throw new InvoiceActionError(400, 'A paid invoice cannot be voided.');
+  if (invoice.status === 'void') throw new InvoiceActionError(400, 'This invoice is already void.');
+  return db.invoice.update({ where: { id: invoice.id }, data: { status: 'void', voidedAt: new Date() } });
+}
+
 router.post('/:id/void', asyncHandler(async (req, res) => {
   if (!effectivePermissions(req.membership).manageBookings) {
     return res.status(403).json({ error: 'Not authorized.' });
   }
-  const invoice = await prisma.invoice.findUnique({ where: { id: req.params.id } });
-  if (!invoice || invoice.accountId !== req.membership.accountId) {
-    return res.status(404).json({ error: 'Invoice not found.' });
+  try {
+    const updated = await voidInvoiceRecord(prisma, { accountId: req.membership.accountId, invoiceId: req.params.id });
+    res.json({ invoice: serializeForOwner(updated) });
+  } catch (error) {
+    if (error instanceof InvoiceActionError) return res.status(error.status).json({ error: error.message });
+    throw error;
   }
-  if (invoice.status === 'paid') {
-    return res.status(400).json({ error: 'A paid invoice cannot be voided.' });
-  }
-  if (invoice.status === 'void') {
-    return res.status(400).json({ error: 'This invoice is already void.' });
-  }
-
-  const updated = await prisma.invoice.update({
-    where: { id: invoice.id },
-    data: { status: 'void', voidedAt: new Date() },
-  });
-  res.json({ invoice: serializeForOwner(updated) });
 }));
 
 // ---- Public (unauthenticated, token-based) ----

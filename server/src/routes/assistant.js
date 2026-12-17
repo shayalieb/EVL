@@ -6,6 +6,7 @@ import { attachMembership, effectivePermissions } from '../lib/membership.js';
 import { createRateLimiter } from '../lib/rateLimiter.js';
 import { emailSendLimiter, requireEmailSendPermission } from '../lib/emailSendPolicy.js';
 import { sendContractorEmail } from './emailThreads.js';
+import { convertBookingToEventAction, recordInvoicePaymentAction, sendInvoiceAction, voidInvoiceAction } from '../lib/assistantDocuments.js';
 import { assistantEmailBodyHtml, assistantEmailPermissions, buildAssistantEmailDraft, isAssistantEmailAction, sendAssistantPricingEmail } from '../lib/assistantEmail.js';
 import {
   answerAssistantQuestion,
@@ -225,6 +226,11 @@ const ACTION_HANDLERS = {
   create_event: { handler: (req, fields, db) => createEventAction(req.membership.accountId, fields, db), requirePermission: 'manageEvents', targetType: 'event' },
   update_booking: { handler: (req, fields, db) => updateBookingAction(req.membership.accountId, fields, db), requirePermission: 'manageBookings', targetType: 'booking' },
   update_event: { handler: (req, fields, db) => updateEventAction(req.membership.accountId, fields, db), requirePermission: 'manageEvents', targetType: 'event' },
+  // Invoice actions report back on the booking they belong to; sending also emails the invoice once saved.
+  send_invoice: { handler: (req, fields, db) => sendInvoiceAction(req.membership.accountId, fields, db), requirePermission: 'manageBookings', targetType: 'booking' },
+  record_invoice_payment: { handler: (req, fields, db) => recordInvoicePaymentAction(req.membership.accountId, req.session.userId, fields, db), requirePermission: 'manageBookings', targetType: 'booking' },
+  void_invoice: { handler: (req, fields, db) => voidInvoiceAction(req.membership.accountId, fields, db), requirePermission: 'manageBookings', targetType: 'booking' },
+  convert_booking_to_event: { handler: (req, fields, db) => convertBookingToEventAction(req.membership.accountId, fields, db), requirePermission: ['manageBookings', 'manageEvents'], targetType: 'event' },
 };
 
 router.post('/confirm-action', assistantLimiter, asyncHandler(async (req, res) => {
@@ -236,7 +242,8 @@ router.post('/confirm-action', assistantLimiter, asyncHandler(async (req, res) =
       if (!proposal) throw new Error('This Assistant proposal expired or was already used. Ask the Assistant to prepare it again.');
       const action = ACTION_HANDLERS[proposal.type];
       if (!action) throw new Error('Unknown action type.');
-      if (action.requirePermission && !effectivePermissions(req.membership)[action.requirePermission]) throw Object.assign(new Error('Not authorized.'), { status: 403 });
+      const permissions = effectivePermissions(req.membership);
+      if (action.requirePermission && ![action.requirePermission].flat().every((permission) => permissions[permission])) throw Object.assign(new Error('Not authorized.'), { status: 403 });
       const fields = { ...proposal.fields };
       if (proposal.type === 'add_client' && req.body?.clientChoice && req.body.clientChoice !== 'new') {
         const allowedIds = Array.isArray(proposal.candidates) ? proposal.candidates.map((candidate) => candidate.id) : [];
@@ -256,6 +263,11 @@ router.post('/confirm-action', assistantLimiter, asyncHandler(async (req, res) =
       await tx.assistantAction.create({ data: { accountId: req.membership.accountId, userId: req.session.userId, type: proposal.type, description: proposal.description, targetType: action.targetType, targetId: action.targetType ? result?.id || null : null } });
       return { type: proposal.type, targetType: action.targetType, result };
     });
+    // Email goes out only after the change is saved; its outcome is reported, not rolled back.
+    if (typeof completed.result?.afterCommit === 'function') {
+      const { afterCommit, ...rest } = completed.result;
+      completed.result = { ...rest, ...(await afterCommit().catch(() => ({ emailError: 'The email could not be delivered.' }))) };
+    }
     res.status(201).json(completed);
   } catch (err) {
     console.error('GigWorks Assistant /confirm-action failed:', err);

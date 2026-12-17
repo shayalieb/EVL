@@ -155,7 +155,8 @@ export default function AssistantModal({ open, onClose, initialView = 'chat', in
           : failedCount ? (emailResult.sent ? `Sent ${emailResult.sent}; ${failedCount} not sent. See below.` : 'No emails were sent. See below.')
             : `Sent ${emailResult.sent} ${emailResult.sent === 1 ? 'email' : 'emails'}.`, problem ? 'error' : undefined);
       } else {
-        showToast(completed.targetType ? `Saved ${completed.targetType} in Gigworks.` : 'Saved in Gigworks.');
+        if (completed.result?.emailError) showToast(completed.result.emailError, 'error');
+        else showToast(completed.type === 'send_invoice' ? 'Invoice sent.' : completed.targetType ? `Saved ${completed.targetType} in Gigworks.` : 'Saved in Gigworks.');
       }
     } catch (err) {
       showToast(err.message || 'Failed to complete that action.', 'error');
