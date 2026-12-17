@@ -73,6 +73,17 @@ export default function StageDefinitionPanel({ scene, onChange, venue }) {
     }));
   }
 
+  // A level is a zone with a height: a riser, deck or tier the performers stand on above the stage floor.
+  function addRiser() {
+    onChange((current) => {
+      const raised = current.unit === 'm' ? 0.6 : current.unit === 'in' ? 24 : 2;
+      return {
+        ...current,
+        zones: [...(current.zones || []), { id: `zone_${Date.now().toString(36)}`, name: 'Riser', x: 2, y: 2, width: current.unit === 'm' ? 2.5 : 8, depth: current.unit === 'm' ? 2 : 6, height: raised, color: '#a5b4fc' }],
+      };
+    });
+  }
+
   function patchZone(id, patch) {
     onChange((current) => ({ ...current, zones: (current.zones || []).map((zone) => (zone.id === id ? { ...zone, ...patch } : zone)) }));
   }
@@ -143,6 +154,9 @@ export default function StageDefinitionPanel({ scene, onChange, venue }) {
             <option value="rectangle">Rectangle</option>
             <option value="rounded">Rounded</option>
             <option value="thrust">Thrust stage</option>
+            <option value="circle">In the round</option>
+            <option value="semicircle">Semicircle</option>
+            <option value="lshape">L-shaped</option>
           </select>
         </label>
         <label className="block text-[11px] text-slate-400 mt-2">Audience edge
@@ -161,7 +175,7 @@ export default function StageDefinitionPanel({ scene, onChange, venue }) {
       </div>
 
       <div>
-        <div className="flex items-center justify-between"><span className="text-xs font-semibold text-slate-600">Zones</span><button type="button" onClick={addZone} className="text-xs font-semibold text-indigo-600">+ Zone</button></div>
+        <div className="flex items-center justify-between"><span className="text-xs font-semibold text-slate-600" title="Zones mark areas on the stage floor. Levels are raised risers and decks.">Zones &amp; levels</span><span className="flex gap-3"><button type="button" onClick={addZone} className="text-xs font-semibold text-indigo-600" data-testid="stage-add-zone-button">+ Zone</button><button type="button" onClick={addRiser} className="text-xs font-semibold text-indigo-600" data-testid="stage-add-riser-button">+ Riser</button></span></div>
         <div className="space-y-2 mt-2">
           {zones.map((zone) => (
             <div key={zone.id} className="rounded border border-slate-200 p-2">
@@ -171,6 +185,7 @@ export default function StageDefinitionPanel({ scene, onChange, venue }) {
                 <label className="text-[10px] text-slate-400">Depth<input type="number" min="0.25" value={zone.depth} onChange={(e) => patchZone(zone.id, { depth: positive(e.target.value) })} className={fieldClass} aria-label="Zone depth" /></label>
                 <label className="text-[10px] text-slate-400">From left<input type="number" min="0" value={zone.x} onChange={(e) => patchZone(zone.id, { x: Math.max(0, Number(e.target.value) || 0) })} className={fieldClass} aria-label="Zone left position" /></label>
                 <label className="text-[10px] text-slate-400">From upstage<input type="number" min="0" value={zone.y} onChange={(e) => patchZone(zone.id, { y: Math.max(0, Number(e.target.value) || 0) })} className={fieldClass} aria-label="Zone upstage position" /></label>
+                <label className="col-span-2 text-[10px] text-slate-400">Height above the stage floor ({scene.unit}, 0 = floor level)<input type="number" min="0" step="0.25" value={zone.height || 0} onChange={(e) => patchZone(zone.id, { height: Math.max(0, Number(e.target.value) || 0) })} className={fieldClass} aria-label="Zone height" data-testid="stage-zone-height-input" /></label>
               </div>
             </div>
           ))}

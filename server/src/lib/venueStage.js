@@ -1,7 +1,7 @@
 // A venue's saved stage: { width, depth, unit, shape, audienceEdge, note? }. Anything malformed is rejected rather
 // than stored, because stage plots read these numbers straight into the canvas.
 const UNITS = ['ft', 'm', 'in'];
-const SHAPES = ['rectangle', 'rounded', 'thrust'];
+const SHAPES = ['rectangle', 'rounded', 'thrust', 'circle', 'semicircle', 'lshape'];
 const EDGES = ['bottom', 'top', 'left', 'right'];
 
 // Returns a clean stage object, null (clear it), or undefined (invalid).

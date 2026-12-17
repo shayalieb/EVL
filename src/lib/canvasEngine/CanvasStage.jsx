@@ -4,7 +4,7 @@ import { gridLinePositions, snapPointToGrid } from './measurement';
 import { computeDragSnap, SNAP_THRESHOLD_PX } from './alignment';
 import { useSvgImage, useCanvasImage, preloadIconRegistry } from './useSvgImage';
 import { stagePlotNotesToPlainText } from '../stagePlotNotes';
-import { stagePixelGeometry } from './stageGeometry';
+import { stagePixelGeometry, stageOutlinePoints } from './stageGeometry';
 
 // Exported for alignment.js's autoAlignAll — its row/cluster-gap thresholds
 // scale off this same fixed icon footprint, so it reads sensibly against
@@ -907,6 +907,7 @@ const CanvasStage = forwardRef(function CanvasStage({
   const stageGrid = stageGeometry.showGrid ? gridLinePositions(stageGeometry.widthPx, stageGeometry.depthPx, scene.scalePxPerUnit, scene.gridSpacing) : { vertical: [], horizontal: [] };
   const safeInsetPx = Math.min(stageGeometry.widthPx / 3, stageGeometry.depthPx / 3, Math.max(0, stageGeometry.safeArea * stageGeometry.scale));
   const oppositeEdge = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' }[stageGeometry.audienceEdge];
+  const outlinePoints = stageOutlinePoints(stageGeometry);
   const sideLabels = { top: '', bottom: '', left: '', right: '' };
   sideLabels[stageGeometry.audienceEdge] = 'AUDIENCE / DOWNSTAGE (DS)';
   sideLabels[oppositeEdge] = 'UPSTAGE (US)';
@@ -975,16 +976,20 @@ const CanvasStage = forwardRef(function CanvasStage({
 
 
         <Layer listening={false}>
-          <Rect
-            x={stageGeometry.x}
-            y={stageGeometry.y}
-            width={stageGeometry.widthPx}
-            height={stageGeometry.depthPx}
-            fill="#f8fafc"
-            stroke="#334155"
-            strokeWidth={2 / zoom}
-            cornerRadius={stageGeometry.shape === 'rounded' ? 22 : 0}
-          />
+          {outlinePoints ? (
+            <Line points={outlinePoints} closed fill="#f8fafc" stroke="#334155" strokeWidth={2 / zoom} lineJoin="round" />
+          ) : (
+            <Rect
+              x={stageGeometry.x}
+              y={stageGeometry.y}
+              width={stageGeometry.widthPx}
+              height={stageGeometry.depthPx}
+              fill="#f8fafc"
+              stroke="#334155"
+              strokeWidth={2 / zoom}
+              cornerRadius={stageGeometry.shape === 'rounded' ? 22 : 0}
+            />
+          )}
           {stageGeometry.shape === 'thrust' && (
             <Rect
               x={stageGeometry.audienceEdge === 'left' ? stageGeometry.x - stageGeometry.widthPx * 0.12 : stageGeometry.audienceEdge === 'right' ? stageGeometry.x + stageGeometry.widthPx : stageGeometry.x + stageGeometry.widthPx * 0.35}
@@ -1003,8 +1008,13 @@ const CanvasStage = forwardRef(function CanvasStage({
           {stageGrid.horizontal.map((gridY) => <Line key={`sh${gridY}`} points={[stageGeometry.x, stageGeometry.y + gridY, stageGeometry.x + stageGeometry.widthPx, stageGeometry.y + gridY]} stroke="#cbd5e1" strokeWidth={0.75 / zoom} />)}
           {(scene.zones || []).map((zone) => (
             <Group key={zone.id}>
-              <Rect x={stageGeometry.x + zone.x * stageGeometry.scale} y={stageGeometry.y + zone.y * stageGeometry.scale} width={zone.width * stageGeometry.scale} height={zone.depth * stageGeometry.scale} fill={zone.color || '#c7d2fe'} opacity={0.28} stroke="#6366f1" strokeWidth={1 / zoom} dash={[5 / zoom, 4 / zoom]} />
-              <Text x={stageGeometry.x + zone.x * stageGeometry.scale + 4} y={stageGeometry.y + zone.y * stageGeometry.scale + 4} text={zone.name || 'Zone'} fontSize={11 / zoom} fill="#4338ca" />
+              {zone.height > 0 ? (
+                // A level (riser, deck, drum riser): solid and shadowed so it reads as raised, with its height in the label.
+                <Rect x={stageGeometry.x + zone.x * stageGeometry.scale} y={stageGeometry.y + zone.y * stageGeometry.scale} width={zone.width * stageGeometry.scale} height={zone.depth * stageGeometry.scale} fill={zone.color || '#c7d2fe'} opacity={0.55} stroke="#4338ca" strokeWidth={2 / zoom} shadowColor="#0f172a" shadowBlur={8 / zoom} shadowOffset={{ x: 3 / zoom, y: 3 / zoom }} shadowOpacity={0.3} />
+              ) : (
+                <Rect x={stageGeometry.x + zone.x * stageGeometry.scale} y={stageGeometry.y + zone.y * stageGeometry.scale} width={zone.width * stageGeometry.scale} height={zone.depth * stageGeometry.scale} fill={zone.color || '#c7d2fe'} opacity={0.28} stroke="#6366f1" strokeWidth={1 / zoom} dash={[5 / zoom, 4 / zoom]} />
+              )}
+              <Text x={stageGeometry.x + zone.x * stageGeometry.scale + 4} y={stageGeometry.y + zone.y * stageGeometry.scale + 4} text={`${zone.name || 'Zone'}${zone.height > 0 ? ` · +${zone.height} ${scene.unit}` : ''}`} fontSize={11 / zoom} fill="#4338ca" />
             </Group>
           ))}
           {stageGeometry.showCenterLine && <Line points={[stageGeometry.x + stageGeometry.widthPx / 2, stageGeometry.y, stageGeometry.x + stageGeometry.widthPx / 2, stageGeometry.y + stageGeometry.depthPx]} stroke="#64748b" strokeWidth={1 / zoom} dash={[8 / zoom, 5 / zoom]} />}

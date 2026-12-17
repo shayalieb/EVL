@@ -24,7 +24,36 @@ export const STAGE_SHAPES = [
   { id: 'rectangle', label: 'Rectangle', hint: 'Standard proscenium or deck' },
   { id: 'rounded', label: 'Rounded', hint: 'Softened corners' },
   { id: 'thrust', label: 'Thrust', hint: 'Extends into the audience' },
+  { id: 'circle', label: 'In the round', hint: 'Audience all the way around' },
+  { id: 'semicircle', label: 'Semicircle', hint: 'Flat at the back, curved toward the audience' },
+  { id: 'lshape', label: 'L-shaped', hint: 'A corner is cut out, e.g. around a pillar or stairs' },
 ];
+
+// Shapes drawn as a custom outline (everything else is a rectangle, optionally rounded or with a thrust).
+export const OUTLINE_SHAPES = ['circle', 'semicircle', 'lshape'];
+
+// The outline of a custom stage shape as flat [x1, y1, x2, y2, …] points inside the stage's own box. It is drawn in
+// a frame where the audience is below, then turned to the real audience edge, so "back" always means upstage.
+export function stageOutlinePoints(geometry) {
+  const { shape, audienceEdge, x, y, widthPx, depthPx } = geometry;
+  const local = [];
+  if (shape === 'circle') {
+    for (let i = 0; i < 72; i += 1) local.push([0.5 + 0.5 * Math.cos((i / 72) * Math.PI * 2), 0.5 + 0.5 * Math.sin((i / 72) * Math.PI * 2)]);
+  } else if (shape === 'semicircle') {
+    for (let i = 0; i <= 36; i += 1) local.push([0.5 + 0.5 * Math.cos((i / 36) * Math.PI), Math.sin((i / 36) * Math.PI)]);
+  } else if (shape === 'lshape') {
+    local.push([0, 0], [0.55, 0], [0.55, 0.45], [1, 0.45], [1, 1], [0, 1]);
+  } else {
+    return null;
+  }
+  const turn = ([a, d]) => {
+    if (audienceEdge === 'top') return [a, 1 - d];
+    if (audienceEdge === 'right') return [d, a];
+    if (audienceEdge === 'left') return [1 - d, a];
+    return [a, d];
+  };
+  return local.flatMap((point) => { const [u, v] = turn(point); return [x + u * widthPx, y + v * depthPx]; });
+}
 
 // Presets are defined in feet; show them in the scene's unit, rounded to something a person would say out loud.
 export function presetSize(preset, unit) {
@@ -63,6 +92,7 @@ export function convertStageUnits(scene, nextUnit) {
       ...zone,
       width: Math.round(zone.width * factor * 100) / 100,
       depth: Math.round(zone.depth * factor * 100) / 100,
+      ...(zone.height ? { height: Math.round(zone.height * factor * 100) / 100 } : {}),
     })),
   };
 }

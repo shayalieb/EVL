@@ -945,3 +945,19 @@ test.describe('rider details', () => {
   });
 });
 
+test.describe('stage shapes and levels', () => {
+  test('a new shape and a riser with a height are saved with the plot', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await page.getByTestId('stageplot-stage-button').click();
+    await page.getByLabel('Stage shape').selectOption('semicircle');
+    await page.getByTestId('stage-add-riser-button').click();
+    await page.getByTestId('stage-zone-height-input').fill('3');
+    await expect.poll(async () => (await getPlot(page, eventId)).pages[0].scene.zones?.[0]?.height).toBe(3);
+    expect((await getPlot(page, eventId)).pages[0].scene.stage?.shape).toBe('semicircle');
+    const scene = (await getPlot(page, eventId)).pages[0].scene;
+    expect(scene.zones[0]).toMatchObject({ name: 'Riser', height: 3 });
+  });
+});
+
