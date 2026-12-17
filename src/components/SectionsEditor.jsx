@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import useConfirm from './ui/useConfirm';
 import { uid } from '../lib/storage';
 
 const inputClass = 'w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';
@@ -11,6 +12,7 @@ const labelClass = 'block text-xs font-semibold text-slate-500 mb-1';
 // carry arbitrary extra content (riders, policies, custom line notes)
 // beyond their fixed fields.
 export default function SectionsEditor({ sections, onChange }) {
+  const [askConfirm, confirmDialog] = useConfirm();
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
   const [value, setValue] = useState('');
@@ -23,8 +25,12 @@ export default function SectionsEditor({ sections, onChange }) {
     setValue('');
   }
 
-  function handleRemove(id) {
-    onChange(sections.filter((s) => s.id !== id));
+  function handleRemove(section) {
+    askConfirm({
+      title: 'Remove this section?',
+      description: `"${section.title || 'This section'}" will be removed from the document. Changes save automatically.`,
+      onConfirm: () => onChange(sections.filter((s) => s.id !== section.id)),
+    });
   }
 
   function handleUpdate(id, field, val) {
@@ -33,6 +39,7 @@ export default function SectionsEditor({ sections, onChange }) {
 
   return (
     <div>
+      {confirmDialog}
       <label className={labelClass}>Custom Sections</label>
       {sections.length > 0 && (
         <div className="space-y-2 mb-3">
@@ -48,7 +55,7 @@ export default function SectionsEditor({ sections, onChange }) {
                 />
                 <button
                   type="button"
-                  onClick={() => handleRemove(s.id)}
+                  onClick={() => handleRemove(s)}
                   data-testid="booking-form-section-remove-button"
                   className="shrink-0 w-8 h-8 flex items-center justify-center rounded text-slate-300 hover:text-red-600"
                   aria-label={`Remove ${s.title || 'section'}`}

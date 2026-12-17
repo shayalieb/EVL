@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
+import useConfirm from './ui/useConfirm';
 import { stagePlotNotesToPlainText } from '../lib/stagePlotNotes';
 import { useToast } from './ui/Toast';
 
@@ -79,6 +80,7 @@ function InlineProductionNotes({ value, onSave }) {
 // tied to any one type of production.
 export default function StagePlotChannelList({ api, channels, onChannelsChange, selectedElementId, selectedElement, onSelectElement }) {
   const { showToast } = useToast();
+  const [askConfirm, confirmDialog] = useConfirm();
   const [busyId, setBusyId] = useState(null);
   const dragIndex = useRef(null);
   const saveSequence = useRef(new Map());
@@ -157,6 +159,7 @@ export default function StagePlotChannelList({ api, channels, onChannelsChange, 
 
   return (
     <div className="w-full">
+      {confirmDialog}
       <div className="flex items-center justify-between mb-2">
         <div className="text-xs font-semibold text-slate-500">Production List</div>
         <div className="flex items-center gap-3">
@@ -288,7 +291,7 @@ export default function StagePlotChannelList({ api, channels, onChannelsChange, 
                         🔗
                       </button>
                     )}
-                    <button type="button" onClick={() => handleDelete(channel)} data-testid="stageplot-channel-delete-button" className="text-slate-300 hover:text-red-500">×</button>
+                    <button type="button" onClick={() => askConfirm({ title: 'Delete this production item?', description: `"${channel.name || 'This item'}" will be removed from the production list. This can't be undone.`, confirmLabel: 'Delete', onConfirm: () => handleDelete(channel) })} data-testid="stageplot-channel-delete-button" className="text-slate-300 hover:text-red-500">×</button>
                   </div>
                 </td>
               </tr>

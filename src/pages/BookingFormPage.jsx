@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import useConfirm from '../components/ui/useConfirm';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import ClientModal from '../components/ClientModal';
 import ClientCombobox from '../components/ClientCombobox';
@@ -213,16 +214,22 @@ const CONTRACT_LOG_LABELS = {
 // edited in place here — the instance is independent of the saved template
 // from that point on.
 function OfferingsEditor({ offerings, onChange, onAddClick }) {
+  const [askConfirm, confirmDialog] = useConfirm();
   function handleUpdate(id, patch) {
     onChange(offerings.map((o) => (o.id === id ? { ...o, ...patch } : o)));
   }
 
-  function handleRemove(id) {
-    onChange(offerings.filter((o) => o.id !== id));
+  function handleRemove(o) {
+    askConfirm({
+      title: 'Remove this offering?',
+      description: `"${o.name || 'This offering'}" will be taken off this booking's proposal and pricing. Changes save automatically.`,
+      onConfirm: () => onChange(offerings.filter((x) => x.id !== o.id)),
+    });
   }
 
   return (
     <div>
+      {confirmDialog}
       <div className="flex items-center justify-between mb-3">
         <label className={labelClass}>Offerings</label>
         <button
@@ -270,7 +277,7 @@ function OfferingsEditor({ offerings, onChange, onAddClick }) {
                 )}
                 <button
                   type="button"
-                  onClick={() => handleRemove(o.id)}
+                  onClick={() => handleRemove(o)}
                   data-testid="booking-form-offering-remove-button"
                   className="shrink-0 w-8 h-8 flex items-center justify-center rounded text-slate-300 hover:text-red-600"
                   aria-label={`Remove ${o.name || 'offering'}`}

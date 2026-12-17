@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import useConfirm from '../components/ui/useConfirm';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
@@ -327,6 +328,7 @@ function CustomFieldsTab() {
 
 function SimpleListField({ title, canEdit }) {
   const { contractorTypes, addContractorType, removeContractorType } = useData();
+  const [askConfirm, confirmDialog] = useConfirm();
   const [value, setValue] = useState('');
 
   function handleAdd(e) {
@@ -338,13 +340,14 @@ function SimpleListField({ title, canEdit }) {
 
   return (
     <div>
+      {confirmDialog}
       <h3 className="text-sm font-bold text-slate-700 mb-2">{title}</h3>
       <div className="flex flex-wrap gap-2 mb-3">
         {contractorTypes.map((t) => (
           <span key={t} className="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-medium">
             {t}
             {canEdit && (
-              <button type="button" onClick={() => removeContractorType(t)} data-testid="settings-category-remove-button" className="text-slate-400 hover:text-red-600 px-1" aria-label={`Remove ${t}`}>✕</button>
+              <button type="button" onClick={() => askConfirm({ title: `Remove "${t}"?`, description: 'Existing contractors keep this category on their record, but it will no longer be offered as a choice.', onConfirm: () => removeContractorType(t) })} data-testid="settings-category-remove-button" className="text-slate-400 hover:text-red-600 px-1" aria-label={`Remove ${t}`}>✕</button>
             )}
           </span>
         ))}
@@ -361,6 +364,7 @@ function SimpleListField({ title, canEdit }) {
 
 function EventTypeListField({ canEdit }) {
   const { eventTypes, addEventType, removeEventType } = useData();
+  const [askConfirm, confirmDialog] = useConfirm();
   const [value, setValue] = useState('');
 
   function handleAdd(e) {
@@ -372,13 +376,14 @@ function EventTypeListField({ canEdit }) {
 
   return (
     <div>
+      {confirmDialog}
       <h3 className="text-sm font-bold text-slate-700 mb-2">Event Types</h3>
       <div className="flex flex-wrap gap-2 mb-3">
         {eventTypes.map((t) => (
           <span key={t} className="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-medium">
             {t}
             {canEdit && (
-              <button type="button" onClick={() => removeEventType(t)} data-testid="settings-event-type-remove-button" className="text-slate-400 hover:text-red-600 px-1" aria-label={`Remove ${t}`}>✕</button>
+              <button type="button" onClick={() => askConfirm({ title: `Remove "${t}"?`, description: 'Existing events and bookings keep this type, but it will no longer be offered as a choice.', onConfirm: () => removeEventType(t) })} data-testid="settings-event-type-remove-button" className="text-slate-400 hover:text-red-600 px-1" aria-label={`Remove ${t}`}>✕</button>
             )}
           </span>
         ))}
@@ -394,6 +399,7 @@ function EventTypeListField({ canEdit }) {
 }
 
 function ColorStatusListField({ title, canEdit, items, onAdd, onUpdate, onRemove, placeholder }) {
+  const [askConfirm, confirmDialog] = useConfirm();
   const [label, setLabel] = useState('');
   const [color, setColor] = useState('#6366f1');
 
@@ -406,6 +412,7 @@ function ColorStatusListField({ title, canEdit, items, onAdd, onUpdate, onRemove
 
   return (
     <div>
+      {confirmDialog}
       <h3 className="text-sm font-bold text-slate-700 mb-2">{title}</h3>
       <div className="space-y-2 mb-3">
         {items.map((s) => (
@@ -415,7 +422,7 @@ function ColorStatusListField({ title, canEdit, items, onAdd, onUpdate, onRemove
               <ColorPicker value={s.color} onChange={(c) => onUpdate(s.id, { color: c })} />
             </div>
             {canEdit && (
-              <button type="button" onClick={() => onRemove(s.id)} data-testid="settings-event-status-remove-button" className="text-slate-400 hover:text-red-600 px-1" aria-label={`Remove ${s.label}`}>✕</button>
+              <button type="button" onClick={() => askConfirm({ title: `Remove "${s.label}"?`, description: 'Records already using this status keep it, but it will no longer be offered as a choice.', onConfirm: () => onRemove(s.id) })} data-testid="settings-event-status-remove-button" className="text-slate-400 hover:text-red-600 px-1" aria-label={`Remove ${s.label}`}>✕</button>
             )}
           </div>
         ))}
@@ -456,6 +463,7 @@ function BucketPicker({ value, onChange, testIdPrefix }) {
 
 function InquiryStatusListField({ canEdit }) {
   const { inquiryStatuses, addInquiryStatus, updateInquiryStatus, removeInquiryStatus } = useData();
+  const [askConfirm, confirmDialog] = useConfirm();
   const [label, setLabel] = useState('');
   const [color, setColor] = useState('#6366f1');
   const [bucket, setBucket] = useState('tentative');
@@ -474,6 +482,7 @@ function InquiryStatusListField({ canEdit }) {
 
   return (
     <div>
+      {confirmDialog}
       <h3 className="text-sm font-bold text-slate-700 mb-1">Contractor "Inquiry Status"</h3>
       <p className="text-xs text-slate-400 mb-2">
         Tracks the response after a contractor is contacted about a gig. Each status belongs to one of 3 groups — Confirmed, Tentative, or Not Avail — which is how contractors are sectioned on an event; an event's own vendor status turns Confirmed once every contractor on it reaches a Confirmed status.
@@ -487,7 +496,7 @@ function InquiryStatusListField({ canEdit }) {
             </div>
             <BucketPicker value={statusBucket(s)} onChange={(nextBucket) => handleBucketChange(s, nextBucket)} testIdPrefix="settings-inquiry-status-row-bucket" />
             {canEdit && (
-              <button type="button" onClick={() => removeInquiryStatus(s.id)} data-testid="settings-inquiry-status-remove-button" className="text-slate-400 hover:text-red-600 px-1" aria-label={`Remove ${s.label}`}>✕</button>
+              <button type="button" onClick={() => askConfirm({ title: `Remove "${s.label}"?`, description: 'Inquiries already using this status keep it, but it will no longer be offered as a choice.', onConfirm: () => removeInquiryStatus(s.id) })} data-testid="settings-inquiry-status-remove-button" className="text-slate-400 hover:text-red-600 px-1" aria-label={`Remove ${s.label}`}>✕</button>
             )}
           </div>
         ))}

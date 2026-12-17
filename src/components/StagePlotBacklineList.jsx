@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import useConfirm from './ui/useConfirm';
 import CanvasNotesPopover from './CanvasNotesPopover';
 import { stagePlotNotesToPlainText } from '../lib/stagePlotNotes';
 import { useToast } from './ui/Toast';
@@ -13,6 +14,7 @@ const cellInputClass = 'w-full px-1.5 py-1 rounded border border-transparent hov
 // StagePlotBacklineItem model. Not linked to canvas icons like a channel can
 // be — backline is a rider list, not a specific placed instrument.
 export default function StagePlotBacklineList({ api, items, onItemsChange }) {
+  const [askConfirm, confirmDialog] = useConfirm();
   const { showToast } = useToast();
   const [busyId, setBusyId] = useState(null);
   const [openItemId, setOpenItemId] = useState(null);
@@ -55,6 +57,7 @@ export default function StagePlotBacklineList({ api, items, onItemsChange }) {
 
   return (
     <div className="w-full mt-4">
+      {confirmDialog}
       <div className="flex items-center justify-between mb-2">
         <div className="text-xs font-semibold text-slate-500">Backline List</div>
         <button type="button" onClick={handleAdd} data-testid="stageplot-add-backline-item-button" className="text-xs font-semibold text-indigo-600">+ Add Item</button>
@@ -126,7 +129,7 @@ export default function StagePlotBacklineList({ api, items, onItemsChange }) {
                   )}
                 </td>
                 <td className="px-1 py-1 text-right">
-                  <button type="button" onClick={() => handleDelete(item)} data-testid="stageplot-backline-delete-button" className="text-slate-300 hover:text-red-500">×</button>
+                  <button type="button" onClick={() => askConfirm({ title: 'Delete this backline item?', description: `"${item.name || 'This item'}" will be removed. This can't be undone.`, confirmLabel: 'Delete', onConfirm: () => handleDelete(item) })} data-testid="stageplot-backline-delete-button" className="text-slate-300 hover:text-red-500">×</button>
                 </td>
               </tr>
             ))}

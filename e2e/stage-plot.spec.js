@@ -212,6 +212,7 @@ test.describe('production list', () => {
     await expect(page.getByTestId('stageplot-channel-row').first().getByTestId('stageplot-channel-instrument-input')).toHaveValue('Lead Vocal');
 
     await page.getByTestId('stageplot-channel-row').nth(1).getByTestId('stageplot-channel-delete-button').click();
+    await page.getByTestId('confirm-dialog-confirm-button').click();
     await expect(page.getByTestId('stageplot-channel-row')).toHaveCount(1);
     expect((await getPlot(page, eventId)).channels).toHaveLength(1);
   });
@@ -223,6 +224,7 @@ test.describe('production list', () => {
     for (let i = 0; i < 3; i += 1) await page.getByTestId('stageplot-add-channel-button').click();
     await expect(page.getByTestId('stageplot-channel-row')).toHaveCount(3);
     await page.getByTestId('stageplot-channel-row').nth(1).getByTestId('stageplot-channel-delete-button').click();
+    await page.getByTestId('confirm-dialog-confirm-button').click();
     await expect(page.getByTestId('stageplot-channel-row')).toHaveCount(2);
     await page.getByTestId('stageplot-add-channel-button').click();
     await expect(page.getByTestId('stageplot-channel-row')).toHaveCount(3);
@@ -286,6 +288,7 @@ test.describe('backline list', () => {
     await expect(reloaded.getByTestId('stageplot-backline-quantity-input')).toHaveValue('2');
 
     await reloaded.getByTestId('stageplot-backline-delete-button').click();
+    await page.getByTestId('confirm-dialog-confirm-button').click();
     await expect(page.getByTestId('stageplot-backline-row')).toHaveCount(0);
     expect((await getPlot(page, eventId)).backlineItems).toHaveLength(0);
   });
@@ -313,6 +316,11 @@ test.describe('pages', () => {
     expect((await getPlot(page, eventId)).pages.map((p) => p.order)).toEqual([0, 1]);
 
     await page.getByTestId('stageplot-delete-page-button').click();
+    // Deleting a page asks first; backing out keeps the page.
+    await page.getByTestId('confirm-dialog-cancel-button').click();
+    await expect(page.getByTestId('stageplot-delete-page-button')).toBeVisible();
+    await page.getByTestId('stageplot-delete-page-button').click();
+    await page.getByTestId('confirm-dialog-confirm-button').click();
     await expect(page.getByTestId('stageplot-page-tab')).toHaveCount(1);
 
     const plot = await getPlot(page, eventId);

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import useConfirm from '../components/ui/useConfirm';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
@@ -44,6 +45,7 @@ function formatTimeAgo(iso) {
 // useParams() still resolves eventId correctly either way, since this
 // component sits inside the /events/:eventId route tree in both cases.
 export default function StagePlotEditorPage({ onClose } = {}) {
+  const [askConfirm, confirmDialog] = useConfirm();
   const { eventId } = useParams();
   const isModal = !!onClose;
   const { currentUser } = useAuth();
@@ -372,6 +374,7 @@ export default function StagePlotEditorPage({ onClose } = {}) {
 
   return (
     <div className={isModal ? 'w-full' : 'p-6 w-full'}>
+      {confirmDialog}
       <div className="flex items-center justify-between mb-4">
         {isModal ? (
           <div />
@@ -452,7 +455,7 @@ export default function StagePlotEditorPage({ onClose } = {}) {
         {sortedPages.length > 1 && activePage && (
           <button
             type="button"
-            onClick={() => handleDeletePage(activePage.id)}
+            onClick={() => askConfirm({ title: `Delete "${activePage.name}"?`, description: 'This page and everything placed on it will be deleted, along with any production-list items that only exist on this page. This can\'t be undone.', confirmLabel: 'Delete page', onConfirm: () => handleDeletePage(activePage.id) })}
             data-testid="stageplot-delete-page-button"
             className="ml-auto px-3 py-2 text-xs font-semibold text-red-500"
           >

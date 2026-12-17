@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import useConfirm from '../components/ui/useConfirm';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
@@ -47,6 +48,7 @@ export default function SetListsEditorPage({ onClose } = {}) {
   const { contractors, setListLibrary, setListLibraryLoading } = useData();
   const { showToast } = useToast();
   const [event, setEvent] = useState(null);
+  const [askConfirm, confirmDialog] = useConfirm();
   const [eventLoading, setEventLoading] = useState(true);
   const [eventError, setEventError] = useState('');
 
@@ -347,6 +349,7 @@ export default function SetListsEditorPage({ onClose } = {}) {
 
   return (
     <div className={isModal ? 'w-full' : 'p-6 max-w-[1100px] mx-auto'}>
+      {confirmDialog}
       <div className="flex items-center justify-between mb-4">
         {isModal ? (
           <div />
@@ -454,7 +457,7 @@ export default function SetListsEditorPage({ onClose } = {}) {
               className={`${inputClass} max-w-xs font-semibold`}
             />
             {setLists.length > 1 && (
-              <button type="button" onClick={() => deleteSetList(activeSetList.id)} data-testid="setlist-delete-button" className="text-xs font-semibold text-red-500">
+              <button type="button" onClick={() => askConfirm({ title: `Delete "${activeSetList.name}"?`, description: 'The set list and its songs will be removed. Save to keep the change.', confirmLabel: 'Delete set list', onConfirm: () => deleteSetList(activeSetList.id) })} data-testid="setlist-delete-button" className="text-xs font-semibold text-red-500">
                 Delete Set List
               </button>
             )}
