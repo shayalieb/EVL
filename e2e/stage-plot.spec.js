@@ -847,7 +847,8 @@ test.describe('venue-saved stages', () => {
     await expect(page.getByTestId('stage-venue-block')).toContainText('This plot matches the saved stage');
 
     const venues = await (await page.request.get(`${API}/venues?search=${encodeURIComponent(venueName)}`)).json();
-    expect(venues.venues[0].stage).toMatchObject({ width: 40, depth: 32, unit: 'ft', shape: 'thrust', audienceEdge: 'top' });
+    expect(venues.venues.filter((v) => v.name === venueName)).toHaveLength(1);
+    expect(venues.venues.find((v) => v.name === venueName).stage).toMatchObject({ width: 40, depth: 32, unit: 'ft', shape: 'thrust', audienceEdge: 'top' });
 
     const second = await make();
     await openEditor(page, second, { keepSetupCard: true });
@@ -856,6 +857,53 @@ test.describe('venue-saved stages', () => {
     await waitForAutosave(page);
     const scene = (await getPlot(page, second)).pages[0].scene;
     expect(scene.stage).toMatchObject({ width: 40, depth: 32, shape: 'thrust', audienceEdge: 'top', configured: true });
+  });
+});
+
+test.describe('tablet editing', () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true });
+
+  test('two fingers pinch to zoom the canvas and tapping places an icon', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    const canvas = page.locator('canvas').last();
+    await expect(page.getByTestId('canvas-zoom-reset-button')).toBeVisible();
+    const before = await page.getByTestId('canvas-zoom-reset-button').innerText();
+
+    const box = await canvas.boundingBox();
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    const pinch = await page.evaluateHandle(() => document.querySelector('.konvajs-content'));
+    await pinch.evaluate((el, { cx, cy }) => {
+      const touch = (id, x, y) => new Touch({ identifier: id, target: el, clientX: x, clientY: y });
+      const fire = (type, points) => el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: points, targetTouches: points, changedTouches: points }));
+      fire('touchstart', [touch(1, cx - 40, cy), touch(2, cx + 40, cy)]);
+      for (let step = 1; step <= 8; step += 1) {
+        fire('touchmove', [touch(1, cx - 40 - step * 10, cy), touch(2, cx + 40 + step * 10, cy)]);
+      }
+      const lifted = [touch(1, cx - 120, cy), touch(2, cx + 120, cy)];
+      el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [], targetTouches: [], changedTouches: lifted }));
+    }, { cx, cy });
+    await expect(page.getByTestId('canvas-zoom-reset-button')).not.toHaveText(before);
+    const zoomed = parseInt(await page.getByTestId('canvas-zoom-reset-button').innerText(), 10);
+    expect(zoomed).toBeGreaterThan(parseInt(before, 10));
+
+    // Tap-to-place still works with a finger.
+    await page.getByTestId('stageplot-icon-vocal-mic').tap();
+    await canvas.tap({ position: { x: 300, y: 180 } });
+    await waitForAutosave(page);
+    expect(await elementCount(page, eventId)).toBe(1);
+  });
+
+  test('the editor toolbar and stage panel fit a tablet without sideways scrolling', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await page.getByTestId('stageplot-stage-button').tap();
+    await expect(page.getByTestId('stageplot-stage-panel')).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
   });
 });
 

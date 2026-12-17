@@ -538,6 +538,56 @@ const CanvasStage = forwardRef(function CanvasStage({
   // was reported as accidental and hard to control, hijacking normal page
   // scroll the moment the pointer happened to be over the canvas. Buttons
   // are the only way to zoom now.
+  // Two-finger pinch zooms around the midpoint between the fingers and the same gesture pans the view, the way
+  // every map or drawing app on a tablet behaves. One finger keeps its normal job (drag an icon, pan on empty
+  // canvas, draw, place), so a pinch cancels whatever the first finger had started rather than moving an icon.
+  const pinchRef = useRef(null);
+  function touchGeometry(touchEvent, stage) {
+    const [a, b] = [touchEvent.touches[0], touchEvent.touches[1]];
+    const rect = stage.container().getBoundingClientRect();
+    const p1 = { x: a.clientX - rect.left, y: a.clientY - rect.top };
+    const p2 = { x: b.clientX - rect.left, y: b.clientY - rect.top };
+    return { center: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 }, dist: Math.hypot(p2.x - p1.x, p2.y - p1.y) };
+  }
+  // Native listeners on the wrapper (not Konva's own touch events): Konva stops reporting touchmove once its
+  // internal drag has started, which is exactly the moment the second finger lands.
+  const wrapperRef = useRef(null);
+  function handleTouchMove(touchEvent) {
+    const stage = internalStageRef.current;
+    if (!stage || !touchEvent.touches || touchEvent.touches.length !== 2) return;
+    touchEvent.preventDefault();
+    if (stage.isDragging()) stage.stopDrag();
+    // A finger that had started dragging an icon: let go of it so the pinch doesn't carry the icon along.
+    Object.values(shapeRefs.current).forEach((node) => { if (node?.isDragging?.()) node.stopDrag(); });
+    const { center, dist } = touchGeometry(touchEvent, stage);
+    const last = pinchRef.current;
+    pinchRef.current = { center, dist };
+    if (!last || !last.dist || !dist) { setIsPanning(false); return; }
+    const oldScale = stage.scaleX();
+    const newScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, oldScale * (dist / last.dist)));
+    const scenePoint = { x: (last.center.x - stage.x()) / oldScale, y: (last.center.y - stage.y()) / oldScale };
+    const next = { x: center.x - scenePoint.x * newScale, y: center.y - scenePoint.y * newScale };
+    setZoom(newScale);
+    setStagePos(next);
+  }
+  function handleTouchEnd() { pinchRef.current = null; }
+  const touchHandlersRef = useRef({});
+  touchHandlersRef.current = { move: handleTouchMove, end: handleTouchEnd };
+  useEffect(() => {
+    const node = wrapperRef.current;
+    if (!node) return undefined;
+    const move = (event) => touchHandlersRef.current.move(event);
+    const end = (event) => { if (!event.touches || event.touches.length < 2) touchHandlersRef.current.end(); };
+    node.addEventListener('touchmove', move, { passive: false, capture: true });
+    node.addEventListener('touchend', end, true);
+    node.addEventListener('touchcancel', end, true);
+    return () => {
+      node.removeEventListener('touchmove', move, true);
+      node.removeEventListener('touchend', end, true);
+      node.removeEventListener('touchcancel', end, true);
+    };
+  }, []);
+
   function zoomToward(newScaleRaw, anchor) {
     const newScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, newScaleRaw));
     const scenePoint = { x: (anchor.x - stagePos.x) / zoom, y: (anchor.y - stagePos.y) / zoom };
@@ -875,8 +925,11 @@ const CanvasStage = forwardRef(function CanvasStage({
 
   return (
     <div
+      ref={wrapperRef}
       className="relative shrink-0 border border-slate-200 rounded-lg overflow-hidden bg-white"
       style={{
+        // The canvas owns finger gestures (pinch/pan); without this the browser scrolls or zooms the page instead.
+        touchAction: 'none',
         width,
         height,
         cursor: mode === 'note' || mode === 'text' || mode === 'place-icon' ? 'copy'

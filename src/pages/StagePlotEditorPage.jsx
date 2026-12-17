@@ -68,11 +68,13 @@ export default function StagePlotEditorPage({ onClose } = {}) {
   }, [venueName, searchVenues]);
 
   const handleSaveVenueStage = useCallback(async (stage) => {
-    const record = savedVenue
-      ? await updateVenue(savedVenue.id, { stage })
+    // Look again at save time so a venue that was added since this page loaded is updated, not duplicated.
+    const existing = savedVenue || (await searchVenues(venueName)).find((v) => v.name.trim().toLowerCase() === venueName.toLowerCase());
+    const record = existing
+      ? await updateVenue(existing.id, { stage })
       : await addVenue({ ...(event?.venue || {}), name: venueName, stage });
     setSavedVenue(record);
-  }, [savedVenue, updateVenue, addVenue, event, venueName]);
+  }, [savedVenue, searchVenues, updateVenue, addVenue, event, venueName]);
   const [plot, setPlot] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [activePageId, setActivePageId] = useState(null);
