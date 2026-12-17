@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import {
   getOrCreateStagePlot, addStagePlotPage, deleteStagePlotPage, saveStagePlotPage,
-  updateStagePlotChannel, addStagePlotChannel, deleteStagePlotChannel, reorderStagePlotChannels,
+  updateStagePlotChannel, addStagePlotChannel, setStagePlotAdvancing, deleteStagePlotChannel, reorderStagePlotChannels,
   addStagePlotBacklineItem, updateStagePlotBacklineItem, deleteStagePlotBacklineItem,
   applyStagePlotLibraryItem, proposeStagePlotAiItems, confirmStagePlotAiItems,
 } from '../lib/stagePlots';
@@ -18,6 +18,8 @@ import StagePlotAiPromptBar from '../components/StagePlotAiPromptBar';
 import StagePlotProposalCard from '../components/StagePlotProposalCard';
 import StagePlotSuggestionBanner from '../components/StagePlotSuggestionBanner';
 import StagePlotReadiness from '../components/StagePlotReadiness';
+import StagePlotAdvancing from '../components/StagePlotAdvancing';
+import StagePlotMonitorMixes from '../components/StagePlotMonitorMixes';
 import StagePlotShareModal from '../components/StagePlotShareModal';
 import StagePlotEmailModal from '../components/StagePlotEmailModal';
 import EmailThreadModal from '../components/EmailThreadModal';
@@ -327,6 +329,15 @@ export default function StagePlotEditorPage({ onClose } = {}) {
     return created.length;
   }
 
+  async function handleAdvancingChange(item, { confirmed, note }) {
+    try {
+      const advancing = await setStagePlotAdvancing(eventId, item, { confirmed, note });
+      setPlot((prev) => ({ ...prev, advancing }));
+    } catch (err) {
+      showToast(err.message || 'Could not update the advancing checklist', 'error');
+    }
+  }
+
   async function handleAiConfirm(items) {
     setAiConfirming(true);
     try {
@@ -498,6 +509,8 @@ export default function StagePlotEditorPage({ onClose } = {}) {
         <div className="w-full lg:w-4/5 mx-auto mt-6">
           <div className="mb-4 space-y-2">
             <StagePlotReadiness plot={plot} onSelectElement={setSelectedElementId} />
+            <StagePlotAdvancing advancing={plot.advancing || {}} onChange={handleAdvancingChange} />
+            <StagePlotMonitorMixes channels={plot.channels} />
             {plot.channels.length === 0 && plot.backlineItems.length === 0 &&
               (plot.suggestions || []).filter((s) => !dismissedSuggestionTypes.has(s.type)).map((suggestion) => (
                 <StagePlotSuggestionBanner

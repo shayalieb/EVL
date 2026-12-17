@@ -35,6 +35,7 @@ function serializePlot(plot) {
     id: plot.id,
     eventId: plot.eventId,
     name: plot.name,
+    advancing: plot.advancing || {},
     pages: plot.pages
       .slice()
       .sort((a, b) => a.order - b.order)
@@ -427,6 +428,35 @@ router.post('/:eventId/ai-items/confirm', asyncHandler(async (req, res) => {
 // data-URL PNG (canvas.toDataURL()) re-uploaded through the same Supabase
 // Storage path every other document type uses; optional so a save can skip
 // re-uploading the image when only, say, a page rename happened.
+const ADVANCING_ITEMS = ['plot', 'inputs', 'backline', 'schedule'];
+
+// Mark one part of the rider as confirmed (or not) with the venue — the advancing checklist.
+router.patch('/:eventId/advancing', asyncHandler(async (req, res) => {
+  if (!effectivePermissions(req.membership).manageEvents) {
+    return res.status(403).json({ error: 'Not authorized.' });
+  }
+  const { item, confirmed, note } = req.body || {};
+  if (!ADVANCING_ITEMS.includes(item)) return res.status(400).json({ error: 'Unknown advancing item.' });
+  if (note != null && (typeof note !== 'string' || note.length > 500)) return res.status(400).json({ error: 'note must be text of at most 500 characters.' });
+  const plot = await prisma.stagePlot.findUnique({
+    where: { accountId_eventId: { accountId: req.membership.accountId, eventId: req.params.eventId } },
+    select: { id: true, advancing: true },
+  });
+  if (!plot) return res.status(404).json({ error: 'Stage plot not found.' });
+  const current = plot.advancing && typeof plot.advancing === 'object' ? plot.advancing : {};
+  const next = { ...current };
+  if (confirmed === false) {
+    delete next[item];
+  } else if (current[item]) {
+    // Already confirmed: editing the note must not change when or by whom it was confirmed.
+    next[item] = { ...current[item], note: note == null ? current[item].note || null : note.trim() || null };
+  } else {
+    next[item] = { confirmedAt: new Date().toISOString(), confirmedBy: req.session.userId, note: (note || '').trim() || null };
+  }
+  const updated = await prisma.stagePlot.update({ where: { id: plot.id }, data: { advancing: next }, select: { advancing: true } });
+  res.json({ advancing: updated.advancing });
+}));
+
 router.patch('/:eventId/pages/:pageId', asyncHandler(async (req, res) => {
   if (!effectivePermissions(req.membership).manageEvents) {
     return res.status(403).json({ error: 'Not authorized.' });

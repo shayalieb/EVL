@@ -297,6 +297,54 @@ test.describe('starter layouts', () => {
   });
 });
 
+test.describe('advancing and monitor mixes', () => {
+  test('the advancing checklist records confirmations with a date and note, and survives a reload', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    const panel = page.getByTestId('stageplot-advancing');
+    await panel.locator('summary').click();
+    await expect(page.getByTestId('stageplot-advancing-progress')).toHaveText('0 of 4 confirmed');
+    await page.getByTestId('stageplot-advancing-inputs-checkbox').click(); // controlled: updates once the server confirms
+    await expect(page.getByTestId('stageplot-advancing-progress')).toHaveText('1 of 4 confirmed');
+    await page.getByTestId('stageplot-advancing-inputs-note-input').fill('Mike at the venue, by email');
+    await page.getByTestId('stageplot-advancing-inputs-note-input').blur();
+    await expect.poll(async () => (await getPlot(page, eventId)).advancing?.inputs?.note).toBe('Mike at the venue, by email');
+    const confirmedAt = (await getPlot(page, eventId)).advancing.inputs.confirmedAt;
+    await page.reload();
+    // The picker may show again on reload until the stage is chosen, so dismiss it if present.
+    if (await page.getByTestId('stage-setup-skip-button').count()) await page.getByTestId('stage-setup-skip-button').click();
+    await expect(page.getByTestId('stageplot-advancing-progress')).toHaveText('1 of 4 confirmed');
+    // Editing the note later does not change when it was confirmed.
+    await page.getByTestId('stageplot-advancing-inputs-note-input').fill('Mike, confirmed by phone');
+    await page.getByTestId('stageplot-advancing-inputs-note-input').blur();
+    await expect.poll(async () => (await getPlot(page, eventId)).advancing.inputs.note).toBe('Mike, confirmed by phone');
+    expect((await getPlot(page, eventId)).advancing.inputs.confirmedAt).toBe(confirmedAt);
+    await page.getByTestId('stageplot-advancing-inputs-checkbox').click();
+    await expect(page.getByTestId('stageplot-advancing-progress')).toHaveText('0 of 4 confirmed');
+  });
+
+  test('monitor mixes group the input list by destination', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await expect(page.getByTestId('stageplot-monitor-mixes')).toBeHidden();
+    for (const row of [
+      { source: 'Lead vocal', musicianName: 'Sam', monitorMix: 'Mix 1 — wedge' },
+      { source: 'Guitar', monitorMix: 'mix 1 — wedge' },
+      { source: 'Drums', monitorMix: 'Mix 2 — IEM' },
+    ]) {
+      const res = await page.request.post(`${API}/stage-plots/${eventId}/channels`, { data: row });
+      expect(res.status(), await res.text()).toBeLessThan(300);
+    }
+    await page.reload();
+    const mixes = page.getByTestId('stageplot-monitor-mixes');
+    await expect(mixes).toContainText('Mix 1 — wedge');
+    await expect(mixes).toContainText('Lead vocal (Sam), Guitar');
+    await expect(mixes).toContainText('Mix 2 — IEM');
+  });
+});
+
 test.describe('production list', () => {
   test('add, edit, toggle and delete items; edits persist', async ({ page }) => {
     await signIn(page);

@@ -1349,6 +1349,9 @@ model StagePlot {
   eventId   String
 
   name           String                    @default("Stage Plot")
+  // Advancing checklist: { plot|inputs|backline|schedule: { confirmedAt, confirmedBy, note } } — what has been
+  // confirmed with the venue. Absent key = not yet confirmed.
+  advancing      Json                      @default("{}")
   pages          StagePlotPage[]
   channels       StagePlotChannel[]
   backlineItems  StagePlotBacklineItem[]
