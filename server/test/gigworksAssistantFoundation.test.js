@@ -198,3 +198,10 @@ test('invoice and conversion tools follow their module permissions', () => {
   assert.equal(bookings.includes('propose_convert_booking_to_event'), false, 'converting also needs manageEvents');
   assert.equal(assistantToolNamesForPermissions({ manageBookings: true, manageEvents: true }).includes('propose_convert_booking_to_event'), true);
 });
+
+test('sending a proposal or contract requires booking management', () => {
+  assert.equal(assistantToolNamesForPermissions({}).includes('propose_send_proposal'), false);
+  const tools = assistantToolNamesForPermissions({ manageBookings: true });
+  assert.equal(tools.includes('propose_send_proposal'), true);
+  assert.equal(tools.includes('propose_send_contract'), true);
+});

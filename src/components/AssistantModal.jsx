@@ -58,6 +58,8 @@ function AssistantMessageContent({ content }) {
 // ever applied from this component without that explicit confirm) or a
 // `link` (a plain navigation shortcut, no confirmation needed since
 // nothing changes).
+const SENT_MESSAGES = { send_invoice: 'Invoice sent.', send_proposal: 'Proposal sent.', send_contract: 'Contract sent.' };
+
 export default function AssistantModal({ open, onClose, initialView = 'chat', initialGuideId = null, onTrainingChanged = null }) {
   const { showToast } = useToast();
   const { can } = useAuth();
@@ -156,7 +158,7 @@ export default function AssistantModal({ open, onClose, initialView = 'chat', in
             : `Sent ${emailResult.sent} ${emailResult.sent === 1 ? 'email' : 'emails'}.`, problem ? 'error' : undefined);
       } else {
         if (completed.result?.emailError) showToast(completed.result.emailError, 'error');
-        else showToast(completed.type === 'send_invoice' ? 'Invoice sent.' : completed.targetType ? `Saved ${completed.targetType} in Gigworks.` : 'Saved in Gigworks.');
+        else showToast(SENT_MESSAGES[completed.type] || (completed.targetType ? `Saved ${completed.targetType} in Gigworks.` : 'Saved in Gigworks.'));
       }
     } catch (err) {
       showToast(err.message || 'Failed to complete that action.', 'error');

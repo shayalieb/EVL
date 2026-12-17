@@ -43,7 +43,6 @@ import MoneyInput from '../components/ui/MoneyInput';
 import { useSavingIndicator } from '../components/ui/SavingIndicator';
 import OfferingPickerModal from '../components/OfferingPickerModal';
 import { computeOfferingTotal, computeOfferingsTotal, packageLineSummary } from '../lib/offerings';
-import { DEFAULT_ACCENT_COLOR } from '../lib/colorTheme';
 import { isWedding } from '../lib/eventType';
 import { pipelineSteps, proposalStatusInfo, contractStatusInfo } from '../lib/bookingPipeline';
 import { PRIORITIES } from '../lib/bookingPriorities';
@@ -57,6 +56,7 @@ import { mergedProposalLog } from '../lib/proposalLog';
 import { draftProposal } from '../lib/assistant';
 import { contractReference, proposalReference, invoiceReference, documentReferenceLabel } from '../lib/documentReferences';
 import { invoiceContextFromContract, invoicePreset } from '../lib/invoicePrefill';
+import { buildContractSnapshot as buildContractSnapshotFrom, buildProposalSnapshot as buildProposalSnapshotFrom } from '../lib/documentSnapshots';
 
 const inputClass = 'w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';
 const labelClass = 'block text-xs font-semibold text-slate-500 mb-1';
@@ -1176,28 +1176,7 @@ export default function BookingFormPage() {
   // to the booking/proposal shouldn't retroactively change what the client
   // is looking at on the public respond page, or already responded to.
   function buildProposalSnapshot(patch) {
-    return {
-      businessInfo,
-      client: client ? { firstName: client.firstName, lastName: client.lastName, email: client.email, phone: client.phone } : null,
-      booking: {
-        eventName: patch.eventName,
-        eventType: patch.eventType,
-        eventDate: patch.eventDate,
-        guestCount: patch.guestCount,
-        venue: patch.venue,
-        depositAmount: patch.depositAmount,
-        depositDueDate: patch.depositDueDate,
-        depositPaid: patch.depositPaid,
-        brideName: patch.brideName,
-        groomName: patch.groomName,
-      },
-      proposal: {
-        hours: patch.proposal?.hours,
-        lineItems: patch.proposal?.lineItems || [],
-        offerings: patch.proposal?.offerings || [],
-        sections: patch.proposal?.sections || [],
-      },
-    };
+    return buildProposalSnapshotFrom({ businessInfo, client, patch });
   }
 
   // A proposal with no pricing is almost always a mistake; make the owner say so before it goes to a client.
@@ -1312,33 +1291,10 @@ export default function BookingFormPage() {
 
   function buildContractSnapshot() {
     const accepted = !revisionDraft && proposalResponse?.status === 'accepted' ? proposalResponse.snapshot : null;
-    return {
-      businessInfo: accepted?.businessInfo || businessInfo,
-      client: accepted?.client || (client ? { firstName: client.firstName, lastName: client.lastName, email: client.email, phone: client.phone } : {}),
-      // A proposal accepted before notes were kept off client documents still carries them in its snapshot.
-      booking: accepted?.booking ? clientFacingBooking(accepted.booking) : {
-        eventName: form.eventName,
-        eventType: form.eventType,
-        eventDate: form.eventDate,
-        guestCount: form.guestCount,
-        venue: form.venue,
-        depositAmount: form.depositAmount === '' ? null : Number(form.depositAmount),
-        depositDueDate: form.depositDueDate,
-        depositPaid: form.depositPaid,
-        brideName: form.brideName,
-        groomName: form.groomName,
-      },
-      hours: contractHours,
-      lineItems: contractLineItems,
-      offerings: contractOfferings,
-      title: contractTitle,
-      sections: contractSections,
-      style: {
-        accentColor: businessInfo?.accentColor || DEFAULT_ACCENT_COLOR,
-        documentLayout: businessInfo?.documentLayout,
-        documentTextScale: businessInfo?.documentTextScale,
-      },
-    };
+    return buildContractSnapshotFrom({
+      businessInfo, client, form, acceptedSnapshot: accepted,
+      hours: contractHours, lineItems: contractLineItems, offerings: contractOfferings, title: contractTitle, sections: contractSections,
+    });
   }
 
   // Same frozen-snapshot idea as buildContractSnapshot above, minus the

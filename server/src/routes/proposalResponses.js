@@ -107,22 +107,11 @@ router.get('/history', asyncHandler(async (req, res) => {
   res.json({ proposalResponses: list.map(serializeForOwner) });
 }));
 
-router.post('/', asyncHandler(async (req, res) => {
-  const { bookingId, recipientEmail, recipientName, snapshot, manual, reason, expiration } = req.body || {};
-  const normalizedRecipientEmail = normalizeValidEmail(recipientEmail);
-  if (!bookingId?.trim() || !normalizedRecipientEmail || !snapshot) {
-    return res.status(400).json({ error: 'bookingId, a valid recipient email, and snapshot are required.' });
-  }
-  if (manual && !reason?.trim()) {
-    return res.status(400).json({ error: 'A reason is required to mark a proposal as sent manually.' });
-  }
-  const resolvedExpiration = resolveLinkExpiration(expiration, { defaultPreset: '14_days' });
-  if (resolvedExpiration.error) return res.status(400).json({ error: resolvedExpiration.error });
-
-  { const referenceError = await bookingReferenceError(req.membership.accountId, bookingId); if (referenceError) return res.status(400).json({ error: referenceError }); }
-  const owner = await prisma.user.findUnique({ where: { id: req.session.userId }, select: { email: true } });
+// Creates the proposal row and supersedes any still-unanswered earlier one. Shared by the route and the assistant.
+export async function createProposalResponseRecord(db, { accountId, userId, bookingId, normalizedRecipientEmail, recipientName, snapshot, manual, reason, resolvedExpiration }) {
+  const owner = await db.user.findUnique({ where: { id: userId }, select: { email: true } });
   const normalizedOwnerEmail = normalizeValidEmail(owner?.email);
-  if (!normalizedOwnerEmail) return res.status(400).json({ error: 'Your account needs a valid owner email address before proposals can be created.' });
+  if (!normalizedOwnerEmail) throw Object.assign(new Error('Your account needs a valid owner email address before proposals can be created.'), { status: 400 });
   const token = generateToken();
   const sentAt = new Date();
   const id = randomUUID();
@@ -131,9 +120,9 @@ router.post('/', asyncHandler(async (req, res) => {
   // Only the newest unanswered proposal may receive a response. Older
   // versions remain available as an accurate view-only record. The ids it
   // replaces are kept in the log entry so a delivery failure can restore them.
-  const proposalResponse = await prisma.$transaction(async (tx) => {
+  const proposalResponse = await runInTransaction(db, async (tx) => {
     const replaced = await tx.proposalResponse.findMany({
-      where: { accountId: req.membership.accountId, bookingId, status: 'sent' },
+      where: { accountId: accountId, bookingId, status: 'sent' },
       select: { id: true },
     });
     await tx.proposalResponse.updateMany({
@@ -145,7 +134,7 @@ router.post('/', asyncHandler(async (req, res) => {
       id,
       documentNumber: String(displayNumber),
       displayNumber,
-      accountId: req.membership.accountId,
+      accountId: accountId,
       bookingId,
       snapshot,
       status: 'sent',
@@ -161,6 +150,35 @@ router.post('/', asyncHandler(async (req, res) => {
     } });
   });
 
+  return { proposalResponse, token };
+}
+
+// Inside an interactive transaction already? Reuse it; otherwise open one.
+function runInTransaction(db, work) {
+  return typeof db.$transaction === 'function' ? db.$transaction(work) : work(db);
+}
+
+router.post('/', asyncHandler(async (req, res) => {
+  const { bookingId, recipientEmail, recipientName, snapshot, manual, reason, expiration } = req.body || {};
+  const normalizedRecipientEmail = normalizeValidEmail(recipientEmail);
+  if (!bookingId?.trim() || !normalizedRecipientEmail || !snapshot) {
+    return res.status(400).json({ error: 'bookingId, a valid recipient email, and snapshot are required.' });
+  }
+  if (manual && !reason?.trim()) {
+    return res.status(400).json({ error: 'A reason is required to mark a proposal as sent manually.' });
+  }
+  const resolvedExpiration = resolveLinkExpiration(expiration, { defaultPreset: '14_days' });
+  if (resolvedExpiration.error) return res.status(400).json({ error: resolvedExpiration.error });
+
+  { const referenceError = await bookingReferenceError(req.membership.accountId, bookingId); if (referenceError) return res.status(400).json({ error: referenceError }); }
+  let created;
+  try {
+    created = await createProposalResponseRecord(prisma, { accountId: req.membership.accountId, userId: req.session.userId, bookingId, normalizedRecipientEmail, recipientName, snapshot, manual, reason, resolvedExpiration });
+  } catch (error) {
+    if (error.status === 400) return res.status(400).json({ error: error.message });
+    throw error;
+  }
+  const { proposalResponse, token } = created;
   res.status(201).json({
     proposalResponse: serializeForOwner(proposalResponse),
     respondLink: `${frontendUrl()}/proposal/${token}`,
@@ -173,10 +191,9 @@ router.post('/', asyncHandler(async (req, res) => {
 // earlier proposal it had replaced. Only an unanswered proposal sent moments ago can be withdrawn.
 const ROLLBACK_WINDOW_MS = 15 * 60 * 1000;
 
-router.post('/:id/rollback', asyncHandler(async (req, res) => {
-  const accountId = req.membership.accountId;
-  const result = await prisma.$transaction(async (tx) => {
-    const pr = await tx.proposalResponse.findFirst({ where: { id: String(req.params.id), accountId } });
+export async function withdrawProposalResponseRecord(db, { accountId, id }) {
+  return runInTransaction(db, async (tx) => {
+    const pr = await tx.proposalResponse.findFirst({ where: { id: String(id), accountId } });
     if (!pr) return { status: 404, error: 'Proposal not found.' };
     const fresh = pr.sentAt && Date.now() - pr.sentAt.getTime() <= ROLLBACK_WINDOW_MS;
     if (pr.status !== 'sent' || pr.respondedAt || !fresh) {
@@ -190,6 +207,10 @@ router.post('/:id/rollback', asyncHandler(async (req, res) => {
     }
     return { status: 200 };
   });
+}
+
+router.post('/:id/rollback', asyncHandler(async (req, res) => {
+  const result = await withdrawProposalResponseRecord(prisma, { accountId: req.membership.accountId, id: req.params.id });
   if (result.error) return res.status(result.status).json({ error: result.error });
   res.json({ ok: true });
 }));

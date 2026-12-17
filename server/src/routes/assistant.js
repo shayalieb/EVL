@@ -6,6 +6,7 @@ import { attachMembership, effectivePermissions } from '../lib/membership.js';
 import { createRateLimiter } from '../lib/rateLimiter.js';
 import { emailSendLimiter, requireEmailSendPermission } from '../lib/emailSendPolicy.js';
 import { sendContractorEmail } from './emailThreads.js';
+import { sendContractAction, sendProposalAction } from '../lib/assistantSend.js';
 import { convertBookingToEventAction, recordInvoicePaymentAction, sendInvoiceAction, voidInvoiceAction } from '../lib/assistantDocuments.js';
 import { assistantEmailBodyHtml, assistantEmailPermissions, buildAssistantEmailDraft, isAssistantEmailAction, sendAssistantPricingEmail } from '../lib/assistantEmail.js';
 import {
@@ -230,6 +231,8 @@ const ACTION_HANDLERS = {
   send_invoice: { handler: (req, fields, db) => sendInvoiceAction(req.membership.accountId, fields, db), requirePermission: 'manageBookings', targetType: 'booking' },
   record_invoice_payment: { handler: (req, fields, db) => recordInvoicePaymentAction(req.membership.accountId, req.session.userId, fields, db), requirePermission: 'manageBookings', targetType: 'booking' },
   void_invoice: { handler: (req, fields, db) => voidInvoiceAction(req.membership.accountId, fields, db), requirePermission: 'manageBookings', targetType: 'booking' },
+  send_proposal: { handler: (req, fields, db) => sendProposalAction(req.membership.accountId, req.session.userId, fields, db), requirePermission: 'manageBookings', targetType: 'booking' },
+  send_contract: { handler: (req, fields, db) => sendContractAction(req.membership.accountId, req.session.userId, fields, db), requirePermission: 'manageBookings', targetType: 'booking' },
   convert_booking_to_event: { handler: (req, fields, db) => convertBookingToEventAction(req.membership.accountId, fields, db), requirePermission: ['manageBookings', 'manageEvents'], targetType: 'event' },
 };
 

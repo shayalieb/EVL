@@ -189,6 +189,109 @@ async function deliverCompletedContract(contract) {
   })));
 }
 
+// Creates the contract record (superseding an unsigned predecessor). Shared by the route and the assistant.
+export async function createContractRecord(db, { accountId, userId, bookingId, normalizedRecipientEmail, recipientName, snapshot, terms, manual, reason, resolvedExpiration, previousContract }) {
+  const owner = await db.user.findUnique({ where: { id: userId }, select: { email: true } });
+  const normalizedOwnerEmail = normalizeValidEmail(owner?.email);
+  if (!normalizedOwnerEmail) throw Object.assign(new Error('Your account needs a valid owner email address before contracts can be created.'), { status: 400 });
+  const clientToken = generateToken();
+  // Generated up front (not only once the client signs) so the owner can
+  // grab their own sign-from-anywhere link immediately too, e.g. to sign
+  // right away before the client even opens theirs.
+  const ownerToken = generateToken();
+  const sentAt = new Date();
+  const revisionNumber = previousContract ? previousContract.revisionNumber + 1 : 1;
+  const documentType = !previousContract ? 'contract' : previousContract.status === 'fully_signed' ? 'addendum' : 'replacement';
+  const documentHash = buildDocumentHash({ snapshot, terms, documentType, revisionNumber, previousContractId: previousContract?.id });
+  const id = randomUUID();
+  const rootContractId = previousContract?.rootContractId || previousContract?.id || id;
+  const displayNumber = await nextDocumentDisplayNumber();
+  const rootDisplayNumber = previousContract?.rootDisplayNumber || previousContract?.displayNumber || displayNumber;
+  const documentNumber = String(displayNumber);
+
+  const contract = await db.contract.create({
+    data: {
+      id,
+      accountId,
+      bookingId,
+      snapshot,
+      rootContractId,
+      documentNumber,
+      displayNumber,
+      rootDisplayNumber,
+      documentType,
+      documentHash,
+      terms: terms || null,
+      status: 'sent',
+      recipientEmail: normalizedRecipientEmail,
+      recipientName: recipientName || null,
+      ownerEmail: normalizedOwnerEmail,
+      clientTokenHash: hashToken(clientToken),
+      ownerTokenHash: hashToken(ownerToken),
+      clientLinkExpiresAt: resolvedExpiration.expiresAt,
+      ownerLinkExpiresAt: resolvedExpiration.expiresAt,
+      sentAt,
+      revisionNumber,
+      previousContractId: previousContract ? previousContract.id : null,
+      // Delivered outside GigWorks (printed, texted, signed in person,
+      // etc.) skips the actual email below, but still gets sign tokens so
+      // the client can come sign online later if that's still useful.
+      log: manual
+        ? withLogEntry([], { type: 'manual_sent', actorEmail: normalizedOwnerEmail, note: reason.trim() })
+        : withLogEntry([], { type: 'sent', actorEmail: normalizedOwnerEmail, note: null }),
+    },
+  });
+
+  if (previousContract && documentType === 'replacement') {
+    await db.contract.update({
+      where: { id: previousContract.id },
+      data: {
+        status: 'superseded',
+        log: withLogEntry(previousContract.log, { type: 'superseded', actorEmail: normalizedOwnerEmail, note: `Superseded in full by unsigned replacement version ${contract.revisionNumber}.` }),
+      },
+    });
+  }
+
+  return { contract, normalizedOwnerEmail, documentType, displayNumber, rootDisplayNumber, clientToken, ownerToken };
+}
+
+// Emails the client's sign link, best-effort: the contract exists either way, so a failure is
+// returned (not thrown) and the owner can share the link by hand.
+export async function emailContractLink({ accountId, bookingId, snapshot, contract, created, normalizedRecipientEmail, recipientName }) {
+  const { documentType, displayNumber, rootDisplayNumber, clientToken, ownerToken } = created;
+  const signUrl = `${frontendUrl()}/sign/${clientToken}`;
+  const ownerSignUrl = `${frontendUrl()}/sign/${ownerToken}`;
+  const fromName = snapshot.businessInfo?.name || 'GigWorks';
+  let emailError = null;
+  {
+    // The client's raw token only ever exists here and in the email we're
+    // about to send — only its hash is persisted (see model comment). If
+    // the send fails, still return the link in the response rather than
+    // losing it outright; the owner can share it manually and there's no
+    // resend route.
+    try {
+      await sendMail({
+        tracking: { accountId, bookingId },
+        from: await resolveFromHeader({ accountId, fromName, localPart: 'contracts' }),
+        to: normalizedRecipientEmail,
+        subject: `${documentType === 'addendum' ? 'Addendum' : 'Contract'} #${displayNumber} for your event — ${fromName}`,
+        html: buildActionEmailHtml({
+          businessInfo: snapshot.businessInfo,
+          heading: 'Your contract is ready',
+          bodyHtml: `<p>Hi ${escapeHtml(recipientName) || 'there'},</p><p>${documentType === 'addendum' ? `Addendum #${displayNumber} to contract #${rootDisplayNumber}` : `Contract #${displayNumber}`} is ready to review and sign. This link is unique to you — please don't forward it.</p>`,
+          buttonText: 'Click here to view and sign your contract',
+          buttonUrl: signUrl,
+        }),
+      });
+    } catch (err) {
+      console.error(`Failed to email contract ${contract.id}:`, err);
+      emailError = 'Contract was created, but the email could not be sent — copy the link below to share it manually.';
+    }
+  }
+
+  return { emailError, signUrl, ownerSignUrl };
+}
+
 router.post('/', asyncHandler(async (req, res) => {
   if (!effectivePermissions(req.membership).manageBookings) {
     return res.status(403).json({ error: 'Not authorized.' });
@@ -223,97 +326,17 @@ router.post('/', asyncHandler(async (req, res) => {
     }
   }
 
-  const owner = await prisma.user.findUnique({ where: { id: req.session.userId }, select: { email: true } });
-  const normalizedOwnerEmail = normalizeValidEmail(owner?.email);
-  if (!normalizedOwnerEmail) return res.status(400).json({ error: 'Your account needs a valid owner email address before contracts can be created.' });
-  const clientToken = generateToken();
-  // Generated up front (not only once the client signs) so the owner can
-  // grab their own sign-from-anywhere link immediately too, e.g. to sign
-  // right away before the client even opens theirs.
-  const ownerToken = generateToken();
-  const sentAt = new Date();
-  const revisionNumber = previousContract ? previousContract.revisionNumber + 1 : 1;
-  const documentType = !previousContract ? 'contract' : previousContract.status === 'fully_signed' ? 'addendum' : 'replacement';
-  const documentHash = buildDocumentHash({ snapshot, terms, documentType, revisionNumber, previousContractId: previousContract?.id });
-  const id = randomUUID();
-  const rootContractId = previousContract?.rootContractId || previousContract?.id || id;
-  const displayNumber = await nextDocumentDisplayNumber();
-  const rootDisplayNumber = previousContract?.rootDisplayNumber || previousContract?.displayNumber || displayNumber;
-  const documentNumber = String(displayNumber);
-
-  const contract = await prisma.contract.create({
-    data: {
-      id,
-      accountId: req.membership.accountId,
-      bookingId,
-      snapshot,
-      rootContractId,
-      documentNumber,
-      displayNumber,
-      rootDisplayNumber,
-      documentType,
-      documentHash,
-      terms: terms || null,
-      status: 'sent',
-      recipientEmail: normalizedRecipientEmail,
-      recipientName: recipientName || null,
-      ownerEmail: normalizedOwnerEmail,
-      clientTokenHash: hashToken(clientToken),
-      ownerTokenHash: hashToken(ownerToken),
-      clientLinkExpiresAt: resolvedExpiration.expiresAt,
-      ownerLinkExpiresAt: resolvedExpiration.expiresAt,
-      sentAt,
-      revisionNumber,
-      previousContractId: previousContract ? previousContract.id : null,
-      // Delivered outside GigWorks (printed, texted, signed in person,
-      // etc.) skips the actual email below, but still gets sign tokens so
-      // the client can come sign online later if that's still useful.
-      log: manual
-        ? withLogEntry([], { type: 'manual_sent', actorEmail: normalizedOwnerEmail, note: reason.trim() })
-        : withLogEntry([], { type: 'sent', actorEmail: normalizedOwnerEmail, note: null }),
-    },
-  });
-
-  if (previousContract && documentType === 'replacement') {
-    await prisma.contract.update({
-      where: { id: previousContract.id },
-      data: {
-        status: 'superseded',
-        log: withLogEntry(previousContract.log, { type: 'superseded', actorEmail: normalizedOwnerEmail, note: `Superseded in full by unsigned replacement version ${contract.revisionNumber}.` }),
-      },
-    });
+  let created;
+  try {
+    created = await createContractRecord(prisma, { accountId: req.membership.accountId, userId: req.session.userId, bookingId, normalizedRecipientEmail, recipientName, snapshot, terms, manual, reason, resolvedExpiration, previousContract });
+  } catch (error) {
+    if (error.status === 400) return res.status(400).json({ error: error.message });
+    throw error;
   }
-
-  const signUrl = `${frontendUrl()}/sign/${clientToken}`;
-  const ownerSignUrl = `${frontendUrl()}/sign/${ownerToken}`;
-  const fromName = snapshot.businessInfo?.name || 'GigWorks';
-  let emailError = null;
-  if (!manual) {
-    // The client's raw token only ever exists here and in the email we're
-    // about to send — only its hash is persisted (see model comment). If
-    // the send fails, still return the link in the response rather than
-    // losing it outright; the owner can share it manually and there's no
-    // resend route.
-    try {
-      await sendMail({
-        tracking: { accountId: req.membership.accountId, bookingId },
-        from: await resolveFromHeader({ accountId: req.membership.accountId, fromName, localPart: 'contracts' }),
-        to: normalizedRecipientEmail,
-        subject: `${documentType === 'addendum' ? 'Addendum' : 'Contract'} #${displayNumber} for your event — ${fromName}`,
-        html: buildActionEmailHtml({
-          businessInfo: snapshot.businessInfo,
-          heading: 'Your contract is ready',
-          bodyHtml: `<p>Hi ${escapeHtml(recipientName) || 'there'},</p><p>${documentType === 'addendum' ? `Addendum #${displayNumber} to contract #${rootDisplayNumber}` : `Contract #${displayNumber}`} is ready to review and sign. This link is unique to you — please don't forward it.</p>`,
-          buttonText: 'Click here to view and sign your contract',
-          buttonUrl: signUrl,
-        }),
-      });
-    } catch (err) {
-      console.error(`Failed to email contract ${contract.id}:`, err);
-      emailError = 'Contract was created, but the email could not be sent — copy the link below to share it manually.';
-    }
-  }
-
+  const { contract } = created;
+  const { emailError, signUrl, ownerSignUrl } = manual
+    ? { emailError: null, signUrl: `${frontendUrl()}/sign/${created.clientToken}`, ownerSignUrl: `${frontendUrl()}/sign/${created.ownerToken}` }
+    : await emailContractLink({ accountId: req.membership.accountId, bookingId, snapshot, contract, created, normalizedRecipientEmail, recipientName });
   res.status(201).json({ contract: serializeForOwner(contract), signLink: signUrl, ownerSignLink: ownerSignUrl, emailError });
 }));
 

@@ -6,6 +6,8 @@ import { useState } from 'react';
 // Dismiss is always safe, it just discards the proposal.
 const CONFIRM_LABELS = {
   send_invoice: 'Send invoice',
+  send_proposal: 'Send proposal',
+  send_contract: 'Send contract',
   void_invoice: 'Void invoice',
   record_invoice_payment: 'Record payment',
   convert_booking_to_event: 'Convert to event',
