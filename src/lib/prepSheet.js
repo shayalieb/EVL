@@ -9,7 +9,6 @@ import { escapeHtml } from './htmlEscape';
 // verticals get copy that actually matches what they're tracking there.
 const REQUESTS_LABELS = {
   photography: { title: 'Equipment Checklist', addLabel: '+ Add Item', emptyLabel: 'No equipment requests added yet.' },
-  party_planning: { title: 'Vendor & Rental Checklist', addLabel: '+ Add Item', emptyLabel: 'No vendor or rental items added yet.' },
 };
 export function requestsLabels(vertical) {
   return REQUESTS_LABELS[vertical] || { title: 'Requests', addLabel: '+ Add Request', emptyLabel: 'No requests added yet.' };

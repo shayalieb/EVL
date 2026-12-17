@@ -9,7 +9,7 @@ const AGREEMENT_TYPE_LABELS = { nda: 'Non-Disclosure Agreement', non_compete: 'N
 const TABS = [['overview', 'Overview'], ['team', 'Users'], ['messaging', 'Messaging'], ['quickbooks', 'QuickBooks'], ['notes', 'Internal Notes'], ['history', 'History']];
 const CATEGORY_LABELS = { general: 'General', sales: 'Sales', onboarding: 'Onboarding', billing: 'Billing', support: 'Support', risk: 'Risk' };
 const CATEGORY_STYLES = { general: 'bg-slate-100 text-slate-600', sales: 'bg-violet-100 text-violet-700', onboarding: 'bg-blue-100 text-blue-700', billing: 'bg-emerald-100 text-emerald-700', support: 'bg-cyan-100 text-cyan-700', risk: 'bg-red-100 text-red-700' };
-const VERTICAL_LABELS = { band_orchestra: 'Band & Orchestra', party_planning: 'Event and Party Planning', photography: 'Photography' };
+const VERTICAL_LABELS = { band_orchestra: 'Band & Orchestra', photography: 'Photography' };
 
 function Stat({ label, value, detail }) { return <div className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{label}</p><p className="mt-2 text-2xl font-bold text-slate-800">{value}</p>{detail && <p className="mt-1 text-xs text-slate-500">{detail}</p>}</div>; }
 function Info({ label, children }) { return <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">{label}</dt><dd className="mt-1 text-sm text-slate-700 break-words">{children || '—'}</dd></div>; }

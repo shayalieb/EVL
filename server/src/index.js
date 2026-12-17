@@ -37,8 +37,6 @@ import stagePlotsRouter, { publicStagePlotsRouter } from './routes/stagePlots.js
 import runOfShowRouter, { publicRunOfShowRouter } from './routes/runOfShow.js';
 import runOfShowLibraryRouter from './routes/runOfShowLibrary.js';
 import stagePlotLibraryRouter from './routes/stagePlotLibrary.js';
-import floorPlansRouter from './routes/floorPlans.js';
-import guestsRouter, { publicRsvpRouter } from './routes/guests.js';
 import contractorsRouter from './routes/contractors.js';
 import { publicContractorCalendarRouter } from './routes/contractorCalendar.js';
 import clientsRouter from './routes/clients.js';
@@ -282,8 +280,6 @@ app.use('/api/stage-plot-library', stagePlotLibraryRouter);
 app.use('/api/run-of-show', runOfShowRouter);
 app.use('/api/public/run-of-show', publicRunOfShowRouter);
 app.use('/api/run-of-show-library', runOfShowLibraryRouter);
-app.use('/api/floor-plans', floorPlansRouter);
-app.use('/api/guests', guestsRouter);
 app.use('/api/contractors', contractorsRouter);
 app.use('/api/clients', clientsRouter);
 app.use('/api/notes', notesRouter);
@@ -310,7 +306,6 @@ app.use('/api/integrations/google-calendar', googleCalendarRouter);
 // scope (portalSession above), see routes/portal.js.
 app.use('/api/portal', portalSession, portalRouter);
 // Public/unauthenticated — same reasoning as /api/contract-sign above.
-app.use('/api/rsvp', publicRsvpRouter);
 app.use('/api/prep-request', publicPrepFormsRouter);
 // Public/unauthenticated — a contractor opens this from a bookmarked/
 // home-screen link, not while logged into the app. See routes/

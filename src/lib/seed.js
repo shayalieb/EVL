@@ -72,7 +72,7 @@ const VERTICAL_DEFAULTS = {
       { name: 'Ceremony Add-On', details: 'Solo or duo acoustic performance during the ceremony.', type: 'general', amount: 300 },
       { name: 'Extra Hour', details: 'Additional performance time beyond the standard package.', type: 'perUnit', unitCount: 1, ratePerUnit: 150 },
     ],
-    // Same head-start mechanism as party_planning/photography's
+    // Same head-start mechanism as photography's
     // proposalSections — a fresh band_orchestra account was the only one
     // of the three still starting its first proposal from a blank page.
     // Technical/Hospitality Rider is the two-document standard attached to
@@ -85,43 +85,6 @@ const VERTICAL_DEFAULTS = {
       { title: 'Hospitality Rider', value: '', text: 'Green room, food/beverage, and parking arrangements for the band.' },
       { title: 'Sound Check & Load-In', value: '', text: 'Expected arrival time, load-in access, and sound check window ahead of the performance.' },
       { title: 'Performance Breaks', value: '', text: 'Set length and break structure — e.g. three 45-minute sets with 15-minute breaks.' },
-    ],
-  },
-  party_planning: {
-    contractorTypes: ['Caterer', 'Event Planner', 'Florist', 'Rental Coordinator', 'Bartender'],
-    eventTypes: ['Wedding', 'Corporate Event', 'Private Party', 'Gala'],
-    emailTemplates: [
-      {
-        name: 'Vendor Inquiry',
-        subject: 'Vendor Inquiry {{GigDate}}',
-        body: 'Hi {{ContractorFirstName}} {{ContractorLastName}}, are you available on {{EventDate}}? Please respond with your availability in a timely manner. <br> Thank you <br> Suri.',
-      },
-      {
-        name: 'Event Update',
-        subject: 'Event Update {{GigDate}}',
-        body: 'Hi {{ContractorFirstName}} {{ContractorLastName}}, <br> There\'s an update regarding the upcoming event on {{EventDayOfTheWeek}}, {{EventDate}}. Please review the details below and let us know if you have any questions. <br> Thank you <br> Suri.',
-      },
-      {
-        name: 'Event Info',
-        subject: 'Event Info {{GigDate}}',
-        body: 'Hi {{ContractorFirstName}} {{ContractorLastName}}, <br> Here are the details for the upcoming event on {{EventDayOfTheWeek}}, {{EventDate}}. <br> Please reach out if you have any questions. <br> Thank you <br> Suri.',
-      },
-    ],
-    // Pre-populates a new account's proposal template (BookingFormPage.jsx's
-    // composer reads currentUser.proposalTemplate.sections) via the existing
-    // SectionsEditor "arbitrary extra content" mechanism — no new component,
-    // just a head start with section titles a party-planning proposal
-    // actually needs, still fully editable like any other section.
-    proposalSections: [
-      { title: 'Menu Selections', value: '', text: 'Choose from our curated menu options — appetizers, entrées, and desserts tailored to your event.' },
-      { title: 'Rental Items', value: '', text: 'Tables, chairs, linens, and other rental equipment included in this proposal.' },
-      { title: 'Bar Service', value: '', text: 'Beverage packages and bar staffing details.' },
-      { title: 'Day-of Logistics', value: '', text: 'Setup, breakdown, and timeline coordination for your event day.' },
-    ],
-    offerings: [
-      { name: 'Full Event Coordination', details: 'End-to-end planning from initial concept through day-of execution.', type: 'general', amount: 2500 },
-      { name: 'Day-Of Coordination', details: 'On-site coordination to keep an already-planned event running smoothly.', type: 'general', amount: 800 },
-      { name: 'Additional Planning Hour', details: 'Extra consulting/planning time beyond the standard package.', type: 'perUnit', unitCount: 1, ratePerUnit: 75 },
     ],
   },
   photography: {
@@ -189,7 +152,6 @@ export function buildSeedUserData(vertical) {
   // brand-new account's very first look at the Contractors page.
   const C1_SECONDARY_TYPE = {
     band_orchestra: 'Guitar',
-    party_planning: 'Full-Service Catering',
     photography: 'Wedding & Portraits',
   };
   const c1Type2 = C1_SECONDARY_TYPE[vertical] || '';

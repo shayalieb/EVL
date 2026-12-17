@@ -694,13 +694,6 @@ test('security: email: hostile text from public forms is escaped in the owner no
   const submit = await call('POST', `/api/inquiry/${inquiryToken}/submit`, { body: { firstName: xss[0], lastName: xss[1], email: 'client@example.test', eventDate: '2027-05-05', eventType: xss[2], brideName: xss[3], groomName: xss[4], eventName: xss[5], venueName: xss[0], address1: xss[1], city: xss[2], details: xss.join(' ') } });
   assert.ok(submit.status < 400, `inquiry submit failed: ${submit.status} ${submit.text}`);
 
-  // RSVP page -> email to the owner.
-  const event = await prisma.event.create({ data: { id: `rsvp-event-${owner.account.id}`, accountId: owner.account.id, name: xss[1] } });
-  const rsvpToken = generateToken();
-  await prisma.eventRsvpLink.create({ data: { accountId: owner.account.id, eventId: event.id, tokenHash: hashToken(rsvpToken), publicToken: rsvpToken } });
-  const rsvp = await call('POST', `/api/rsvp/${rsvpToken}`, { body: { name: `${xss[0]}\r\nBcc: spy@evil.test`, attending: true, partySize: 2, notes: xss[2], email: 'guest@example.test' } });
-  assert.ok(rsvp.status < 400, `rsvp failed: ${rsvp.status} ${rsvp.text}`);
-
   assert.ok(sentMail.length >= 1, 'no notification emails were produced to inspect');
   for (const mail of sentMail) {
     const label = `${mail.subject}`.slice(0, 50);

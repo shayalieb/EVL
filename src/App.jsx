@@ -17,7 +17,6 @@ const ContractSignPage = lazy(() => import('./pages/ContractSignPage'));
 const ProposalRespondPage = lazy(() => import('./pages/ProposalRespondPage'));
 const InvoicePayPage = lazy(() => import('./pages/InvoicePayPage'));
 const InquiryFormPage = lazy(() => import('./pages/InquiryFormPage'));
-const RsvpPage = lazy(() => import('./pages/RsvpPage'));
 const PrepRequestPage = lazy(() => import('./pages/PrepRequestPage'));
 const ContractorCalendarPage = lazy(() => import('./pages/ContractorCalendarPage'));
 const AppLayout = lazy(() => import('./layouts/AppLayout'));
@@ -50,7 +49,6 @@ const AdminWebsitePage = lazy(() => import('./pages/admin/AdminWebsitePage'));
 const DesignPartnerAgreementPrintPage = lazy(() => import('./pages/admin/DesignPartnerAgreementPrintPage'));
 const CanvasEngineDemoPage = lazy(() => import('./pages/dev/CanvasEngineDemoPage'));
 const StagePlotEditorPage = lazy(() => import('./pages/StagePlotEditorPage'));
-const FloorPlanEditorPage = lazy(() => import('./pages/FloorPlanEditorPage'));
 const SetListsEditorPage = lazy(() => import('./pages/SetListsEditorPage'));
 const SetListLibraryPage = lazy(() => import('./pages/SetListLibraryPage'));
 const StagePlotLibraryPage = lazy(() => import('./pages/StagePlotLibraryPage'));
@@ -209,7 +207,6 @@ function AppRoutes() {
       <Route path="/proposal/:token" element={<ProposalRespondPage />} />
       <Route path="/invoice/:token" element={<InvoicePayPage />} />
       <Route path="/inquiry/:token" element={<InquiryFormPage />} />
-      <Route path="/rsvp/:token" element={<RsvpPage />} />
       <Route path="/prep-request/:token" element={<PrepRequestPage />} />
       <Route path="/gigs/:token" element={<ContractorCalendarPage />} />
       <Route path="/stage-plot/:token" element={<PublicStagePlotPage />} />
@@ -248,7 +245,6 @@ function AppRoutes() {
         <Route path="help" element={<HelpPage />} />
         <Route path="dev/canvas-demo" element={<DevOnlyRoute><CanvasEngineDemoPage /></DevOnlyRoute>} />
         <Route path="events/:eventId/stage-plot" element={<VerticalGate vertical="band_orchestra"><StagePlotEditorPage /></VerticalGate>} />
-        <Route path="events/:eventId/floor-plan" element={<VerticalGate vertical="party_planning"><FloorPlanEditorPage /></VerticalGate>} />
         <Route path="events/:eventId/set-lists" element={<PermissionGate permission="manageEvents"><VerticalGate vertical="band_orchestra"><SetListsEditorPage /></VerticalGate></PermissionGate>} />
         <Route path="events/:eventId/run-of-show" element={<PermissionGate permission="manageEvents"><VerticalGate vertical="band_orchestra"><RunOfShowEditorPage /></VerticalGate></PermissionGate>} />
       </Route>

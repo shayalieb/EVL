@@ -131,7 +131,7 @@ async function snapshot(tenant) {
 
 const EXCLUDED = (route) => (route.path.startsWith('/api/auth') && route.method !== 'GET') || route.path.startsWith('/api/webhooks');
 
-for (const vertical of ['band_orchestra', 'party_planning']) {
+for (const vertical of ['band_orchestra']) {
   test(`security fuzz sweep (${vertical} accounts)`, { timeout: 25 * 60_000 }, async () => {
     await resetAllTables(prisma);
     const tenantA = await seedTenant(rawPrisma, 'A', vertical);
@@ -144,10 +144,9 @@ for (const vertical of ['band_orchestra', 'party_planning']) {
     let probes = 0;
 
     const routes = buildRouteTable().filter((route) => !EXCLUDED(route));
-    const onlyNewForVertical = (route) => vertical === 'band_orchestra' || /^\/api\/(guests|floor-plans)/.test(route.path);
     const unauth = [];
     const publicRoutes = [];
-    for (const route of routes.filter(onlyNewForVertical)) {
+    for (const route of routes) {
       const response = await send(route.method, pathFor(route, tenantA), { json: route.method === 'GET' ? undefined : {} });
       (response.status === 401 ? unauth : publicRoutes).push(route);
     }
@@ -209,7 +208,7 @@ for (const vertical of ['band_orchestra', 'party_planning']) {
     const beforePublic = await snapshot(tenantB);
     // ---- Public routes: anyone on the internet can send these, so a crash here is reachable without an account.
     const tokenSources = [
-      ['/api/inquiry/', 'InquiryLink.tokenHash'], ['/api/rsvp/', 'EventRsvpLink.tokenHash'], ['/api/prep-request/', 'EventPrepFormLink.tokenHash'],
+      ['/api/inquiry/', 'InquiryLink.tokenHash'], ['/api/prep-request/', 'EventPrepFormLink.tokenHash'],
       ['/api/contractor-calendar/', 'ContractorCalendarLink.tokenHash'], ['/api/public/stage-plots/', 'StagePlotShare.tokenHash'],
       ['/api/public/run-of-show/', 'RunOfShowShare.tokenHash'], ['/api/contract-sign/', 'Contract.clientTokenHash'],
       ['/api/proposal-respond/', 'ProposalResponse.tokenHash'], ['/api/invoice-pay/', 'Invoice.payTokenHash'],

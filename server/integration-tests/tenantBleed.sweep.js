@@ -395,7 +395,7 @@ for (const vertical of VERTICALS) {
     // no login, tries to reach tenant B through them. Webhooks authenticate by
     // provider signature and are covered by their own tests.
     const tokenSources = [
-      ['/api/inquiry/', 'InquiryLink.tokenHash'], ['/api/rsvp/', 'EventRsvpLink.tokenHash'], ['/api/prep-request/', 'EventPrepFormLink.tokenHash'],
+      ['/api/inquiry/', 'InquiryLink.tokenHash'], ['/api/prep-request/', 'EventPrepFormLink.tokenHash'],
       ['/api/contractor-calendar/', 'ContractorCalendarLink.tokenHash'], ['/api/public/stage-plots/', 'StagePlotShare.tokenHash'],
       ['/api/public/run-of-show/', 'RunOfShowShare.tokenHash'], ['/api/contract-sign/', 'Contract.clientTokenHash'],
       ['/api/proposal-respond/', 'ProposalResponse.tokenHash'], ['/api/invoice-pay/', 'Invoice.payTokenHash'],
@@ -410,7 +410,6 @@ for (const vertical of VERTICALS) {
       'POST /api/proposal-respond/:token/respond': [{ action: 'accept' }, { action: 'request_revision', note: 'Probe' }],
       'POST /api/contract-sign/:token/submit': [{ email: 'recipient@example.test', signatureName: 'Probe', signatureImage: 'data:image/png;base64,AAAA', consentAccepted: true }],
       'POST /api/inquiry/:token/submit': [{ firstName: 'Probe', lastName: 'Probe', email: 'victim.bravo@example.test', eventDate: '2027-02-02', eventType: 'Wedding', details: 'Probe', selectedClientId: tenantB.ids.get('Client') }],
-      'POST /api/rsvp/:token': [{ name: 'Probe', attending: true, partySize: 2 }],
       'POST /api/contractor-calendar/:token/gigs/:eventId/respond': [{ action: 'confirm' }, { action: 'decline' }],
       'POST /api/contractor-calendar/:token/gigs/:eventId/payment-request': [{ certified: true, invoiceNumber: 'X', note: 'Probe' }],
       'POST /api/contract-sign/:token/view': [{}],

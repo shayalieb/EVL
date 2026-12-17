@@ -9,7 +9,7 @@ import { prisma } from '../server/src/lib/prisma.js';
 // breakout). Each page that renders that data is then loaded; any recorded
 // payload, alert dialog or injected element fails the test and names the
 // field that did it. The same data reaches the owner (lists, details) and
-// outside readers (proposal, contract, invoice, inquiry, RSVP, portal pages).
+// outside readers (proposal, contract, invoice, inquiry, portal pages).
 
 const require = createRequire(new URL('../server/package.json', import.meta.url));
 const { Prisma } = require('@prisma/client');
@@ -94,14 +94,13 @@ test.beforeAll(async () => {
     proposal: { lineItems: [{ name: 'x', amount: 1 }], offerings: [{ name: 'x', type: 'general', amount: 1, details: 'x' }], sections: [{ title: 'x', body: 'x' }], notes: 'x' },
     lineItems: [{ name: 'x', amount: 1 }], offerings: [{ name: 'x', type: 'general', amount: 1 }], terms: 'x',
   }, 'snapshot');
-  const bearer = { proposal: token(), contract: token(), invoice: token(), inquiry: token(), rsvp: token(), portal: token(), gigs: token() };
+  const bearer = { proposal: token(), contract: token(), invoice: token(), inquiry: token(), portal: token(), gigs: token() };
   Object.assign(tokens, bearer);
   const common = { accountId: account.id, recipientEmail: 'xss-client@example.test', recipientName: payload('recipientName'), ownerEmail: EMAIL };
   await prisma.proposalResponse.create({ data: { ...common, bookingId: 'xss-booking', snapshot, status: 'sent', tokenHash: hash(bearer.proposal) } });
   await prisma.contract.create({ data: { ...common, bookingId: 'xss-booking', snapshot, terms: payload('Contract.terms'), status: 'sent', clientTokenHash: hash(bearer.contract) } });
   await prisma.invoice.create({ data: { ...common, bookingId: 'xss-booking', snapshot: { ...snapshot, event: snapshot.booking, lineItems: snapshot.lineItems }, status: 'sent', acceptPayment: false, memo: payload('Invoice.memo'), payTokenHash: hash(bearer.invoice), sentAt: new Date() } });
   await prisma.inquiryLink.create({ data: { accountId: account.id, tokenHash: hash(bearer.inquiry), status: 'open', expiresAt: new Date(Date.now() + 86_400_000), ownerEmail: EMAIL, recipientEmail: null, recipientName: payload('InquiryLink.recipientName') } });
-  await prisma.eventRsvpLink.create({ data: { accountId: account.id, eventId: 'xss-event', tokenHash: hash(bearer.rsvp), publicToken: bearer.rsvp } });
   await prisma.clientPortalToken.create({ data: { clientId: 'xss-client', tokenHash: hash(bearer.portal), expiresAt: new Date(Date.now() + 3_600_000) } });
 });
 
@@ -208,7 +207,6 @@ test.describe('stored XSS: pages outsiders read render the owner’s and each ot
   });
   test('invoice page', async ({ page }) => { await visitAndWatch(page, `/invoice/${tokens.invoice}`); });
   test('inquiry form', async ({ page }) => { await visitAndWatch(page, `/inquiry/${tokens.inquiry}`); });
-  test('RSVP page', async ({ page }) => { await visitAndWatch(page, `/rsvp/${tokens.rsvp}`); });
   test('client portal after signing in with its link', async ({ page }) => {
     await page.addInitScript(() => { window.__xss = []; });
     await visitAndWatch(page, `/portal/verify?token=${tokens.portal}`, { settle: 1200, after: async (target) => { await target.waitForURL(/\/portal/, { timeout: 8000 }).catch(() => {}); await target.goto('/portal', { waitUntil: 'networkidle' }); } });

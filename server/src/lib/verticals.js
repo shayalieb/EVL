@@ -2,7 +2,7 @@
 // (server/prisma/schema.prisma) and the single source every vertical-gated
 // route/serializer reads from. Existing accounts on any of these keep
 // working exactly as before regardless of SIGNUP_VERTICALS below.
-export const VERTICALS = ['band_orchestra', 'party_planning', 'photography'];
+export const VERTICALS = ['band_orchestra', 'photography'];
 
 // Which verticals a NEW signup can currently choose — a separate,
 // temporary business gate from VERTICALS above (edit this list directly to

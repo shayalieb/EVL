@@ -27,7 +27,7 @@ function accountStatus(a) {
 }
 
 // Keep in sync with server/src/lib/verticals.js's VERTICALS list.
-const VERTICAL_LABELS = { band_orchestra: 'Band & Orchestra', party_planning: 'Event and Party Planning', photography: 'Photography' };
+const VERTICAL_LABELS = { band_orchestra: 'Band & Orchestra', photography: 'Photography' };
 const VERTICAL_OPTIONS = Object.entries(VERTICAL_LABELS).map(([value, label]) => ({ value, label }));
 
 const inputClass = 'w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';
