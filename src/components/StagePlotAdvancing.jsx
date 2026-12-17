@@ -12,6 +12,18 @@ function formatDate(iso) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
+// Where an unconfirmed item stands against its due date. Dates are plain YYYY-MM-DD, compared as local days.
+function dueStatus(dueDate, confirmed, now = new Date()) {
+  if (!dueDate || confirmed) return null;
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const [y, m, d] = dueDate.split('-').map(Number);
+  const days = Math.round((new Date(y, m - 1, d) - today) / 86400000);
+  if (days < 0) return { tone: 'bg-red-100 text-red-700', text: `Overdue by ${-days} day${days === -1 ? '' : 's'}` };
+  if (days === 0) return { tone: 'bg-amber-100 text-amber-700', text: 'Due today' };
+  if (days <= 3) return { tone: 'bg-amber-100 text-amber-700', text: `Due in ${days} day${days === 1 ? '' : 's'}` };
+  return { tone: 'bg-slate-100 text-slate-500', text: `Due ${dueDate}` };
+}
+
 // Advancing: confirming the plot, inputs, backline and schedule with the venue before show day. Each part is ticked
 // off once the venue has confirmed it, with the date and an optional note ("Mike at the venue, by email").
 export default function StagePlotAdvancing({ advancing = {}, onChange, canEdit = true }) {
@@ -68,6 +80,23 @@ export default function StagePlotAdvancing({ advancing = {}, onChange, canEdit =
                   <span className="block text-xs text-slate-400">{item.hint}</span>
                 </span>
               </label>
+              {!entry && (
+                <span className="flex items-center gap-2">
+                  {dueStatus(advancing.dueDates?.[item.id], false) && (
+                    <span data-testid={`stageplot-advancing-${item.id}-due-badge`} className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${dueStatus(advancing.dueDates[item.id], false).tone}`}>{dueStatus(advancing.dueDates[item.id], false).text}</span>
+                  )}
+                  <input
+                    type="date"
+                    value={advancing.dueDates?.[item.id] || ''}
+                    onChange={(event) => onChange(item.id, { dueDate: event.target.value || null })}
+                    disabled={!canEdit}
+                    aria-label={`${item.label} due date`}
+                    title="Remind me by email on this date if it is not confirmed yet"
+                    data-testid={`stageplot-advancing-${item.id}-due-input`}
+                    className="rounded border border-slate-200 px-2 py-1 text-xs"
+                  />
+                </span>
+              )}
               {entry && (
                 <input
                   type="text"

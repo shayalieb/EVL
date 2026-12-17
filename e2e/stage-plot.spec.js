@@ -907,3 +907,41 @@ test.describe('tablet editing', () => {
   });
 });
 
+test.describe('rider details', () => {
+  test('split, talkback, fragile gear, hospitality notes and advancing due dates', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+
+    // Split and talkback live with the technical details of an input.
+    await page.getByTestId('stageplot-add-channel-button').click();
+    await page.getByRole('button', { name: /Technical details/ }).click();
+    await page.getByLabel('Split to').fill('FOH + monitors');
+    await page.getByLabel('Talkback').fill('Talkback to drummer IEM');
+    await page.getByLabel('Talkback').blur();
+    await expect.poll(async () => (await getPlot(page, eventId)).channels[0]?.talkback).toBe('Talkback to drummer IEM');
+    expect((await getPlot(page, eventId)).channels[0].splitTo).toBe('FOH + monitors');
+
+    // Fragile backline.
+    await page.getByTestId('stageplot-add-backline-item-button').click();
+    await page.getByTestId('stageplot-backline-fragile-checkbox').click();
+    await expect.poll(async () => (await getPlot(page, eventId)).backlineItems[0]?.fragile).toBe(true);
+
+    // Hospitality and rider notes persist across a reload.
+    await page.getByTestId('stageplot-rider-notes').locator('summary').click();
+    await page.getByTestId('stageplot-rider-notes-hospitality-input').fill('Hot meal for 6, green room');
+    await page.getByTestId('stageplot-rider-notes-general-input').fill('No pyro');
+    await page.getByTestId('stageplot-rider-notes-general-input').blur();
+    await expect.poll(async () => (await getPlot(page, eventId)).riderNotes?.general).toBe('No pyro');
+    await page.reload();
+    await expect(page.getByTestId('stageplot-rider-notes-hospitality-input')).toHaveValue('Hot meal for 6, green room');
+
+    // A past due date shows as overdue until the item is confirmed.
+    await page.getByTestId('stageplot-advancing').locator('summary').click();
+    await page.getByTestId('stageplot-advancing-plot-due-input').fill('2020-01-02');
+    await expect(page.getByTestId('stageplot-advancing-plot-due-badge')).toContainText('Overdue');
+    await page.getByTestId('stageplot-advancing-plot-checkbox').click();
+    await expect(page.getByTestId('stageplot-advancing-plot-due-badge')).toHaveCount(0);
+  });
+});
+

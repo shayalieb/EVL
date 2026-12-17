@@ -318,6 +318,8 @@ export default function StagePlotChannelList({ api, channels, onChannelsChange, 
                       <AdvancedInput label="Monitor destination" value={channel.monitorMix} placeholder="e.g. Mix 3 — wedge" onSave={(monitorMix) => handleFieldChange(channel, { monitorMix })} />
                       <AdvancedInput label="Power requirement" value={channel.powerDetails} placeholder="e.g. 2× 120V stage left" onSave={(powerDetails) => handleFieldChange(channel, { powerDetails })} />
                       <AdvancedInput label="Cable requirement" value={channel.cableDetails} placeholder="e.g. 25 ft XLR" onSave={(cableDetails) => handleFieldChange(channel, { cableDetails })} />
+                      <AdvancedInput label="Split to" value={channel.splitTo} placeholder="e.g. FOH + monitors + record" onSave={(splitTo) => handleFieldChange(channel, { splitTo })} />
+                      <AdvancedInput label="Talkback" value={channel.talkback} placeholder="e.g. Talkback to drummer IEM" onSave={(talkback) => handleFieldChange(channel, { talkback })} />
                     </div>
                   </td>
                 </tr>

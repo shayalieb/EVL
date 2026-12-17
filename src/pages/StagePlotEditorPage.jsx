@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useData } from '../context/DataContext';
 import {
   getOrCreateStagePlot, addStagePlotPage, deleteStagePlotPage, saveStagePlotPage,
-  updateStagePlotChannel, addStagePlotChannel, setStagePlotAdvancing, deleteStagePlotChannel, reorderStagePlotChannels,
+  updateStagePlotChannel, addStagePlotChannel, setStagePlotAdvancing, saveStagePlotRiderNotes, deleteStagePlotChannel, reorderStagePlotChannels,
   addStagePlotBacklineItem, updateStagePlotBacklineItem, deleteStagePlotBacklineItem,
   applyStagePlotLibraryItem, proposeStagePlotAiItems, confirmStagePlotAiItems,
 } from '../lib/stagePlots';
@@ -19,6 +19,7 @@ import StagePlotProposalCard from '../components/StagePlotProposalCard';
 import StagePlotSuggestionBanner from '../components/StagePlotSuggestionBanner';
 import StagePlotReadiness from '../components/StagePlotReadiness';
 import StagePlotAdvancing from '../components/StagePlotAdvancing';
+import StagePlotRiderNotes from '../components/StagePlotRiderNotes';
 import StagePlotMonitorMixes from '../components/StagePlotMonitorMixes';
 import StagePlotShareModal from '../components/StagePlotShareModal';
 import StagePlotEmailModal from '../components/StagePlotEmailModal';
@@ -350,9 +351,9 @@ export default function StagePlotEditorPage({ onClose } = {}) {
     return created.length;
   }
 
-  async function handleAdvancingChange(item, { confirmed, note }) {
+  async function handleAdvancingChange(item, { confirmed, note, dueDate }) {
     try {
-      const advancing = await setStagePlotAdvancing(eventId, item, { confirmed, note });
+      const advancing = await setStagePlotAdvancing(eventId, item, { confirmed, note, dueDate });
       setPlot((prev) => ({ ...prev, advancing }));
     } catch (err) {
       showToast(err.message || 'Could not update the advancing checklist', 'error');
@@ -543,6 +544,7 @@ export default function StagePlotEditorPage({ onClose } = {}) {
             <StagePlotReadiness plot={plot} onSelectElement={setSelectedElementId} />
             <StagePlotAdvancing advancing={plot.advancing || {}} onChange={handleAdvancingChange} />
             <StagePlotMonitorMixes channels={plot.channels} />
+            <StagePlotRiderNotes notes={plot.riderNotes || {}} onSave={async (notes) => { try { const riderNotes = await saveStagePlotRiderNotes(eventId, notes); setPlot((prev) => ({ ...prev, riderNotes })); } catch (err) { showToast(err.message || 'Could not save the rider notes', 'error'); } }} />
             {plot.channels.length === 0 && plot.backlineItems.length === 0 &&
               (plot.suggestions || []).filter((s) => !dismissedSuggestionTypes.has(s.type)).map((suggestion) => (
                 <StagePlotSuggestionBanner

@@ -88,6 +88,10 @@ export default function StagePlotBacklineList({ api, items, onItemsChange }) {
                     data-testid="stageplot-backline-item-input"
                     className={cellInputClass}
                   />
+                  <label className="mt-0.5 flex items-center gap-1 px-1.5 text-[11px] text-slate-400">
+                    <input type="checkbox" checked={!!item.fragile} onChange={(e) => handleFieldChange(item, { fragile: e.target.checked })} data-testid="stageplot-backline-fragile-checkbox" />
+                    <span className={item.fragile ? 'font-semibold text-red-600' : ''}>Fragile</span>
+                  </label>
                 </td>
                 <td className="px-1 py-1">
                   <input

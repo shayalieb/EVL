@@ -35,6 +35,8 @@ export function getStagePlotTechnicalDetailLines(channel = {}) {
     [channel.stageboxName || channel.stageboxInput, 'Patch', [channel.stageboxName, channel.stageboxInput].filter(Boolean).join(' / ')],
     [channel.monitorMix, 'Monitor', channel.monitorMix],
     [channel.providedBy, 'Provided by', label(channel.providedBy)],
+    [channel.splitTo, 'Split to', channel.splitTo],
+    [channel.talkback, 'Talkback', channel.talkback],
     [channel.powerDetails || channel.cableDetails, 'Utility', [channel.powerDetails, channel.cableDetails].filter(Boolean).join(' · ')],
   ].filter(([present]) => present).map(([, heading, value]) => ({ heading, value }));
 }

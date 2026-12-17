@@ -1,4 +1,4 @@
-const CHANNEL_FIELDS = ['channelNumber', 'source', 'musicianName', 'phantomPower', 'powerNeeded', 'monitorNotes', 'elementId', 'inputType', 'preferredDevice', 'substituteDevice', 'standType', 'connectionType', 'channelFormat', 'stageboxName', 'stageboxInput', 'providedBy', 'monitorMix', 'powerDetails', 'cableDetails'];
+const CHANNEL_FIELDS = ['channelNumber', 'source', 'musicianName', 'phantomPower', 'powerNeeded', 'monitorNotes', 'elementId', 'inputType', 'preferredDevice', 'substituteDevice', 'standType', 'connectionType', 'channelFormat', 'stageboxName', 'stageboxInput', 'providedBy', 'monitorMix', 'powerDetails', 'cableDetails', 'splitTo', 'talkback'];
 
 export function stagePlotContentUpdatedAt(plot) {
   return [plot.updatedAt, ...(plot.pages || []).map((item) => item.updatedAt), ...(plot.channels || []).map((item) => item.updatedAt), ...(plot.backlineItems || []).map((item) => item.updatedAt)]
@@ -12,7 +12,8 @@ export function buildStagePlotSnapshot(plot, event = null) {
     event: event ? { name: event.name, eventType: event.eventType, eventDate: event.eventDate, startTime: event.startTime, endTime: event.endTime, venue: { name: venue.name || null, address1: venue.address1 || null, address2: venue.address2 || null, city: venue.city || null, state: venue.state || null, zip: venue.zip || null } } : null,
     pages: (plot.pages || []).slice().sort((a, b) => a.order - b.order).map((page) => ({ order: page.order, name: page.name, scene: page.scene, thumbnailStorageKey: page.thumbnailStorageKey })),
     channels: (plot.channels || []).slice().sort((a, b) => a.channelNumber - b.channelNumber).map((channel) => Object.fromEntries(CHANNEL_FIELDS.map((field) => [field, channel[field] ?? null]))),
-    backlineItems: (plot.backlineItems || []).map((item) => ({ item: item.item, quantity: item.quantity, providedBy: item.providedBy, notesHtml: item.notesHtml })),
+    riderNotes: plot.riderNotes && typeof plot.riderNotes === 'object' ? plot.riderNotes : {},
+    backlineItems: (plot.backlineItems || []).map((item) => ({ item: item.item, quantity: item.quantity, providedBy: item.providedBy, notesHtml: item.notesHtml, fragile: !!item.fragile })),
   };
 }
 

@@ -68,6 +68,7 @@ async function buildStagePlotDoc({ eventId, eventName, event, stagePlot, busines
       ['Address', [venue.address1, venue.address2, venue.city, venue.state, venue.zip].filter(Boolean).join(', ')], ['Load-in', venue.loadInInfo],
       ['Venue production contact', [venue.contactName, venue.contactPhone, venue.contactEmail].filter(Boolean).join(' · ')], ['Day-of contact', [event?.contactPhone, event?.contactEmail].filter(Boolean).join(' · ')], ['Artist contact', [businessInfo?.name, businessInfo?.phone, businessInfo?.email].filter(Boolean).join(' · ')],
       ['Confirmed with venue', advancingSummary(stagePlot.advancing)],
+      ['Hospitality', stagePlot.riderNotes?.hospitality], ['Rider notes', stagePlot.riderNotes?.general],
     ].filter(([, value]) => value);
     autoTable(doc, { startY: y, margin: { left: marginX }, body: details, ...tableStyle });
     const schedule = (event?.schedule || []).filter((item) => item.time || item.name || item.details);
@@ -170,7 +171,7 @@ async function buildStagePlotDoc({ eventId, eventName, event, stagePlot, busines
       startY: y,
       margin: { left: marginX },
       head: [['Item', 'Qty', 'Provided By', 'Notes']],
-      body: stagePlot.backlineItems.map((i) => [i.item, i.quantity, PROVIDED_BY_LABELS[i.providedBy] || 'TBD', stagePlotNotesToPlainText(i.notesHtml)]),
+      body: stagePlot.backlineItems.map((i) => [i.fragile ? `${i.item}\nFRAGILE – handle with care` : i.item, i.quantity, PROVIDED_BY_LABELS[i.providedBy] || 'TBD', stagePlotNotesToPlainText(i.notesHtml)]),
       ...tableStyle,
     });
   }

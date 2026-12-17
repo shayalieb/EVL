@@ -36,6 +36,7 @@ function serializePlot(plot) {
     eventId: plot.eventId,
     name: plot.name,
     advancing: plot.advancing || {},
+    riderNotes: plot.riderNotes || {},
     pages: plot.pages
       .slice()
       .sort((a, b) => a.order - b.order)
@@ -169,6 +170,7 @@ router.post('/:eventId/share/revisions/:revisionNumber/restore', asyncHandler(as
     await tx.stagePlotChannel.deleteMany({ where: { stagePlotId: plot.id } });
     await tx.stagePlotBacklineItem.deleteMany({ where: { stagePlotId: plot.id } });
     await tx.stagePlotPage.deleteMany({ where: { stagePlotId: plot.id } });
+    if (snapshot.riderNotes) await tx.stagePlot.update({ where: { id: plot.id }, data: { riderNotes: snapshot.riderNotes } });
     await Promise.all([
       ...(snapshot.pages || []).map((page) => tx.stagePlotPage.create({ data: { stagePlotId: plot.id, order: page.order, name: page.name, scene: page.scene, thumbnailStorageKey: page.thumbnailStorageKey } })),
       ...(snapshot.channels || []).map((channel) => tx.stagePlotChannel.create({ data: { stagePlotId: plot.id, ...channel } })),
@@ -435,8 +437,11 @@ router.patch('/:eventId/advancing', asyncHandler(async (req, res) => {
   if (!effectivePermissions(req.membership).manageEvents) {
     return res.status(403).json({ error: 'Not authorized.' });
   }
-  const { item, confirmed, note } = req.body || {};
+  const { item, confirmed, note, dueDate } = req.body || {};
   if (!ADVANCING_ITEMS.includes(item)) return res.status(400).json({ error: 'Unknown advancing item.' });
+  if (dueDate !== undefined && dueDate !== null && !(typeof dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dueDate) && !Number.isNaN(Date.parse(`${dueDate}T12:00:00Z`)))) {
+    return res.status(400).json({ error: 'dueDate must be a date like 2027-03-01, or null to clear it.' });
+  }
   if (note != null && (typeof note !== 'string' || note.length > 500)) return res.status(400).json({ error: 'note must be text of at most 500 characters.' });
   const plot = await prisma.stagePlot.findUnique({
     where: { accountId_eventId: { accountId: req.membership.accountId, eventId: req.params.eventId } },
@@ -445,16 +450,71 @@ router.patch('/:eventId/advancing', asyncHandler(async (req, res) => {
   if (!plot) return res.status(404).json({ error: 'Stage plot not found.' });
   const current = plot.advancing && typeof plot.advancing === 'object' ? plot.advancing : {};
   const next = { ...current };
+  if (dueDate !== undefined) {
+    // A due date is a reminder, not a confirmation: it never touches the confirmed state. Setting one creates (or
+    // moves) an emailed reminder; clearing it removes the reminder. Confirming the item completes the reminder.
+    const accountId = req.membership.accountId;
+    const dueDates = { ...(current.dueDates || {}) };
+    const reminderIds = { ...(current.reminderIds || {}) };
+    const existingId = reminderIds[item];
+    if (dueDate === null) {
+      if (existingId) await prisma.reminder.deleteMany({ where: { id: existingId, accountId } });
+      delete dueDates[item]; delete reminderIds[item];
+    } else {
+      const event = await prisma.event.findFirst({ where: { id: req.params.eventId, accountId }, select: { name: true } });
+      const label = { plot: 'stage plot', inputs: 'input list', backline: 'backline', schedule: 'schedule' }[item];
+      const data = { note: `Confirm the ${label} with the venue${event?.name ? ` for ${event.name}` : ''}`, remindAt: new Date(`${dueDate}T12:00:00Z`), emailEnabled: true, emailSentAt: null, emailClaimedAt: null, completedAt: current[item] ? new Date() : null };
+      const existing = existingId ? await prisma.reminder.findFirst({ where: { id: existingId, accountId } }) : null;
+      if (existing) await prisma.reminder.update({ where: { id: existing.id }, data });
+      else {
+        const created = await prisma.reminder.create({ data: { ...data, accountId, createdByUserId: req.session.userId, relatedType: 'event', relatedId: req.params.eventId, relatedName: event?.name || null } });
+        reminderIds[item] = created.id;
+      }
+      dueDates[item] = dueDate;
+    }
+    next.dueDates = dueDates; next.reminderIds = reminderIds;
+    const savedDue = await prisma.stagePlot.update({ where: { id: plot.id }, data: { advancing: next }, select: { advancing: true } });
+    return res.json({ advancing: savedDue.advancing });
+  }
+  const settleReminder = async (done) => {
+    const reminderId = current.reminderIds?.[item];
+    if (reminderId) await prisma.reminder.updateMany({ where: { id: reminderId, accountId: req.membership.accountId }, data: { completedAt: done ? new Date() : null } });
+  };
   if (confirmed === false) {
+    await settleReminder(false);
     delete next[item];
   } else if (current[item]) {
     // Already confirmed: editing the note must not change when or by whom it was confirmed.
     next[item] = { ...current[item], note: note == null ? current[item].note || null : note.trim() || null };
   } else {
+    await settleReminder(true);
     next[item] = { confirmedAt: new Date().toISOString(), confirmedBy: req.session.userId, note: (note || '').trim() || null };
   }
   const updated = await prisma.stagePlot.update({ where: { id: plot.id }, data: { advancing: next }, select: { advancing: true } });
   res.json({ advancing: updated.advancing });
+}));
+
+const RIDER_NOTE_KEYS = ['hospitality', 'general'];
+
+// Hospitality (catering, dressing room, parking, guest list) and general rider notes, as plain text.
+router.patch('/:eventId/rider-notes', asyncHandler(async (req, res) => {
+  if (!effectivePermissions(req.membership).manageEvents) {
+    return res.status(403).json({ error: 'Not authorized.' });
+  }
+  const plot = await prisma.stagePlot.findUnique({
+    where: { accountId_eventId: { accountId: req.membership.accountId, eventId: req.params.eventId } },
+    select: { id: true, riderNotes: true },
+  });
+  if (!plot) return res.status(404).json({ error: 'Stage plot not found.' });
+  const next = { ...(plot.riderNotes && typeof plot.riderNotes === 'object' ? plot.riderNotes : {}) };
+  for (const key of RIDER_NOTE_KEYS) {
+    if (req.body?.[key] === undefined) continue;
+    if (typeof req.body[key] !== 'string' || req.body[key].length > 4000) return res.status(400).json({ error: `${key} must be text of at most 4000 characters.` });
+    const text = req.body[key].trim();
+    if (text) next[key] = text; else delete next[key];
+  }
+  const updated = await prisma.stagePlot.update({ where: { id: plot.id }, data: { riderNotes: next }, select: { riderNotes: true } });
+  res.json({ riderNotes: updated.riderNotes });
 }));
 
 router.patch('/:eventId/pages/:pageId', asyncHandler(async (req, res) => {
@@ -705,7 +765,7 @@ router.post('/:eventId/backline-items', asyncHandler(async (req, res) => {
   }
   const plot = await loadOwnedPlot(req.membership.accountId, req.params.eventId);
   if (!plot) return res.status(404).json({ error: 'Stage plot not found.' });
-  const { item, quantity, providedBy, notesHtml } = req.body || {};
+  const { item, quantity, providedBy, notesHtml, fragile } = req.body || {};
   if (!isNonEmptyText(item)) return res.status(400).json({ error: 'item is required.' });
 
   const created = await prisma.stagePlotBacklineItem.create({
@@ -715,6 +775,7 @@ router.post('/:eventId/backline-items', asyncHandler(async (req, res) => {
       quantity: Number.isFinite(Number(quantity)) && Number(quantity) > 0 ? Math.trunc(Number(quantity)) : 1,
       providedBy: providedBy || null,
       notesHtml: notesHtml || null,
+      fragile: !!fragile,
     },
   });
   res.status(201).json({ item: created });
@@ -733,13 +794,14 @@ router.patch('/:eventId/backline-items/:itemId', asyncHandler(async (req, res) =
   const item = await loadOwnedBacklineItem(req.membership.accountId, req.params.eventId, req.params.itemId);
   if (!item) return res.status(404).json({ error: 'Backline item not found.' });
 
-  const { item: name, quantity, providedBy, notesHtml } = req.body || {};
+  const { item: name, quantity, providedBy, notesHtml, fragile } = req.body || {};
   if (name !== undefined && !isText(name)) return res.status(400).json({ error: 'item must be a string.' });
   const data = {};
   if (name !== undefined) data.item = name;
   if (quantity !== undefined) data.quantity = Number.isFinite(Number(quantity)) && Number(quantity) > 0 ? Math.trunc(Number(quantity)) : 1;
   if (providedBy !== undefined) data.providedBy = providedBy || null;
   if (notesHtml !== undefined) data.notesHtml = notesHtml || null;
+  if (fragile !== undefined) data.fragile = !!fragile;
 
   const updated = await prisma.stagePlotBacklineItem.update({ where: { id: item.id }, data });
   res.json({ item: updated });
@@ -784,6 +846,7 @@ publicStagePlotsRouter.get('/:token', publicStagePlotLimiter, asyncHandler(async
       pages,
       channels: snapshot.channels || [],
       backlineItems: snapshot.backlineItems || [],
+      riderNotes: snapshot.riderNotes || {},
       updatedAt: revision?.contentUpdatedAt || stagePlotContentUpdatedAt(share.stagePlot),
     },
     share: { expiresAt: updated.expiresAt, viewCount: updated.viewCount, revision: revision ? revisionSummary(revision) : null },

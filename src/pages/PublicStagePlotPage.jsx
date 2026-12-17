@@ -18,8 +18,10 @@ export default function PublicStagePlotPage() {
   const event = stagePlot.event || {};
   const venue = typeof event.venue === 'object' && event.venue ? event.venue : {};
   const monitorMixes = groupMonitorMixes(stagePlot.channels);
-  const advanced = stagePlot.channels.some((channel) => channel.inputType || channel.preferredDevice || channel.monitorMix || channel.stageboxName);
-  const tabs = [['plot', 'Stage Plot'], ['inputs', 'Production List'], ...(advanced ? [['audio', 'Audio Details']] : []), ['backline', 'Backline']];
+  const riderNotes = stagePlot.riderNotes || {};
+  const hasRiderNotes = !!(riderNotes.hospitality || riderNotes.general);
+  const advanced = stagePlot.channels.some((channel) => channel.inputType || channel.preferredDevice || channel.monitorMix || channel.stageboxName || channel.splitTo || channel.talkback);
+  const tabs = [['plot', 'Stage Plot'], ['inputs', 'Production List'], ...(advanced ? [['audio', 'Audio Details']] : []), ['backline', 'Backline'], ...(hasRiderNotes ? [['notes', 'Hospitality & Notes']] : [])];
   return (
     <PublicShell>
       <header className="mb-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm print:shadow-none">
@@ -36,7 +38,7 @@ export default function PublicStagePlotPage() {
         {tab === 'inputs' && <ResponsiveTable headings={['Ch', 'Musician', 'Instrument', '48V', 'Power', 'Notes']} rows={stagePlot.channels.map((channel) => [channel.channelNumber, channel.musicianName || '—', channel.source, channel.phantomPower ? 'Yes' : '—', channel.powerNeeded ? 'Yes' : '—', stagePlotNotesToPlainText(channel.monitorNotes) || '—'])} />}
         {tab === 'audio' && (
           <div className="space-y-6">
-            <ResponsiveTable headings={['Ch', 'Input / Device', 'Stand / Connection', 'Patch', 'Monitor', 'Provider', 'Power / Cable']} rows={stagePlot.channels.map((channel) => [channel.channelNumber, [channel.inputType, channel.preferredDevice, channel.substituteDevice && `Alt: ${channel.substituteDevice}`].filter(Boolean).join(' · ') || '—', [channel.standType, channel.connectionType, channel.channelFormat].filter(Boolean).join(' · ') || '—', [channel.stageboxName, channel.stageboxInput].filter(Boolean).join(' / ') || '—', channel.monitorMix || '—', PROVIDED[channel.providedBy] || channel.providedBy || '—', [channel.powerDetails, channel.cableDetails].filter(Boolean).join(' · ') || '—'])} />
+            <ResponsiveTable headings={['Ch', 'Input / Device', 'Stand / Connection', 'Patch', 'Monitor', 'Provider', 'Split / Talkback', 'Power / Cable']} rows={stagePlot.channels.map((channel) => [channel.channelNumber, [channel.inputType, channel.preferredDevice, channel.substituteDevice && `Alt: ${channel.substituteDevice}`].filter(Boolean).join(' · ') || '—', [channel.standType, channel.connectionType, channel.channelFormat].filter(Boolean).join(' · ') || '—', [channel.stageboxName, channel.stageboxInput].filter(Boolean).join(' / ') || '—', channel.monitorMix || '—', PROVIDED[channel.providedBy] || channel.providedBy || '—', [channel.splitTo && `Split: ${channel.splitTo}`, channel.talkback && `Talkback: ${channel.talkback}`].filter(Boolean).join(' · ') || '—', [channel.powerDetails, channel.cableDetails].filter(Boolean).join(' · ') || '—'])} />
             {monitorMixes.length > 0 && (
               <section aria-label="Monitor mixes" data-testid="public-monitor-mixes">
                 <h2 className="mb-2 text-sm font-bold text-slate-700">Monitor mixes</h2>
@@ -45,7 +47,13 @@ export default function PublicStagePlotPage() {
             )}
           </div>
         )}
-        {tab === 'backline' && (stagePlot.backlineItems.length ? <ResponsiveTable headings={['Item', 'Qty', 'Provided by', 'Notes']} rows={stagePlot.backlineItems.map((item) => [item.item, item.quantity, PROVIDED[item.providedBy] || item.providedBy || 'TBD', stagePlotNotesToPlainText(item.notesHtml) || '—'])} /> : <p className="py-10 text-center text-sm text-slate-400">No backline requirements were included.</p>)}
+        {tab === 'notes' && (
+          <div className="space-y-6" data-testid="public-rider-notes">
+            {riderNotes.hospitality && <section><h2 className="mb-2 text-sm font-bold text-slate-700">Hospitality</h2><p className="whitespace-pre-wrap text-sm text-slate-700">{riderNotes.hospitality}</p></section>}
+            {riderNotes.general && <section><h2 className="mb-2 text-sm font-bold text-slate-700">Rider notes</h2><p className="whitespace-pre-wrap text-sm text-slate-700">{riderNotes.general}</p></section>}
+          </div>
+        )}
+        {tab === 'backline' && (stagePlot.backlineItems.length ? <ResponsiveTable headings={['Item', 'Qty', 'Provided by', 'Notes']} rows={stagePlot.backlineItems.map((item) => [item.fragile ? `${item.item} — FRAGILE` : item.item, item.quantity, PROVIDED[item.providedBy] || item.providedBy || 'TBD', stagePlotNotesToPlainText(item.notesHtml) || '—'])} /> : <p className="py-10 text-center text-sm text-slate-400">No backline requirements were included.</p>)}
       </main>
     </PublicShell>
   );

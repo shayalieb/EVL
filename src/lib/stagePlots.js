@@ -10,12 +10,17 @@ export async function getOrCreateStagePlot(eventId) {
 }
 
 // Marks one part of the rider (plot, inputs, backline, schedule) as confirmed — or not — with the venue.
-export async function setStagePlotAdvancing(eventId, item, { confirmed, note } = {}) {
+export async function setStagePlotAdvancing(eventId, item, { confirmed, note, dueDate } = {}) {
   const data = await apiFetch(`/stage-plots/${encodeURIComponent(eventId)}/advancing`, {
     method: 'PATCH',
-    body: JSON.stringify({ item, confirmed, note }),
+    body: JSON.stringify({ item, confirmed, note, dueDate }),
   });
   return data.advancing;
+}
+
+export async function saveStagePlotRiderNotes(eventId, notes) {
+  const data = await apiFetch(`/stage-plots/${encodeURIComponent(eventId)}/rider-notes`, { method: 'PATCH', body: JSON.stringify(notes) });
+  return data.riderNotes;
 }
 
 export async function saveStagePlotPage(eventId, pageId, { scene, name, thumbnailBase64, expectedUpdatedAt } = {}) {

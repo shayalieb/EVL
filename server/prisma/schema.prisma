@@ -1352,6 +1352,8 @@ model StagePlot {
   // Advancing checklist: { plot|inputs|backline|schedule: { confirmedAt, confirmedBy, note } } — what has been
   // confirmed with the venue. Absent key = not yet confirmed.
   advancing      Json                      @default("{}")
+  // Hospitality and general rider notes: { hospitality, general } plain text, shown on the rider PDF, email and share page.
+  riderNotes     Json                      @default("{}")
   pages          StagePlotPage[]
   channels       StagePlotChannel[]
   backlineItems  StagePlotBacklineItem[]
@@ -1452,6 +1454,9 @@ model StagePlotChannel {
   monitorMix       String?
   powerDetails     String?
   cableDetails     String?
+  // Where the signal is split to (FOH, monitors, broadcast/record) and any talkback routing for this input.
+  splitTo          String?
+  talkback         String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1479,6 +1484,8 @@ model StagePlotBacklineItem {
   quantity   Int     @default(1)
   providedBy String? // 'band' | 'venue' | 'rental' | null (TBD)
   notesHtml  String? @db.Text
+  // Fragile / handle with care: flagged on the rider so loaders and the venue take care with it.
+  fragile    Boolean @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

@@ -1,4 +1,4 @@
-const FIELDS = ['inputType', 'preferredDevice', 'substituteDevice', 'standType', 'connectionType', 'channelFormat', 'stageboxName', 'stageboxInput', 'providedBy', 'monitorMix', 'powerDetails', 'cableDetails'];
+const FIELDS = ['inputType', 'preferredDevice', 'substituteDevice', 'standType', 'connectionType', 'channelFormat', 'stageboxName', 'stageboxInput', 'providedBy', 'monitorMix', 'powerDetails', 'cableDetails', 'splitTo', 'talkback'];
 
 // Stage-plot audio details are optional, bounded plain text. Keeping the
 // normalizer shared ensures event plots and library templates accept and

@@ -147,3 +147,54 @@ test('a venue can remember a validated stage, clear it, and keeps it private to 
   assert.equal(cleared.json.venue.stage, null);
 });
 
+
+test('rider details: split/talkback, fragile backline, hospitality notes and advancing due-date reminders', async () => {
+  await resetAllTables(prisma);
+  const a = await seedTenant(rawPrisma, 'A', 'band_orchestra');
+  const b = await seedTenant(rawPrisma, 'B', 'band_orchestra');
+  const cookieA = await login(a);
+  const cookieB = await login(b);
+  const seededEvent = await rawPrisma.event.findFirst({ where: { accountId: a.account.id } });
+  const plot = await rawPrisma.stagePlot.findFirst({ where: { accountId: a.account.id } }) || await rawPrisma.stagePlot.create({ data: { accountId: a.account.id, eventId: seededEvent.id } });
+  const base = `/api/stage-plots/${encodeURIComponent(plot.eventId)}`;
+
+  let r = await send('POST', `${base}/channels`, { cookie: cookieA, body: { source: 'Kick', splitTo: 'FOH + monitors', talkback: 'Talkback to drummer' } });
+  assert.equal(r.status, 201, JSON.stringify(r.json));
+  assert.equal(r.json.channel.splitTo, 'FOH + monitors');
+  r = await send('PATCH', `${base}/channels/${r.json.channel.id}`, { cookie: cookieA, body: { talkback: '' } });
+  assert.equal(r.json.channel.talkback, null);
+  assert.equal(r.json.channel.splitTo, 'FOH + monitors');
+
+  r = await send('POST', `${base}/backline-items`, { cookie: cookieA, body: { item: 'Rhodes piano', fragile: true } });
+  assert.equal(r.json.item.fragile, true);
+  r = await send('PATCH', `${base}/backline-items/${r.json.item.id}`, { cookie: cookieA, body: { fragile: false } });
+  assert.equal(r.json.item.fragile, false);
+
+  r = await send('PATCH', `${base}/rider-notes`, { cookie: cookieA, body: { hospitality: ' Hot meal for 6 ', general: 'No pyro' } });
+  assert.deepEqual(r.json.riderNotes, { hospitality: 'Hot meal for 6', general: 'No pyro' });
+  assert.equal((await send('PATCH', `${base}/rider-notes`, { cookie: cookieA, body: { general: 'x'.repeat(4001) } })).status, 400);
+  assert.equal((await send('PATCH', `${base}/rider-notes`, { cookie: cookieB, body: { general: 'hijack' } })).status, 404);
+  r = await send('PATCH', `${base}/rider-notes`, { cookie: cookieA, body: { general: '' } });
+  assert.deepEqual(r.json.riderNotes, { hospitality: 'Hot meal for 6' });
+  r = await send('GET', base, { cookie: cookieA });
+  assert.equal(r.json?.stagePlot?.riderNotes?.hospitality, 'Hot meal for 6', JSON.stringify(r.json).slice(0, 300));
+
+  // Due dates make an emailed reminder; confirming completes it; clearing removes it.
+  const adv = `${base}/advancing`;
+  assert.equal((await send('PATCH', adv, { cookie: cookieA, body: { item: 'plot', dueDate: 'next week' } })).status, 400);
+  r = await send('PATCH', adv, { cookie: cookieA, body: { item: 'plot', dueDate: '2027-05-01' } });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.advancing.dueDates.plot, '2027-05-01');
+  assert.equal(r.json.advancing.plot, undefined, 'a due date is not a confirmation');
+  let reminder = await rawPrisma.reminder.findFirst({ where: { accountId: a.account.id, relatedType: 'event', relatedId: plot.eventId } });
+  assert.equal(reminder.emailEnabled, true);
+  assert.equal(reminder.completedAt, null);
+  r = await send('PATCH', adv, { cookie: cookieA, body: { item: 'plot', dueDate: '2027-05-03' } });
+  assert.equal(await rawPrisma.reminder.count({ where: { accountId: a.account.id, relatedId: plot.eventId } }), 1, 'moving the date does not duplicate the reminder');
+  r = await send('PATCH', adv, { cookie: cookieA, body: { item: 'plot', confirmed: true } });
+  reminder = await rawPrisma.reminder.findFirst({ where: { accountId: a.account.id, relatedId: plot.eventId } });
+  assert.ok(reminder.completedAt, 'confirming completes the reminder');
+  r = await send('PATCH', adv, { cookie: cookieA, body: { item: 'plot', dueDate: null } });
+  assert.equal(await rawPrisma.reminder.count({ where: { accountId: a.account.id, relatedId: plot.eventId } }), 0);
+  assert.equal(r.json.advancing.dueDates.plot, undefined);
+});
