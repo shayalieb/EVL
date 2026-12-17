@@ -345,6 +345,31 @@ test.describe('advancing and monitor mixes', () => {
   });
 });
 
+test.describe('rider export', () => {
+  test('the rider downloads as one PDF or as separate PDFs, with monitor mixes', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page, 'Rider Gig');
+    await openEditor(page, eventId);
+    for (const row of [{ source: 'Lead vocal', monitorMix: 'Mix 1 — wedge' }, { source: 'Guitar', monitorMix: 'Mix 2 — IEM' }]) {
+      expect((await page.request.post(`${API}/stage-plots/${eventId}/channels`, { data: row })).status()).toBeLessThan(300);
+    }
+    expect((await page.request.post(`${API}/stage-plots/${eventId}/backline-items`, { data: { item: 'Bass amp', quantity: 1, providedBy: 'venue' } })).status()).toBeLessThan(300);
+    await page.reload();
+
+    const combined = page.waitForEvent('download');
+    await page.getByTestId('stageplot-export-pdf-button').click();
+    expect((await combined).suggestedFilename()).toMatch(/Rider-Gig.*-Technical-Rider\.pdf$/);
+
+    const names = [];
+    page.on('download', (download) => names.push(download.suggestedFilename()));
+    await page.getByTestId('stageplot-export-separate-pdfs-button').click();
+    await expect.poll(() => names.length, { timeout: 30_000 }).toBe(5);
+    for (const part of ['Cover', 'Stage-Plot', 'Input-List', 'Monitor-Mixes', 'Backline']) {
+      expect(names.some((name) => name.endsWith(`-${part}.pdf`)), `${part} PDF`).toBe(true);
+    }
+  });
+});
+
 test.describe('production list', () => {
   test('add, edit, toggle and delete items; edits persist', async ({ page }) => {
     await signIn(page);

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { getPublicStagePlot } from '../lib/stagePlotShare';
 import { stagePlotNotesToPlainText } from '../lib/stagePlotNotes';
+import { groupMonitorMixes } from '../lib/stagePlotMonitorMixes';
 
 const PROVIDED = { artist: 'Artist', venue: 'Venue', rental: 'Rental company' };
 
@@ -16,6 +17,7 @@ export default function PublicStagePlotPage() {
   const { stagePlot } = data;
   const event = stagePlot.event || {};
   const venue = typeof event.venue === 'object' && event.venue ? event.venue : {};
+  const monitorMixes = groupMonitorMixes(stagePlot.channels);
   const advanced = stagePlot.channels.some((channel) => channel.inputType || channel.preferredDevice || channel.monitorMix || channel.stageboxName);
   const tabs = [['plot', 'Stage Plot'], ['inputs', 'Production List'], ...(advanced ? [['audio', 'Audio Details']] : []), ['backline', 'Backline']];
   return (
@@ -32,7 +34,17 @@ export default function PublicStagePlotPage() {
       <main className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-6 print:border-0 print:p-0 print:shadow-none">
         {tab === 'plot' && <div className="space-y-6">{stagePlot.pages.map((page) => <section key={page.id}><h2 className="mb-2 text-sm font-bold text-slate-700">{page.name}</h2>{page.imageUrl ? <img src={page.imageUrl} alt={page.name} className="h-auto w-full rounded-lg border border-slate-200" /> : <div className="rounded-lg bg-slate-50 p-8 text-center text-sm text-slate-400">No saved preview is available for this page.</div>}</section>)}</div>}
         {tab === 'inputs' && <ResponsiveTable headings={['Ch', 'Musician', 'Instrument', '48V', 'Power', 'Notes']} rows={stagePlot.channels.map((channel) => [channel.channelNumber, channel.musicianName || '—', channel.source, channel.phantomPower ? 'Yes' : '—', channel.powerNeeded ? 'Yes' : '—', stagePlotNotesToPlainText(channel.monitorNotes) || '—'])} />}
-        {tab === 'audio' && <ResponsiveTable headings={['Ch', 'Input / Device', 'Stand / Connection', 'Patch', 'Monitor', 'Provider', 'Power / Cable']} rows={stagePlot.channels.map((channel) => [channel.channelNumber, [channel.inputType, channel.preferredDevice, channel.substituteDevice && `Alt: ${channel.substituteDevice}`].filter(Boolean).join(' · ') || '—', [channel.standType, channel.connectionType, channel.channelFormat].filter(Boolean).join(' · ') || '—', [channel.stageboxName, channel.stageboxInput].filter(Boolean).join(' / ') || '—', channel.monitorMix || '—', PROVIDED[channel.providedBy] || channel.providedBy || '—', [channel.powerDetails, channel.cableDetails].filter(Boolean).join(' · ') || '—'])} />}
+        {tab === 'audio' && (
+          <div className="space-y-6">
+            <ResponsiveTable headings={['Ch', 'Input / Device', 'Stand / Connection', 'Patch', 'Monitor', 'Provider', 'Power / Cable']} rows={stagePlot.channels.map((channel) => [channel.channelNumber, [channel.inputType, channel.preferredDevice, channel.substituteDevice && `Alt: ${channel.substituteDevice}`].filter(Boolean).join(' · ') || '—', [channel.standType, channel.connectionType, channel.channelFormat].filter(Boolean).join(' · ') || '—', [channel.stageboxName, channel.stageboxInput].filter(Boolean).join(' / ') || '—', channel.monitorMix || '—', PROVIDED[channel.providedBy] || channel.providedBy || '—', [channel.powerDetails, channel.cableDetails].filter(Boolean).join(' · ') || '—'])} />
+            {monitorMixes.length > 0 && (
+              <section aria-label="Monitor mixes" data-testid="public-monitor-mixes">
+                <h2 className="mb-2 text-sm font-bold text-slate-700">Monitor mixes</h2>
+                <ResponsiveTable headings={['Mix', 'Who hears it']} rows={monitorMixes.map((mix) => [mix.label, mix.sources.join(', ')])} />
+              </section>
+            )}
+          </div>
+        )}
         {tab === 'backline' && (stagePlot.backlineItems.length ? <ResponsiveTable headings={['Item', 'Qty', 'Provided by', 'Notes']} rows={stagePlot.backlineItems.map((item) => [item.item, item.quantity, PROVIDED[item.providedBy] || item.providedBy || 'TBD', stagePlotNotesToPlainText(item.notesHtml) || '—'])} /> : <p className="py-10 text-center text-sm text-slate-400">No backline requirements were included.</p>)}
       </main>
     </PublicShell>

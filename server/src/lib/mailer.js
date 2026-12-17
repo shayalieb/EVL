@@ -160,6 +160,25 @@ export function buildActionEmailHtml({ businessInfo, heading, bodyHtml, buttonTe
 // inlineContentId mechanism buildActionEmailHtml uses for the business
 // logo above, just for images the client provides rather than one baked
 // into the template.
+// PDF attachments sent as base64 from the client: the original single `pdfAttachment`, or a `pdfAttachments` array
+// (a rider sent as separate PDFs). Capped so one request can't fan out into an unbounded number of files.
+export const MAX_PDF_ATTACHMENTS = 8;
+
+export function buildPdfAttachments({ pdfAttachment, pdfAttachments, fallbackFilename = 'attachment.pdf' } = {}) {
+  const list = [
+    ...(pdfAttachment?.base64 ? [pdfAttachment] : []),
+    ...(Array.isArray(pdfAttachments) ? pdfAttachments : []),
+  ].filter((file) => typeof file?.base64 === 'string' && file.base64);
+  if (list.length > MAX_PDF_ATTACHMENTS) {
+    throw Object.assign(new Error(`Attach at most ${MAX_PDF_ATTACHMENTS} PDFs per email.`), { status: 400, notSent: true });
+  }
+  return list.map((file) => ({
+    content: file.base64,
+    filename: String(file.filename || fallbackFilename).replace(/[\r\n/\\]/g, '_'),
+    contentType: 'application/pdf',
+  }));
+}
+
 export function buildInlineImageAttachments(inlineImages) {
   if (!Array.isArray(inlineImages)) return [];
   return inlineImages

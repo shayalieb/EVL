@@ -3,7 +3,7 @@ import Modal from './ui/Modal';
 import RichTextToolbar from './ui/RichTextToolbar';
 import { useToast } from './ui/Toast';
 import { STAGE_PLOT_VIEW_OPTIONS, buildStagePlotEmailSubject, buildStagePlotViewsHtml } from '../lib/stagePlotEmail';
-import { generateStagePlotPdfAttachment } from '../lib/stagePlotPdf';
+import { generateStagePlotPdfAttachments } from '../lib/stagePlotPdf';
 import { sendThreadedEmail } from '../lib/email/threads';
 import { sendEmail } from '../lib/email/send';
 import { getStagePlotReadiness } from '../lib/stagePlotReadiness';
@@ -18,7 +18,7 @@ function isValidEmail(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
 
-const DEFAULT_CHECKED = { eventDetails: true, pages: true, channels: true, backlineItems: true };
+const DEFAULT_CHECKED = { eventDetails: true, pages: true, channels: true, monitorMixes: true, backlineItems: true };
 
 // Compose an email for the Stage Plot editor — recipients are contractors
 // on this event's roster (full reply-tracking via the same threaded system
@@ -34,6 +34,8 @@ export default function StagePlotEmailModal({ open, onClose, eventId, eventName,
   const [adhocEmails, setAdhocEmails] = useState([]);
   const [adhocInput, setAdhocInput] = useState('');
   const [checked, setChecked] = useState(DEFAULT_CHECKED);
+  // One PDF with everything, or one PDF per part so each goes straight to the person who needs it.
+  const [attachMode, setAttachMode] = useState('combined');
   const [subject, setSubject] = useState('');
   const [subjectTouched, setSubjectTouched] = useState(false);
   const [sending, setSending] = useState(false);
@@ -51,6 +53,7 @@ export default function StagePlotEmailModal({ open, onClose, eventId, eventName,
     setAdhocEmails([]);
     setAdhocInput('');
     setChecked(DEFAULT_CHECKED);
+    setAttachMode('combined');
     setSubjectTouched(false);
     if (bodyRef.current) bodyRef.current.innerHTML = '';
   }, [open]);
@@ -93,7 +96,7 @@ export default function StagePlotEmailModal({ open, onClose, eventId, eventName,
       const userBody = bodyRef.current?.innerHTML || '';
       const { html: viewsHtml, inlineImages } = await buildStagePlotViewsHtml({ eventId, event, businessInfo, stagePlot, checked });
       const fullBody = `${userBody}${viewsHtml}`;
-      const pdfAttachment = await generateStagePlotPdfAttachment({ eventId, eventName, event, stagePlot, businessInfo, include: checked });
+      const pdfAttachments = await generateStagePlotPdfAttachments({ eventId, eventName, event, stagePlot, businessInfo, include: checked, mode: attachMode });
 
       let successCount = 0;
       for (const contractorId of selectedContractorIds) {
@@ -101,7 +104,7 @@ export default function StagePlotEmailModal({ open, onClose, eventId, eventName,
         if (!contractor?.email) continue;
         try {
           // eslint-disable-next-line no-await-in-loop
-          await sendThreadedEmail({ eventId, contractorId, contractorEmail: contractor.email, subject, body: fullBody, fromName, pdfAttachment, inlineImages });
+          await sendThreadedEmail({ eventId, contractorId, contractorEmail: contractor.email, subject, body: fullBody, fromName, pdfAttachments, inlineImages });
           successCount += 1;
         } catch {
           // keep going — failures reflected in the summary toast below
@@ -110,7 +113,7 @@ export default function StagePlotEmailModal({ open, onClose, eventId, eventName,
       for (const email of adhocEmails) {
         try {
           // eslint-disable-next-line no-await-in-loop
-          await sendEmail({ to: email, subject, body: fullBody, fromName, pdfAttachment, inlineImages, wide: true });
+          await sendEmail({ to: email, subject, body: fullBody, fromName, pdfAttachments, inlineImages, wide: true });
           successCount += 1;
         } catch {
           // keep going
@@ -222,6 +225,19 @@ export default function StagePlotEmailModal({ open, onClose, eventId, eventName,
             ))}
           </div>
         </div>
+
+        <fieldset>
+          <legend className={labelClass}>Attach as</legend>
+          <div className="flex flex-wrap gap-2">
+            {[['combined', 'One PDF'], ['separate', 'Separate PDFs']].map(([mode, label]) => (
+              <label key={mode} className={chipClass(attachMode === mode)}>
+                <input type="radio" name="stageplot-attach-mode" checked={attachMode === mode} onChange={() => setAttachMode(mode)} data-testid={`stageplot-email-attach-${mode}-radio`} className="sr-only" />
+                {label}
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-slate-400 mt-1">{attachMode === 'separate' ? 'One PDF for each part checked above — cover, stage plot, input list, monitor mixes, backline.' : 'The whole rider in a single PDF.'}</p>
+        </fieldset>
 
         <div>
           <label className={labelClass}>Subject</label>

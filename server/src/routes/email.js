@@ -3,7 +3,7 @@ import { prisma } from '../lib/prisma.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { attachMembership } from '../lib/membership.js';
-import { resolveFromHeader, sendMail, buildActionEmailHtml, buildInlineImageAttachments } from '../lib/mailer.js';
+import { resolveFromHeader, sendMail, buildActionEmailHtml, buildInlineImageAttachments, buildPdfAttachments } from '../lib/mailer.js';
 import { emailSendLimiter, requireEmailSendPermission } from '../lib/emailSendPolicy.js';
 import { normalizeValidEmail } from '../lib/emailAddress.js';
 
@@ -15,7 +15,7 @@ router.use(requireAuth, asyncHandler(attachMembership));
 // caller) rather than just being logged in, plus a rate limit — bare
 // requireAuth would let any self-signed-up account use it as an open relay.
 router.post('/send', requireEmailSendPermission, emailSendLimiter, asyncHandler(async (req, res) => {
-  const { to, subject, body, fromName, replyTo, pdfAttachment, inlineImages, wide, bookingId } = req.body || {};
+  const { to, subject, body, fromName, replyTo, pdfAttachment, pdfAttachments, inlineImages, wide, bookingId } = req.body || {};
   if (!to?.trim() || !subject?.trim() || !body?.trim()) {
     return res.status(400).json({ error: 'Recipient, subject, and body are required.' });
   }
@@ -28,11 +28,12 @@ router.post('/send', requireEmailSendPermission, emailSendLimiter, asyncHandler(
   }
   // Ad hoc attachment (e.g. a freshly generated proposal PDF) sent as base64
   // straight from the client — same shape as emailThreads.js's pdfAttachment.
-  let attachments = pdfAttachment?.base64 ? [{
-    content: pdfAttachment.base64,
-    filename: pdfAttachment.filename || 'attachment.pdf',
-    contentType: pdfAttachment.contentType || 'application/pdf',
-  }] : [];
+  let attachments;
+  try {
+    attachments = buildPdfAttachments({ pdfAttachment, pdfAttachments });
+  } catch (err) {
+    return res.status(err.status || 400).json({ error: err.message });
+  }
   attachments = [...attachments, ...buildInlineImageAttachments(inlineImages)];
 
   let data, error;

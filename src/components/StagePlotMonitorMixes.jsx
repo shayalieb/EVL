@@ -1,15 +1,9 @@
-// Who hears what: groups the input list by its "Monitor destination" so the monitor engineer sees each mix at a glance.
+import { groupMonitorMixes } from '../lib/stagePlotMonitorMixes';
+
+// Who hears what, so the monitor engineer sees each mix at a glance.
 export default function StagePlotMonitorMixes({ channels }) {
-  const groups = new Map();
-  for (const channel of channels) {
-    const destination = (channel.monitorMix || '').trim();
-    if (!destination) continue;
-    const key = destination.toLowerCase();
-    if (!groups.has(key)) groups.set(key, { label: destination, sources: [] });
-    groups.get(key).sources.push(channel.musicianName ? `${channel.source} (${channel.musicianName})` : channel.source);
-  }
-  if (groups.size === 0) return null;
-  const rows = [...groups.values()].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+  const rows = groupMonitorMixes(channels);
+  if (rows.length === 0) return null;
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4" data-testid="stageplot-monitor-mixes" aria-label="Monitor mixes">
       <h3 className="text-sm font-bold text-slate-800">Monitor mixes</h3>

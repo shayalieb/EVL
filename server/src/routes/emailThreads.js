@@ -3,7 +3,7 @@ import { prisma } from '../lib/prisma.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { attachMembership } from '../lib/membership.js';
-import { resolveFromHeader, resolveReplyDomain, sendMail, buildActionEmailHtml, buildInlineImageAttachments } from '../lib/mailer.js';
+import { resolveFromHeader, resolveReplyDomain, sendMail, buildActionEmailHtml, buildInlineImageAttachments, buildPdfAttachments } from '../lib/mailer.js';
 import { downloadFileBuffer } from '../lib/fileStorage.js';
 import { emailSendLimiter, requireEmailSendPermission } from '../lib/emailSendPolicy.js';
 import { normalizeValidEmail } from '../lib/emailAddress.js';
@@ -49,7 +49,7 @@ function serializeMessage(m) {
 }
 
 export async function sendContractorEmail({ accountId, userId, payload, expectedEmail }) {
-  const { eventId, contractorId, subject, body, templateId, fromName, documentIds, pdfAttachment, inlineImages } = payload;
+  const { eventId, contractorId, subject, body, templateId, fromName, documentIds, pdfAttachment, pdfAttachments, inlineImages } = payload;
   if (!eventId?.trim() || !contractorId?.trim() || !subject?.trim() || !body?.trim()) {
     throw Object.assign(new Error('eventId, contractorId, subject, and body are required.'), { status: 400, notSent: true });
   }
@@ -70,13 +70,8 @@ export async function sendContractorEmail({ accountId, userId, payload, expected
   }
   // Ad hoc attachment (e.g. a freshly generated prep-sheet PDF) that isn't
   // stored as an EventDocument — sent as base64 straight from the client.
-  if (pdfAttachment?.base64) {
-    attachments = [...(attachments || []), {
-      content: pdfAttachment.base64,
-      filename: pdfAttachment.filename || 'prep-sheet.pdf',
-      contentType: pdfAttachment.contentType || 'application/pdf',
-    }];
-  }
+  const pdfFiles = buildPdfAttachments({ pdfAttachment, pdfAttachments, fallbackFilename: 'prep-sheet.pdf' });
+  if (pdfFiles.length) attachments = [...(attachments || []), ...pdfFiles];
   // Inline images (e.g. a stage plot page thumbnail) the client's own HTML
   // body already references via cid: — see buildInlineImageAttachments.
   attachments = [...(attachments || []), ...buildInlineImageAttachments(inlineImages)];

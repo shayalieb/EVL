@@ -3,6 +3,7 @@ import { escapeHtml } from './htmlEscape';
 import { fetchStagePlotPageThumbnail } from './stagePlots';
 import { stagePlotNotesToPlainText } from './stagePlotNotes';
 import { getStagePlotTechnicalDetailLines } from './stagePlotTechnicalDetails';
+import { groupMonitorMixes } from './stagePlotMonitorMixes';
 
 const PROVIDED_BY_LABELS = { band: 'Band', venue: 'Venue', rental: 'Rental' };
 
@@ -13,6 +14,7 @@ export const STAGE_PLOT_VIEW_OPTIONS = [
   { key: 'eventDetails', label: 'Event & Contacts' },
   { key: 'pages', label: 'Stage Plot' },
   { key: 'channels', label: 'Production List' },
+  { key: 'monitorMixes', label: 'Monitor Mixes' },
   { key: 'backlineItems', label: 'Backline List' },
 ];
 
@@ -120,6 +122,14 @@ export async function buildStagePlotViewsHtml({ eventId, event, businessInfo, st
         ${hasTechnicalDetails ? `<td style="${cellStyle}">${technicalDetailsHtml(c)}</td>` : ''}
       </tr>`);
     sections.push(`<h3 style="${sectionHeadingStyle}">Production List</h3>${tableHtml([...['#', 'Musician', 'Instrument', '48V', 'Power', 'Notes'], ...(hasTechnicalDetails ? ['Technical requirements'] : [])], rows)}`);
+  }
+
+  if (checked.monitorMixes) {
+    const mixes = groupMonitorMixes(stagePlot.channels || []);
+    if (mixes.length) {
+      const rows = mixes.map((mix) => `<tr><td style="${cellStyle}">${escapeHtml(mix.label)}</td><td style="${cellStyle}">${escapeHtml(mix.sources.join(', '))}</td></tr>`);
+      sections.push(`<h3 style="${sectionHeadingStyle}">Monitor Mixes</h3>${tableHtml(['Mix', 'Who hears it'], rows)}`);
+    }
   }
 
   if (checked.backlineItems) {

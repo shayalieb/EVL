@@ -4,10 +4,32 @@ import { fetchStagePlotPageThumbnail } from './stagePlots';
 import { stagePlotNotesToPlainText } from './stagePlotNotes';
 import { formatEventDate, formatEventTime } from './format';
 import { getStagePlotTechnicalDetailLines } from './stagePlotTechnicalDetails';
+import { groupMonitorMixes } from './stagePlotMonitorMixes';
 
 const PROVIDED_BY_LABELS = { band: 'Band', venue: 'Venue', rental: 'Rental' };
 
-const DEFAULT_INCLUDE = { eventDetails: true, pages: true, channels: true, backlineItems: true };
+const DEFAULT_INCLUDE = { eventDetails: true, pages: true, channels: true, monitorMixes: true, backlineItems: true };
+
+// One entry per part of the rider, in reading order. Sending "separate PDFs" produces one file per checked part.
+export const RIDER_SECTIONS = [
+  { key: 'eventDetails', label: 'Event & Contacts', fileSuffix: 'Cover' },
+  { key: 'pages', label: 'Stage Plot', fileSuffix: 'Stage-Plot' },
+  { key: 'channels', label: 'Production List', fileSuffix: 'Input-List' },
+  { key: 'monitorMixes', label: 'Monitor Mixes', fileSuffix: 'Monitor-Mixes' },
+  { key: 'backlineItems', label: 'Backline List', fileSuffix: 'Backline' },
+];
+
+const ADVANCING_LABELS = { plot: 'Stage plot', inputs: 'Input list', backline: 'Backline', schedule: 'Schedule' };
+
+function advancingSummary(advancing) {
+  const done = Object.keys(ADVANCING_LABELS).filter((key) => advancing?.[key]);
+  if (!done.length) return '';
+  return done.map((key) => {
+    const when = advancing[key].confirmedAt ? new Date(advancing[key].confirmedAt) : null;
+    const date = when && !Number.isNaN(when.getTime()) ? ` (${when.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })})` : '';
+    return `${ADVANCING_LABELS[key]}${date}`;
+  }).join(', ');
+}
 
 function technicalDetails(channel) {
   return getStagePlotTechnicalDetailLines(channel).map(({ heading, value }) => `${heading}: ${value}`).join('\n');
@@ -18,7 +40,7 @@ function technicalDetails(channel) {
 // `include` lets a caller (the Stage Plot email composer) build a PDF with
 // only the sections a user checked off, rather than always everything —
 // defaults to the full document for the existing "Download PDF" button.
-async function buildStagePlotDoc({ eventId, eventName, event, stagePlot, businessInfo, include = DEFAULT_INCLUDE }) {
+async function buildStagePlotDoc({ eventId, eventName, event, stagePlot, businessInfo, include = DEFAULT_INCLUDE, fileSuffix = 'Technical-Rider' }) {
   const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
     import('jspdf'),
     import('jspdf-autotable'),
@@ -45,6 +67,7 @@ async function buildStagePlotDoc({ eventId, eventName, event, stagePlot, busines
       ['Date', formatEventDate(event?.eventDate)], ['Performance', [formatEventTime(event?.startTime), formatEventTime(event?.endTime)].filter(Boolean).join(' – ')], ['Venue', venue.name],
       ['Address', [venue.address1, venue.address2, venue.city, venue.state, venue.zip].filter(Boolean).join(', ')], ['Load-in', venue.loadInInfo],
       ['Venue production contact', [venue.contactName, venue.contactPhone, venue.contactEmail].filter(Boolean).join(' · ')], ['Day-of contact', [event?.contactPhone, event?.contactEmail].filter(Boolean).join(' · ')], ['Artist contact', [businessInfo?.name, businessInfo?.phone, businessInfo?.email].filter(Boolean).join(' · ')],
+      ['Confirmed with venue', advancingSummary(stagePlot.advancing)],
     ].filter(([, value]) => value);
     autoTable(doc, { startY: y, margin: { left: marginX }, body: details, ...tableStyle });
     const schedule = (event?.schedule || []).filter((item) => item.time || item.name || item.details);
@@ -111,6 +134,26 @@ async function buildStagePlotDoc({ eventId, eventName, event, stagePlot, busines
     });
   }
 
+  const monitorMixes = include.monitorMixes ? groupMonitorMixes(stagePlot.channels || []) : [];
+  if (monitorMixes.length) {
+    if (startedDoc) doc.addPage();
+    startedDoc = true;
+    let y = 16;
+    y = await drawLetterhead(doc, { businessInfo, layout, scale, marginX, pageWidth, y, fallbackName: 'Stage Plot' });
+    y = drawHeaderRule(doc, { layout, accentRgb, marginX, pageWidth, y });
+    doc.setFontSize(13);
+    doc.setTextColor(30);
+    doc.text(`Monitor Mixes${stagePlot.revisionLabel ? ` · ${stagePlot.revisionLabel}` : ''}`, marginX, y);
+    y += 4;
+    autoTable(doc, {
+      startY: y,
+      margin: { left: marginX },
+      head: [['Mix', 'Who hears it']],
+      body: monitorMixes.map((mix) => [mix.label, mix.sources.join(', ')]),
+      ...tableStyle,
+    });
+  }
+
   if (include.backlineItems && stagePlot.backlineItems?.length) {
     if (startedDoc) doc.addPage();
     startedDoc = true;
@@ -132,14 +175,29 @@ async function buildStagePlotDoc({ eventId, eventName, event, stagePlot, busines
     });
   }
 
-  const filename = `${(eventName || 'Event').replace(/[^a-z0-9]+/gi, '-')}-Technical-Rider.pdf`;
-  return { doc, filename };
+  const filename = `${(eventName || 'Event').replace(/[^a-z0-9]+/gi, '-')}-${fileSuffix}.pdf`;
+  return { doc, filename, empty: !startedDoc };
 }
 
-export async function generateStagePlotPdf({ eventId, eventName, event, stagePlot, businessInfo }) {
-  const { doc, filename } = await buildStagePlotDoc({ eventId, eventName, event, stagePlot, businessInfo });
+// "combined" is the whole rider in one PDF; "separate" is one PDF per checked part (cover, plot, input list, monitor
+// mixes, backline) so each can go straight to the person who needs it.
+function checkedSections(include) {
+  return RIDER_SECTIONS.filter((section) => include[section.key]);
+}
+
+export async function generateStagePlotPdf({ eventId, eventName, event, stagePlot, businessInfo, include = DEFAULT_INCLUDE, mode = 'combined' }) {
+  if (mode === 'separate') {
+    for (const section of checkedSections(include)) {
+      // eslint-disable-next-line no-await-in-loop
+      const { doc, filename, empty } = await buildStagePlotDoc({ eventId, eventName, event, stagePlot, businessInfo, include: { [section.key]: true }, fileSuffix: section.fileSuffix });
+      if (!empty) doc.save(filename);
+    }
+    return;
+  }
+  const { doc, filename } = await buildStagePlotDoc({ eventId, eventName, event, stagePlot, businessInfo, include });
   doc.save(filename);
 }
+
 
 // Returns the same PDF as a base64 string so it can be sent as an email
 // attachment without a round-trip through document storage — same shape as
@@ -150,4 +208,24 @@ export async function generateStagePlotPdfAttachment({ eventId, eventName, event
   const dataUri = doc.output('datauristring', filename);
   const base64 = dataUri.slice(dataUri.indexOf(',') + 1);
   return { filename, contentType: 'application/pdf', base64 };
+}
+
+// Base64 attachments for email. One combined PDF, or one per checked part. A part with nothing in it (no monitor
+// mixes, an empty backline) produces no file, so a separate send never includes a blank page.
+export async function generateStagePlotPdfAttachments({ eventId, eventName, event, stagePlot, businessInfo, include = DEFAULT_INCLUDE, mode = 'combined' }) {
+  const toAttachment = (doc, filename) => {
+    const dataUri = doc.output('datauristring', filename);
+    return { filename, contentType: 'application/pdf', base64: dataUri.slice(dataUri.indexOf(',') + 1) };
+  };
+  if (mode !== 'separate') {
+    const { doc, filename } = await buildStagePlotDoc({ eventId, eventName, event, stagePlot, businessInfo, include });
+    return [toAttachment(doc, filename)];
+  }
+  const attachments = [];
+  for (const section of checkedSections(include)) {
+    // eslint-disable-next-line no-await-in-loop
+    const { doc, filename, empty } = await buildStagePlotDoc({ eventId, eventName, event, stagePlot, businessInfo, include: { [section.key]: true }, fileSuffix: section.fileSuffix });
+    if (!empty) attachments.push(toAttachment(doc, filename));
+  }
+  return attachments;
 }

@@ -200,14 +200,14 @@ export default function StagePlotEditorPage({ onClose } = {}) {
     setActivePageId((prev) => (prev === pageId ? plot.pages.find((p) => p.id !== pageId)?.id || null : prev));
   }
 
-  async function handleExportPdf() {
+  async function handleExportPdf(mode = 'combined') {
     setExporting(true);
     try {
       const latestPlot = await flushActivePage();
       if (!latestPlot) return;
       const shareState = await getStagePlotShare(eventId).catch(() => null);
       const revisionLabel = shareState?.share?.publishedRevisionNumber ? `Revision ${shareState.share.publishedRevisionNumber}${shareState.hasUnpublishedChanges ? ' — Draft changes not published' : ''}` : 'Draft — not published';
-      await generateStagePlotPdf({ eventId, eventName: event?.name, event, stagePlot: { ...latestPlot, revisionLabel }, businessInfo: currentUser?.businessInfo });
+      await generateStagePlotPdf({ eventId, eventName: event?.name, event, stagePlot: { ...latestPlot, revisionLabel }, businessInfo: currentUser?.businessInfo, mode });
     } catch (err) {
       showToast(err.message || 'Could not export the stage plot', 'error');
     } finally {
@@ -438,12 +438,22 @@ export default function StagePlotEditorPage({ onClose } = {}) {
           </button>
           <button
             type="button"
-            onClick={handleExportPdf}
+            onClick={() => handleExportPdf('combined')}
             disabled={exporting}
             data-testid="stageplot-export-pdf-button"
             className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-semibold disabled:opacity-50"
           >
             {exporting ? 'Exporting…' : 'Download Rider'}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleExportPdf('separate')}
+            disabled={exporting}
+            data-testid="stageplot-export-separate-pdfs-button"
+            title="One PDF per part: cover, stage plot, input list, monitor mixes, backline"
+            className="px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold disabled:opacity-50"
+          >
+            Separate PDFs
           </button>
           {isModal && (
             <button
