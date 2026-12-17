@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { STAGE_PRESETS, STAGE_SHAPES, convertStageUnits, presetSize, stageDefinition } from '../lib/canvasEngine/stageGeometry';
+import { STAGE_PRESETS, STAGE_SHAPES, presetSize, stageDefinition } from '../lib/canvasEngine/stageGeometry';
+import { applyStageToScene, describeStage } from '../lib/venueStage';
 
 const fieldClass = 'w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-700';
 const AUDIENCE_EDGES = [
@@ -41,7 +42,7 @@ export function StageShapePreview({ shape, width, depth, audienceEdge, className
 
 // Shown on a plot's first page until the stage has been chosen (or deliberately kept as-is), so each show
 // starts from the right size and shape instead of silently inheriting a 40 x 24 ft rectangle.
-export default function StageSetupCard({ scene, onApply, onSkip }) {
+export default function StageSetupCard({ scene, onApply, onSkip, venue }) {
   const current = stageDefinition(scene);
   const [unit, setUnit] = useState(scene.unit === 'm' ? 'm' : 'ft');
   const [shape, setShape] = useState(current.shape);
@@ -68,13 +69,7 @@ export default function StageSetupCard({ scene, onApply, onSkip }) {
   function apply() {
     const w = Math.max(1, Number(width) || current.width);
     const d = Math.max(1, Number(depth) || current.depth);
-    onApply((scene0) => {
-      const converted = convertStageUnits(scene0, unit) || scene0;
-      return {
-        ...converted,
-        stage: { ...stageDefinition(converted), width: w, depth: d, shape, audienceEdge, configured: true },
-      };
-    });
+    onApply((scene0) => applyStageToScene(scene0, { width: w, depth: d, unit, shape, audienceEdge }));
   }
 
   return (
@@ -88,6 +83,17 @@ export default function StageSetupCard({ scene, onApply, onSkip }) {
           Keep the default ({current.width}×{current.depth} ft)
         </button>
       </div>
+
+      {venue?.stage && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2" data-testid="stage-setup-venue-stage">
+          <div className="text-xs text-emerald-800">
+            <span className="font-semibold">{venue.name}</span> has a saved stage: {describeStage(venue.stage)}
+          </div>
+          <button type="button" onClick={() => onApply((scene0) => applyStageToScene(scene0, venue.stage))} data-testid="stage-setup-use-venue-button" className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">
+            Use {venue.name}'s stage
+          </button>
+        </div>
+      )}
 
       <div className="mt-3 grid gap-4 md:grid-cols-[1fr_1fr_8rem]">
         <div className="space-y-3">

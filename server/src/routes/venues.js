@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { Prisma } from '@prisma/client';
 import { viewGuard } from '../lib/viewAccess.js';
 import { prisma } from '../lib/prisma.js';
 import { requireAuth } from '../middleware/requireAuth.js';
@@ -7,6 +8,7 @@ import { attachMembership, effectivePermissions } from '../lib/membership.js';
 import { createWithPreservedId } from '../lib/idPreservingCreate.js';
 import { paginationFromRequest, paginatedResponse, listPageFromRequest, listPageResponse } from '../lib/pagination.js';
 import { lookupVenue } from '../lib/venueLookup.js';
+import { sanitizeVenueStage } from '../lib/venueStage.js';
 import { lookupGoogleVenues } from '../lib/googleVenueLookup.js';
 import { importVenueWebsite } from '../lib/venueWebsite.js';
 import { reserveGoogleVenueSearch } from '../lib/rateLimiter.js';
@@ -56,7 +58,7 @@ router.post('/website-import', createRateLimiter('venue-website-import', { windo
 const FIELDS = ['address1', 'address2', 'city', 'state', 'zip', 'contactName', 'contactPhone', 'contactPhoneExt', 'contactEmail', 'locationNote', 'loadInInfo'];
 
 function serializeVenue(venue) {
-  return { id: venue.id, name: venue.name, ...Object.fromEntries(FIELDS.map((field) => [field, venue[field]])), createdAt: venue.createdAt, updatedAt: venue.updatedAt };
+  return { id: venue.id, name: venue.name, stage: venue.stage ?? null, ...Object.fromEntries(FIELDS.map((field) => [field, venue[field]])), createdAt: venue.createdAt, updatedAt: venue.updatedAt };
 }
 
 router.get('/', asyncHandler(async (req, res) => {
@@ -93,6 +95,11 @@ router.post('/', asyncHandler(async (req, res) => {
   if (!name?.trim()) return res.status(400).json({ error: 'Venue name is required.' });
   const data = { id, accountId: req.membership.accountId, name: name.trim() };
   for (const field of FIELDS) data[field] = req.body?.[field]?.trim() || null;
+  if (req.body?.stage !== undefined) {
+    const stage = sanitizeVenueStage(req.body.stage);
+    if (stage === undefined) return res.status(400).json({ error: 'Enter a valid stage size, shape and audience side.' });
+    data.stage = stage === null ? Prisma.DbNull : stage;
+  }
   const venue = await createWithPreservedId(prisma.venue, data, req.membership.accountId);
   res.status(201).json({ venue: serializeVenue(venue) });
 }));
@@ -107,6 +114,11 @@ router.patch('/:id', asyncHandler(async (req, res) => {
     data.name = req.body.name.trim();
   }
   for (const field of FIELDS) if (req.body?.[field] !== undefined) data[field] = req.body[field]?.trim() || null;
+  if (req.body?.stage !== undefined) {
+    const stage = sanitizeVenueStage(req.body.stage);
+    if (stage === undefined) return res.status(400).json({ error: 'Enter a valid stage size, shape and audience side.' });
+    data.stage = stage === null ? Prisma.DbNull : stage;
+  }
   const venue = await prisma.venue.update({ where: { id: existing.id }, data });
   res.json({ venue: serializeVenue(venue) });
 }));

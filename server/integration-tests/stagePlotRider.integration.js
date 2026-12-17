@@ -119,3 +119,31 @@ test('the advancing checklist is per plot, validated, and cannot be changed acro
   r = await send('PATCH', path, { cookie: cookieA, body: { item: 'inputs', confirmed: false } });
   assert.deepEqual(r.json.advancing, {});
 });
+
+test('a venue can remember a validated stage, clear it, and keeps it private to the account', async () => {
+  await resetAllTables(rawPrisma);
+  const a = await seedTenant(rawPrisma, 'A', 'band_orchestra');
+  const b = await seedTenant(rawPrisma, 'B', 'band_orchestra');
+  const cookieA = await login(a);
+  const cookieB = await login(b);
+  const stage = { width: 24, depth: 16, unit: 'ft', shape: 'thrust', audienceEdge: 'top' };
+
+  const created = await send('POST', '/api/venues', { cookie: cookieA, body: { id: 'ven_stage_1', name: 'The Roxy', stage } });
+  assert.equal(created.status, 201, JSON.stringify(created.json));
+  assert.deepEqual(created.json.venue.stage, stage);
+
+  for (const bad of [{ ...stage, width: 0 }, { ...stage, unit: 'miles' }, { ...stage, shape: 'blob' }, { ...stage, audienceEdge: 'sideways' }, { ...stage, depth: 99999 }, 'big']) {
+    const r = await send('PATCH', '/api/venues/ven_stage_1', { cookie: cookieA, body: { stage: bad } });
+    assert.equal(r.status, 400, JSON.stringify(bad));
+  }
+  // Unrelated edits leave the stage alone.
+  const renamed = await send('PATCH', '/api/venues/ven_stage_1', { cookie: cookieA, body: { city: 'LA' } });
+  assert.deepEqual(renamed.json.venue.stage, stage);
+
+  assert.equal((await send('PATCH', '/api/venues/ven_stage_1', { cookie: cookieB, body: { stage: { ...stage, width: 5 } } })).status, 404);
+
+  const cleared = await send('PATCH', '/api/venues/ven_stage_1', { cookie: cookieA, body: { stage: null } });
+  assert.equal(cleared.status, 200);
+  assert.equal(cleared.json.venue.stage, null);
+});
+

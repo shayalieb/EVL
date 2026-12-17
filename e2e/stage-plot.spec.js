@@ -823,3 +823,39 @@ test.describe('api validation and access control', () => {
     expect(blank.status()).toBe(400);
   });
 });
+
+test.describe('venue-saved stages', () => {
+  test('a stage saved to a venue is offered to the next plot at that venue', async ({ page }) => {
+    await signIn(page);
+    const venueName = `Stage Venue ${Date.now().toString(36)}`;
+    const make = async () => {
+      eventCounter += 1;
+      const id = `e2e-stagevenue-${Date.now().toString(36)}-${eventCounter}`;
+      const res = await page.request.post(`${API}/events`, { data: { id, name: `Venue Gig ${eventCounter}`, eventDate: '2027-03-04', venue: { name: venueName } } });
+      expect(res.status(), await res.text()).toBeLessThan(300);
+      return id;
+    };
+    const first = await make();
+    await openEditor(page, first, { keepSetupCard: true });
+    await expect(page.getByTestId('stage-setup-use-venue-button')).toHaveCount(0);
+    await page.getByTestId('stage-setup-shape-thrust').click();
+    await page.getByTestId('stage-setup-audience-top').click();
+    await page.getByTestId('stage-setup-preset-festival').click();
+    await page.getByTestId('stage-setup-apply-button').click();
+    await page.getByTestId('stageplot-stage-button').click();
+    await page.getByTestId('stage-save-to-venue-button').click();
+    await expect(page.getByTestId('stage-venue-block')).toContainText('This plot matches the saved stage');
+
+    const venues = await (await page.request.get(`${API}/venues?search=${encodeURIComponent(venueName)}`)).json();
+    expect(venues.venues[0].stage).toMatchObject({ width: 40, depth: 32, unit: 'ft', shape: 'thrust', audienceEdge: 'top' });
+
+    const second = await make();
+    await openEditor(page, second, { keepSetupCard: true });
+    await page.getByTestId('stage-setup-use-venue-button').click();
+    await expect(page.getByTestId('stage-setup-card')).toBeHidden();
+    await waitForAutosave(page);
+    const scene = (await getPlot(page, second)).pages[0].scene;
+    expect(scene.stage).toMatchObject({ width: 40, depth: 32, shape: 'thrust', audienceEdge: 'top', configured: true });
+  });
+});
+

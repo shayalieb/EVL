@@ -74,7 +74,7 @@ function isTypingTarget(el) {
 // so deleting a page right after placing an icon on it could race a save
 // that hasn't landed yet, leaving that icon's channel un-cleaned. Flushing
 // on demand before the delete request closes that window.
-const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ onSavePage, page, onSaved, selectedElementId, onSelectElement, onElementDeleted, onElementAdded, onCreateChannels, elementNumbers, elementContent, onUpdateElementContent }, ref) {
+const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onSavePage, page, onSaved, selectedElementId, onSelectElement, onElementDeleted, onElementAdded, onCreateChannels, elementNumbers, elementContent, onUpdateElementContent }, ref) {
   const { showToast } = useToast();
   const initialScene = initialSceneForPage(page);
   const { scene, apply, replaceCurrent, undo, redo, canUndo, canRedo } = useUndoRedo(initialScene);
@@ -533,6 +533,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ onSavePage
       {showStageSetup && (
         <StageSetupCard
           scene={scene}
+          venue={venue}
           onApply={(updater) => { apply(updater); setTimeout(() => canvasApiRef.current?.fitToStage?.(), 150); }}
           onSkip={() => apply((s) => ({ ...s, stage: { ...stageDefinition(s), configured: true } }))}
         />
@@ -707,7 +708,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ onSavePage
             <h3 className="text-sm font-bold text-slate-800">Stage setup</h3>
             <button type="button" onClick={() => setStagePanelOpen(false)} data-testid="stageplot-stage-panel-close-button" aria-label="Close stage setup" className="rounded p-1 text-slate-400 hover:text-slate-600">✕</button>
           </div>
-          <StageDefinitionPanel scene={scene} onChange={apply} />
+          <StageDefinitionPanel scene={scene} onChange={apply} venue={venue} />
         </aside>
       )}
 

@@ -1715,6 +1715,9 @@ model Venue {
   contactEmail    String?
   locationNote    String? @db.Text
   loadInInfo      String? @db.Text
+  // The stage this venue has, so a stage plot for a show here starts correct:
+  // { width, depth, unit: ft|m|in, shape, audienceEdge, note? }. Null = not saved.
+  stage           Json?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

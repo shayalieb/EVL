@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { applyStageToScene, describeStage, sameStage, stageFromScene } from '../lib/venueStage';
 import { STAGE_PRESETS, convertStageUnits, stageDefinition } from '../lib/canvasEngine/stageGeometry';
 
 // The handful of terms a plot actually leans on. Directions are always from the performer facing the audience.
@@ -23,7 +24,37 @@ function positive(value, fallback = 1) {
   return Math.max(0.25, Number(value) || fallback);
 }
 
-export default function StageDefinitionPanel({ scene, onChange }) {
+// Remembers a venue's stage so the next show there starts correct. `venue` = { name, stage, canSave, onSave }.
+function VenueStageBlock({ scene, onChange, venue }) {
+  const [saving, setSaving] = useState(false);
+  const current = stageFromScene(scene);
+  const matches = sameStage(current, venue.stage);
+
+  async function save() {
+    setSaving(true);
+    try { await venue.onSave(current); } finally { setSaving(false); }
+  }
+
+  return (
+    <div className="rounded border border-emerald-200 bg-emerald-50 p-2 text-[11px] text-emerald-900" data-testid="stage-venue-block">
+      <div className="font-semibold">{venue.name}</div>
+      {venue.stage ? <div className="mt-0.5">Saved stage: {describeStage(venue.stage)}</div> : <div className="mt-0.5">No stage saved for this venue yet.</div>}
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {venue.stage && !matches && (
+          <button type="button" onClick={() => onChange((s) => applyStageToScene(s, venue.stage))} data-testid="stage-use-venue-button" className="rounded border border-emerald-300 bg-white px-2 py-1 font-semibold text-emerald-700 hover:bg-emerald-100">Use the saved stage</button>
+        )}
+        {venue.canSave && !matches && (
+          <button type="button" onClick={save} disabled={saving} data-testid="stage-save-to-venue-button" className="rounded bg-emerald-600 px-2 py-1 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
+            {saving ? 'Saving…' : venue.stage ? 'Update the venue\'s stage' : 'Save this stage to the venue'}
+          </button>
+        )}
+        {matches && <span className="font-semibold text-emerald-700">This plot matches the saved stage.</span>}
+      </div>
+    </div>
+  );
+}
+
+export default function StageDefinitionPanel({ scene, onChange, venue }) {
   const [backgroundError, setBackgroundError] = useState('');
   const stage = stageDefinition(scene);
   const zones = scene.zones || [];
@@ -77,6 +108,7 @@ export default function StageDefinitionPanel({ scene, onChange }) {
 
   return (
     <div className="space-y-4" data-testid="stage-definition-panel">
+      {venue && <VenueStageBlock scene={scene} onChange={onChange} venue={venue} />}
       <div>
         <div className="text-xs font-semibold text-slate-600 mb-2">Stage</div>
         <select

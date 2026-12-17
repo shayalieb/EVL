@@ -51,9 +51,28 @@ export default function StagePlotEditorPage({ onClose } = {}) {
   const { eventId } = useParams();
   const isModal = !!onClose;
   const { currentUser } = useAuth();
-  const { contractors, stagePlotLibrary, refreshStagePlotLibrary, saveStagePlotToLibrary } = useData();
+  const { contractors, stagePlotLibrary, refreshStagePlotLibrary, saveStagePlotToLibrary, searchVenues, addVenue, updateVenue } = useData();
   const { showToast } = useToast();
   const [event, setEvent] = useState(null);
+  const [savedVenue, setSavedVenue] = useState(null);
+  const venueName = (event?.venue?.name || '').trim();
+  // The address book entry for this event's venue (matched by name), which may remember a stage.
+  useEffect(() => {
+    let cancelled = false;
+    setSavedVenue(null);
+    if (!venueName) return undefined;
+    searchVenues(venueName).then((items) => {
+      if (!cancelled) setSavedVenue(items.find((v) => v.name.trim().toLowerCase() === venueName.toLowerCase()) || null);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [venueName, searchVenues]);
+
+  const handleSaveVenueStage = useCallback(async (stage) => {
+    const record = savedVenue
+      ? await updateVenue(savedVenue.id, { stage })
+      : await addVenue({ ...(event?.venue || {}), name: venueName, stage });
+    setSavedVenue(record);
+  }, [savedVenue, updateVenue, addVenue, event, venueName]);
   const [plot, setPlot] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [activePageId, setActivePageId] = useState(null);
@@ -504,6 +523,7 @@ export default function StagePlotEditorPage({ onClose } = {}) {
           <StagePlotPageEditor
             ref={pageEditorRef}
             key={activePage.id}
+            venue={venueName ? { name: venueName, stage: savedVenue?.stage || null, canSave: true, onSave: handleSaveVenueStage } : null}
             onSavePage={(pageId, patch) => saveStagePlotPage(eventId, pageId, patch)}
             onCreateChannels={handleCreateChannels}
             page={activePage}

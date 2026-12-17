@@ -9,6 +9,7 @@ const labelClass = 'block text-xs font-semibold text-slate-500 mb-1';
 const emptyForm = {
   name: '', address1: '', address2: '', city: '', state: '', zip: '',
   contactName: '', contactPhone: '', contactPhoneExt: '', contactEmail: '', locationNote: '', loadInInfo: '',
+  stageWidth: '', stageDepth: '', stageUnit: 'ft', stageShape: 'rectangle', stageAudienceEdge: 'bottom',
 };
 
 // Editing/deleting a saved venue here never touches past bookings/events —
@@ -35,6 +36,11 @@ export default function VenueModal({ open, onClose, venue, onSaved }) {
         contactEmail: venue.contactEmail || '',
         locationNote: venue.locationNote || '',
         loadInInfo: venue.loadInInfo || '',
+        stageWidth: venue.stage ? String(venue.stage.width) : '',
+        stageDepth: venue.stage ? String(venue.stage.depth) : '',
+        stageUnit: venue.stage?.unit || 'ft',
+        stageShape: venue.stage?.shape || 'rectangle',
+        stageAudienceEdge: venue.stage?.audienceEdge || 'bottom',
       } : emptyForm);
       setError('');
     }
@@ -50,8 +56,16 @@ export default function VenueModal({ open, onClose, venue, onSaved }) {
       setError('Venue name is required.');
       return;
     }
+    const { stageWidth, stageDepth, stageUnit, stageShape, stageAudienceEdge, ...fields } = form;
+    const hasStage = stageWidth !== '' || stageDepth !== '';
+    if (hasStage && !(Number(stageWidth) > 0 && Number(stageDepth) > 0)) {
+      setError('Enter both a stage width and depth, or clear both.');
+      return;
+    }
+    const stage = hasStage ? { width: Number(stageWidth), depth: Number(stageDepth), unit: stageUnit, shape: stageShape, audienceEdge: stageAudienceEdge } : null;
     try {
-      const record = venue ? await updateVenue(venue.id, form) : await addVenue(form);
+      const payload = { ...fields, ...(hasStage || venue?.stage ? { stage } : {}) };
+      const record = venue ? await updateVenue(venue.id, payload) : await addVenue(payload);
       onSaved?.(record);
       onClose();
     } catch (saveError) {
@@ -148,6 +162,38 @@ export default function VenueModal({ open, onClose, venue, onSaved }) {
             className={inputClass}
           />
         </div>
+
+        <fieldset className="rounded-lg border border-slate-200 p-3">
+          <legend className="px-1 text-xs font-semibold text-slate-500">Stage (optional, used to start stage plots here)</legend>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <div>
+              <label className={labelClass}>Width</label>
+              <input type="number" min="0" step="any" value={form.stageWidth} onChange={(e) => update('stageWidth', e.target.value)} data-testid="venue-modal-stage-width-input" className={inputClass} />
+            </div>
+            <div>
+              <label className={labelClass}>Depth</label>
+              <input type="number" min="0" step="any" value={form.stageDepth} onChange={(e) => update('stageDepth', e.target.value)} data-testid="venue-modal-stage-depth-input" className={inputClass} />
+            </div>
+            <div>
+              <label className={labelClass}>Unit</label>
+              <select value={form.stageUnit} onChange={(e) => update('stageUnit', e.target.value)} data-testid="venue-modal-stage-unit-select" className={inputClass}>
+                <option value="ft">ft</option><option value="m">m</option><option value="in">in</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelClass}>Shape</label>
+              <select value={form.stageShape} onChange={(e) => update('stageShape', e.target.value)} data-testid="venue-modal-stage-shape-select" className={inputClass}>
+                <option value="rectangle">Rectangle</option><option value="rounded">Rounded</option><option value="thrust">Thrust</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelClass}>Audience</label>
+              <select value={form.stageAudienceEdge} onChange={(e) => update('stageAudienceEdge', e.target.value)} data-testid="venue-modal-stage-audience-select" className={inputClass}>
+                <option value="bottom">Bottom</option><option value="top">Top</option><option value="left">Left</option><option value="right">Right</option>
+              </select>
+            </div>
+          </div>
+        </fieldset>
 
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} data-testid="venue-modal-cancel-button" className="px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
