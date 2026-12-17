@@ -997,3 +997,29 @@ test.describe('changeover', () => {
   });
 });
 
+test.describe('3D view', () => {
+  test('opens an orbitable 3D view of the saved page and switches camera views', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await placeVocalMic(page);
+    await page.getByTestId('stageplot-stage-button').click();
+    await page.getByTestId('stage-add-riser-button').click();
+    await page.getByTestId('stage-add-seating-select').selectOption('rows');
+    await page.getByTestId('stageplot-stage-panel-close-button').click();
+    await page.getByTestId('stageplot-3d-button').click();
+    await expect(page.getByTestId('stageplot-3d-canvas')).toBeVisible({ timeout: 15000 });
+    for (const view of ['top', 'side', 'angle', 'audience']) await page.getByTestId(`stageplot-3d-view-${view}`).click();
+    await page.screenshot({ path: '/private/tmp/claude-501/s/847398269942/scratchpad/3d.png' });
+    // The canvas actually drew something (not a blank page).
+    const drawn = await page.getByTestId('stageplot-3d-canvas').evaluate((canvas) => {
+      const copy = document.createElement('canvas'); copy.width = canvas.width; copy.height = canvas.height;
+      const ctx = copy.getContext('2d'); ctx.drawImage(canvas, 0, 0);
+      const data = ctx.getImageData(0, 0, copy.width, copy.height).data;
+      let different = 0; for (let i = 4; i < data.length; i += 4 * 97) if (data[i] !== data[0] || data[i + 1] !== data[1]) different += 1;
+      return different;
+    });
+    expect(drawn).toBeGreaterThan(20);
+  });
+});
+

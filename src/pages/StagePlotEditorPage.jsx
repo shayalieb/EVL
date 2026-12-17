@@ -21,6 +21,7 @@ import StagePlotReadiness from '../components/StagePlotReadiness';
 import StagePlotAdvancing from '../components/StagePlotAdvancing';
 import StagePlotRiderNotes from '../components/StagePlotRiderNotes';
 import StagePlotChangeoverModal from '../components/StagePlotChangeoverModal';
+import StagePlot3DModal from '../components/StagePlot3DModal';
 import StagePlotMonitorMixes from '../components/StagePlotMonitorMixes';
 import StagePlotShareModal from '../components/StagePlotShareModal';
 import StagePlotEmailModal from '../components/StagePlotEmailModal';
@@ -58,6 +59,7 @@ export default function StagePlotEditorPage({ onClose } = {}) {
   const [event, setEvent] = useState(null);
   const [savedVenue, setSavedVenue] = useState(null);
   const [changeoverOpen, setChangeoverOpen] = useState(false);
+  const [view3d, setView3d] = useState(null);
   const venueName = (event?.venue?.name || '').trim();
   // The address book entry for this event's venue (matched by name), which may remember a stage.
   useEffect(() => {
@@ -147,6 +149,13 @@ export default function StagePlotEditorPage({ onClose } = {}) {
 
   function handlePageSaved(pageId, patch) {
     setPlot((prev) => (prev ? { ...prev, pages: prev.pages.map((pg) => (pg.id === pageId ? { ...pg, ...patch } : pg)) } : prev));
+  }
+
+  // The 3D view draws the saved page, so save pending canvas changes first and it always matches the plot on screen.
+  async function handleOpen3d() {
+    const latest = await flushActivePage();
+    const page = latest?.pages?.find((item) => item.id === activePageId);
+    if (page) setView3d({ scene: page.scene, name: page.name });
   }
 
   async function flushActivePage() {
@@ -452,6 +461,9 @@ export default function StagePlotEditorPage({ onClose } = {}) {
           >
             Save to Library
           </button>
+          <button type="button" onClick={handleOpen3d} data-testid="stageplot-3d-button" title="See the stage in 3D" className="px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold">
+            3D view
+          </button>
           {sortedPages.length > 1 && (
             <button type="button" onClick={() => setChangeoverOpen(true)} data-testid="stageplot-changeover-button" title="What changes between two pages: strike, set and move" className="px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold">
               Changeover
@@ -497,6 +509,7 @@ export default function StagePlotEditorPage({ onClose } = {}) {
         </div>
       </div>
 
+      <StagePlot3DModal open={!!view3d} onClose={() => setView3d(null)} scene={view3d?.scene} pageName={view3d?.name} />
       <StagePlotChangeoverModal open={changeoverOpen} onClose={() => setChangeoverOpen(false)} pages={sortedPages} />
       <StagePlotShareModal open={shareModalOpen} onClose={() => setShareModalOpen(false)} eventId={eventId} onRestored={handleRevisionRestored} />
 

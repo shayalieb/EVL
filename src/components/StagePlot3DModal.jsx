@@ -1,0 +1,211 @@
+import { useEffect, useRef, useState } from 'react';
+import Modal from './ui/Modal';
+import { STAGE_PLOT_ICONS } from '../lib/canvasEngine/stagePlotIcons';
+import { build3dModel } from '../lib/stagePlot3d';
+
+const VIEWS = [
+  { id: 'audience', label: 'Audience view' },
+  { id: 'angle', label: '3/4 view' },
+  { id: 'top', label: 'Top down' },
+  { id: 'side', label: 'Side' },
+];
+
+function labelSprite(THREE, text, { size = 1, color = '#0f172a' } = {}) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.font = 'bold 26px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillRect(0, 8, 256, 48);
+  ctx.fillStyle = color; ctx.fillText(text.slice(0, 22), 128, 33);
+  const texture = new THREE.CanvasTexture(canvas);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false, transparent: true }));
+  sprite.scale.set(6.4 * size, 1.6 * size, 1);
+  sprite.renderOrder = 10;
+  return sprite;
+}
+
+function iconTexture(THREE, svg, onLoad) {
+  const texture = new THREE.Texture();
+  const image = new window.Image();
+  image.onload = () => { texture.image = image; texture.colorSpace = THREE.SRGBColorSpace; texture.needsUpdate = true; onLoad(); };
+  const sized = svg.replace('<svg ', '<svg width="128" height="128" ');
+  image.src = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(sized)))}`;
+  return texture;
+}
+
+// An orbitable 3D view of one page: the stage deck and its shape, raised levels, every placed item as a block with
+// its icon on top, and the audience seating. It reads the saved scene, so it is always the plot as drawn.
+async function mountScene(container, scene, handle) {
+  const THREE = await import('three');
+  const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
+  const model = build3dModel(scene, STAGE_PLOT_ICONS);
+  const width = container.clientWidth || 800; const height = container.clientHeight || 520;
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(width, height);
+  container.appendChild(renderer.domElement);
+  renderer.domElement.style.touchAction = 'none';
+  renderer.domElement.setAttribute('data-testid', 'stageplot-3d-canvas');
+
+  const world = new THREE.Scene();
+  world.background = new THREE.Color('#f8fafc');
+  world.add(new THREE.AmbientLight('#ffffff', 1.1));
+  const sun = new THREE.DirectionalLight('#ffffff', 1.4);
+  sun.position.set(model.width, model.width * 1.2, -model.depth);
+  world.add(sun);
+
+  const stageBox = (w, d, h, x, z, base, color, opacity = 1) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, transparent: opacity < 1, opacity, roughness: 0.8 }));
+    mesh.position.set(x + w / 2, base + h / 2, z + d / 2);
+    world.add(mesh);
+    return mesh;
+  };
+  const edges = (mesh) => { const line = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), new THREE.LineBasicMaterial({ color: '#334155' })); mesh.add(line); };
+
+  const span = Math.max(model.width, model.depth);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(span * 6, span * 6), new THREE.MeshStandardMaterial({ color: '#e2e8f0' }));
+  ground.rotation.x = -Math.PI / 2; ground.position.set(model.width / 2, -0.02, model.depth / 2);
+  world.add(ground);
+
+  if (model.outline) {
+    const shape = new THREE.Shape(model.outline.map(([x, z]) => new THREE.Vector2(x, -z)));
+    const deck = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: model.deck, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.9 }));
+    deck.rotation.x = -Math.PI / 2;
+    world.add(deck); edges(deck);
+  } else {
+    edges(stageBox(model.width, model.depth, model.deck, 0, 0, 0, '#f1f5f9'));
+    if (model.thrust) edges(stageBox(model.thrust.width, model.thrust.depth, model.deck, model.thrust.x, model.thrust.z, 0, '#f1f5f9'));
+  }
+  for (const level of model.levels) {
+    edges(stageBox(level.width, level.depth, level.height, level.x, level.z, model.deck, level.color));
+    const tag = labelSprite(THREE, `${level.name} +${level.height} ${model.unit}`, { size: 0.9 * model.perFoot, color: '#4338ca' });
+    tag.position.set(level.x + level.width / 2, model.deck + level.height + 1.2 * model.perFoot, level.z + level.depth / 2);
+    world.add(tag);
+  }
+
+  const textures = [];
+  const requestRender = () => handle.render?.();
+  for (const item of model.items) {
+    const group = new THREE.Group();
+    group.position.set(item.x, item.base, item.z);
+    group.rotation.y = -(item.rotation * Math.PI) / 180;
+    const block = new THREE.Mesh(new THREE.BoxGeometry(item.width, item.height, item.depth), new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.7 }));
+    block.position.y = item.height / 2;
+    group.add(block); edges(block);
+    if (item.svg) {
+      const texture = iconTexture(THREE, item.svg, requestRender);
+      textures.push(texture);
+      const top = new THREE.Mesh(new THREE.PlaneGeometry(item.width, item.depth), new THREE.MeshBasicMaterial({ map: texture, transparent: true }));
+      top.rotation.x = -Math.PI / 2; top.position.y = item.height + 0.02;
+      group.add(top);
+    }
+    world.add(group);
+    if (item.name) {
+      const tag = labelSprite(THREE, item.name, { size: 0.7 * model.perFoot });
+      tag.position.set(item.x, item.base + item.height + 0.9 * model.perFoot, item.z);
+      world.add(tag);
+    }
+  }
+
+  const seatMaterial = new THREE.MeshStandardMaterial({ color: '#64748b' });
+  for (const section of model.seating) {
+    if (section.seats.length) {
+      const size = section.seatSize; const seatHeight = 1.6 * model.perFoot;
+      const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(size, seatHeight, size), seatMaterial, section.seats.length);
+      const matrix = new THREE.Matrix4();
+      section.seats.forEach((seat, index) => { matrix.setPosition(seat.x, seatHeight / 2, seat.z); mesh.setMatrixAt(index, matrix); });
+      world.add(mesh);
+    }
+    for (const table of section.tables) {
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(table.radius, table.radius, 0.2 * model.perFoot, 24), new THREE.MeshStandardMaterial({ color: '#cbd5e1' }));
+      top.position.set(table.x, 2.5 * model.perFoot, table.z);
+      world.add(top);
+    }
+    if (section.kind === 'standing') {
+      const area = new THREE.Mesh(new THREE.PlaneGeometry(section.box.width, section.box.depth), new THREE.MeshBasicMaterial({ color: '#fde68a' }));
+      area.rotation.x = -Math.PI / 2; area.position.set(section.box.x + section.box.width / 2, 0.02, section.box.z + section.box.depth / 2);
+      world.add(area);
+    }
+    const tag = labelSprite(THREE, section.name, { size: 0.9 * model.perFoot, color: '#334155' });
+    tag.position.set(section.box.x + section.box.width / 2, 4 * model.perFoot, section.box.z + section.box.depth / 2);
+    world.add(tag);
+  }
+  const audienceTag = labelSprite(THREE, 'AUDIENCE', { size: 1.2 * model.perFoot, color: '#4338ca' });
+  audienceTag.position.set(model.width / 2 + model.audience.x * (model.width / 2 + 3), 0.5, model.depth / 2 + model.audience.z * (model.depth / 2 + 3));
+  world.add(audienceTag);
+
+  const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, span * 40);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.set(model.width / 2, 1, model.depth / 2);
+  controls.enableDamping = false;
+  controls.maxPolarAngle = Math.PI / 2 - 0.02;
+
+  const centre = { x: model.width / 2, z: model.depth / 2 };
+  const place = (distance, elevation, rotateBy = 0) => {
+    const a = model.audience;
+    const base = Math.atan2(a.x, a.z) + rotateBy;
+    camera.position.set(centre.x + Math.sin(base) * distance * Math.cos(elevation), distance * Math.sin(elevation), centre.z + Math.cos(base) * distance * Math.cos(elevation));
+    controls.target.set(centre.x, 1, centre.z);
+    camera.lookAt(controls.target);
+    controls.update();
+  };
+  handle.setView = (view) => {
+    const reach = span * 1.35;
+    if (view === 'top') place(reach * 1.5, Math.PI / 2 - 0.05);
+    else if (view === 'side') place(reach * 1.2, 0.12, Math.PI / 2);
+    else if (view === 'angle') place(reach * 1.3, 0.6, Math.PI / 5);
+    else place(reach * 1.1, 0.35);
+    handle.render();
+  };
+  handle.render = () => renderer.render(world, camera);
+  controls.addEventListener('change', handle.render);
+  const onResize = () => {
+    const w = container.clientWidth; const h = container.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); handle.render();
+  };
+  window.addEventListener('resize', onResize);
+  handle.setView('audience');
+  handle.dispose = () => {
+    window.removeEventListener('resize', onResize);
+    controls.dispose();
+    textures.forEach((texture) => texture.dispose());
+    world.traverse((object) => { object.geometry?.dispose?.(); const material = object.material; if (Array.isArray(material)) material.forEach((m) => m.dispose?.()); else material?.dispose?.(); });
+    renderer.dispose();
+    renderer.domElement.remove();
+  };
+}
+
+export default function StagePlot3DModal({ open, onClose, scene, pageName }) {
+  const containerRef = useRef(null);
+  const handleRef = useRef({});
+  const [view, setView] = useState('audience');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!open || !scene) return undefined;
+    const handle = handleRef.current;
+    let cancelled = false;
+    setError(''); setView('audience');
+    // The modal's own layout has to exist before the renderer measures it.
+    const timer = setTimeout(() => {
+      if (cancelled || !containerRef.current) return;
+      mountScene(containerRef.current, scene, handle).catch((err) => { if (!cancelled) setError(err?.message?.includes('WebGL') ? 'This browser could not start 3D graphics.' : 'The 3D view could not be drawn.'); });
+    }, 0);
+    return () => { cancelled = true; clearTimeout(timer); handle.dispose?.(); handle.dispose = null; handle.render = null; };
+  }, [open, scene]);
+
+  return (
+    <Modal open={open} onClose={onClose} title={`3D view${pageName ? ` — ${pageName}` : ''}`} widthClass="max-w-5xl" guardUnsaved={false}>
+      <div data-testid="stageplot-3d">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          {VIEWS.map((item) => (
+            <button key={item.id} type="button" onClick={() => { setView(item.id); handleRef.current.setView?.(item.id); }} data-testid={`stageplot-3d-view-${item.id}`} className={`rounded-full border px-3 py-1 text-xs font-semibold ${view === item.id ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-600'}`}>{item.label}</button>
+          ))}
+          <span className="text-xs text-slate-400">Drag to turn, scroll or pinch to zoom. Heights are typical for each kind of gear.</span>
+        </div>
+        {error ? <p className="rounded-lg bg-slate-50 p-8 text-center text-sm text-slate-500" data-testid="stageplot-3d-error">{error}</p> : <div ref={containerRef} className="h-[60vh] min-h-[320px] w-full overflow-hidden rounded-lg border border-slate-200" />}
+      </div>
+    </Modal>
+  );
+}

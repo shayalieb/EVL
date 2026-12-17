@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { build3dModel, itemHeightFt } from '../../src/lib/stagePlot3d.js';
+
+const scene = (extra = {}) => ({ unit: 'ft', scalePxPerUnit: 20, stage: { width: 40, depth: 24, x: 48, y: 58, audienceEdge: 'bottom', shape: 'rectangle' }, elements: [], zones: [], seating: [], ...extra });
+const icons = { amp: { label: 'Guitar Amp', category: 'Amps' }, mic: { label: 'Mic', category: 'Mics' } };
+
+test('items are placed in stage units from the stage corner and lifted onto risers', () => {
+  const model = build3dModel(scene({
+    zones: [{ id: 'z', name: 'Drum riser', x: 10, y: 4, width: 8, depth: 6, height: 2 }],
+    elements: [{ id: 'a', iconId: 'amp', x: 48 + 14 * 20, y: 58 + 7 * 20, rotation: 90, realWidth: 2, realDepth: 1 }, { id: 'b', iconId: 'mic', x: 48 + 30 * 20, y: 58 + 10 * 20 }],
+  }), icons);
+  assert.equal(model.items[0].x, 14);
+  assert.equal(model.items[0].z, 7);
+  assert.equal(model.items[0].base, 3 + 2, 'deck plus riser');
+  assert.equal(model.items[1].base, 3, 'deck only');
+  assert.equal(model.items[0].width, 2);
+  assert.deepEqual(model.audience, { x: 0, z: 1 });
+});
+
+test('heights come from the icon, in the scene unit', () => {
+  assert.equal(itemHeightFt(icons.amp, 'amp'), 3);
+  assert.equal(itemHeightFt({ category: 'Amps' }, 'stage-wedge'), 1.5);
+  assert.equal(itemHeightFt(undefined, 'unknown'), 2);
+  const metric = build3dModel(scene({ unit: 'm', elements: [{ id: 'a', iconId: 'amp', x: 100, y: 100 }] }), icons);
+  assert.ok(Math.abs(metric.items[0].height - 3 / 3.28084) < 1e-6);
+});
+
+test('outline shapes and seating come through for drawing', () => {
+  const round = build3dModel(scene({ stage: { width: 40, depth: 24, x: 48, y: 58, audienceEdge: 'bottom', shape: 'circle' } }));
+  assert.ok(round.outline.length > 20);
+  const seated = build3dModel(scene({ seating: [{ id: 's', kind: 'rows', name: 'Orch', rows: 2, seatsPerRow: 3, x: 0, y: 28 }] }));
+  assert.equal(seated.seating[0].seats.length, 6);
+  assert.equal(build3dModel(scene({ stage: { width: 40, depth: 24, x: 48, y: 58, audienceEdge: 'bottom', shape: 'thrust' } })).thrust.depth, 24 * 0.18);
+});

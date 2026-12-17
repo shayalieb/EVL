@@ -1,0 +1,64 @@
+import { stagePixelGeometry, stageOutlinePoints } from './canvasEngine/stageGeometry.js';
+import { seatingLayout, seatingPitch } from './canvasEngine/seating.js';
+
+// A plain description of a plot's scene for the 3D view, in the scene's own units: x across the stage, z toward
+// the bottom of the plot, y up. Kept free of any 3D library so it can be tested on its own.
+
+const FEET_PER = { ft: 1, m: 3.28084, in: 1 / 12 };
+const HEIGHT_FT = { Amps: 3, Basses: 3.5, 'Brass & Woodwind': 4, 'DJ & Electronic': 3, Drums: 3, Guitars: 3.5, Keys: 3, Lighting: 8, Mics: 5, 'PA & AV': 3.5, Percussion: 3, Seating: 2.5, Staging: 1, Strings: 3.5, Utility: 1 };
+const HEIGHT_BY_ID = [[/wedge|monitor|fill/, 1.5], [/riser|deck|step|ramp/, 1], [/speaker|stack|sub/, 5], [/stand|boom/, 5], [/di-box|box|pedal/, 0.5]];
+const DECK_FT = 3; // how high a standard stage deck is, for the 3D view
+
+export function itemHeightFt(icon, iconId = '') {
+  const byId = HEIGHT_BY_ID.find(([pattern]) => pattern.test(iconId));
+  return byId ? byId[1] : HEIGHT_FT[icon?.category] || 2;
+}
+
+export function build3dModel(scene, icons = {}) {
+  const geometry = stagePixelGeometry(scene);
+  const scale = geometry.scale;
+  const unit = scene.unit || 'ft';
+  const perFoot = 1 / (FEET_PER[unit] || 1); // units per foot
+  const toUnits = (px) => px / scale;
+  const outlinePx = stageOutlinePoints(geometry);
+  const stageWidth = geometry.width; const stageDepth = geometry.depth;
+  const outline = outlinePx
+    ? outlinePx.reduce((all, value, index) => (index % 2 ? all : [...all, [toUnits(value - geometry.x), toUnits(outlinePx[index + 1] - geometry.y)]]), [])
+    : null;
+  let thrust = null;
+  if (!outline && geometry.shape === 'thrust') {
+    const edge = geometry.audienceEdge;
+    thrust = edge === 'left' || edge === 'right'
+      ? { width: stageWidth * 0.12, depth: stageDepth * 0.3, x: edge === 'left' ? -stageWidth * 0.12 : stageWidth, z: stageDepth * 0.35 }
+      : { width: stageWidth * 0.3, depth: stageDepth * 0.18, x: stageWidth * 0.35, z: edge === 'top' ? -stageDepth * 0.18 : stageDepth };
+  }
+  const deck = DECK_FT * perFoot;
+
+  const levels = (scene.zones || []).filter((zone) => zone.height > 0).map((zone) => ({ name: zone.name || 'Riser', x: zone.x, z: zone.y, width: zone.width, depth: zone.depth, height: zone.height, color: zone.color || '#a5b4fc' }));
+
+  const items = (scene.elements || []).map((element) => {
+    const icon = icons[element.iconId];
+    const linear = !!icon?.linearKind;
+    const width = linear ? Math.max(1, (element.width || 120) / scale) : Math.max(0.5, element.realWidth || (element.width || 56 * (element.scaleX || 1)) / scale);
+    const depth = linear ? 0.6 * perFoot + 0.3 : Math.max(0.5, element.realDepth || (element.height || 56 * (element.scaleY || 1)) / scale);
+    const cx = toUnits(element.x - geometry.x); const cz = toUnits(element.y - geometry.y);
+    // Standing on a riser lifts the item to the riser's top.
+    const onLevel = levels.filter((level) => cx >= level.x && cx <= level.x + level.width && cz >= level.z && cz <= level.z + level.depth).reduce((top, level) => Math.max(top, level.height), 0);
+    return { id: element.id, iconId: element.iconId, name: (element.label || icon?.label || element.iconId || '').trim(), x: cx, z: cz, width, depth, height: itemHeightFt(icon, element.iconId) * perFoot, base: deck + onLevel, rotation: element.rotation || 0, svg: icon?.svg || null };
+  });
+
+  const seating = (scene.seating || []).map((section) => {
+    const layout = seatingLayout(section, scene, geometry);
+    const pitch = seatingPitch(unit);
+    return {
+      kind: section.kind, name: section.name || 'Seating',
+      box: { x: toUnits(layout.box.x - geometry.x), z: toUnits(layout.box.y - geometry.y), width: toUnits(layout.box.width), depth: toUnits(layout.box.height) },
+      seats: layout.seats.map((seat) => ({ x: toUnits(seat.x - geometry.x), z: toUnits(seat.y - geometry.y) })),
+      tables: layout.tables.map((table) => ({ x: toUnits(table.x - geometry.x), z: toUnits(table.y - geometry.y), radius: toUnits(layout.tableRadius), seats: table.seats })),
+      seatSize: pitch.seat * 0.7,
+    };
+  });
+
+  const direction = { bottom: { x: 0, z: 1 }, top: { x: 0, z: -1 }, left: { x: -1, z: 0 }, right: { x: 1, z: 0 } }[geometry.audienceEdge] || { x: 0, z: 1 };
+  return { unit, perFoot, width: stageWidth, depth: stageDepth, deck, outline, thrust, audience: direction, levels, items, seating };
+}
