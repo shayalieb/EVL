@@ -150,7 +150,7 @@ router.post('/from-event/:eventId', asyncHandler(async (req, res) => {
         })),
       },
       backlineItems: {
-        create: plot.backlineItems.map((b) => ({ item: b.item, quantity: b.quantity, providedBy: b.providedBy, notesHtml: b.notesHtml })),
+        create: plot.backlineItems.map((b) => ({ item: b.item, quantity: b.quantity, providedBy: b.providedBy, notesHtml: b.notesHtml, fragile: !!b.fragile })),
       },
     },
     include: { pages: true, channels: true, backlineItems: true },
@@ -349,7 +349,7 @@ router.post('/:id/backline-items', asyncHandler(async (req, res) => {
   if (!canManage(req)) return res.status(403).json({ error: 'Not authorized.' });
   const item = await loadOwnedItem(req.membership.accountId, req.params.id);
   if (!item) return res.status(404).json({ error: 'Saved stage plot not found.' });
-  const { item: name, quantity, providedBy, notesHtml } = req.body || {};
+  const { item: name, quantity, providedBy, notesHtml, fragile } = req.body || {};
   if (!isNonEmptyText(name)) return res.status(400).json({ error: 'item is required.' });
 
   const created = await prisma.stagePlotLibraryBacklineItem.create({
@@ -359,6 +359,7 @@ router.post('/:id/backline-items', asyncHandler(async (req, res) => {
       quantity: Number.isFinite(Number(quantity)) && Number(quantity) > 0 ? Math.trunc(Number(quantity)) : 1,
       providedBy: providedBy || null,
       notesHtml: notesHtml || null,
+      fragile: !!fragile,
     },
   });
   res.status(201).json({ item: created });
@@ -375,13 +376,14 @@ router.patch('/:id/backline-items/:itemId', asyncHandler(async (req, res) => {
   const item = await loadOwnedBacklineItem(req.membership.accountId, req.params.id, req.params.itemId);
   if (!item) return res.status(404).json({ error: 'Backline item not found.' });
 
-  const { item: name, quantity, providedBy, notesHtml } = req.body || {};
+  const { item: name, quantity, providedBy, notesHtml, fragile } = req.body || {};
   if (name !== undefined && !isText(name)) return res.status(400).json({ error: 'item must be a string.' });
   const data = {};
   if (name !== undefined) data.item = name;
   if (quantity !== undefined) data.quantity = Number.isFinite(Number(quantity)) && Number(quantity) > 0 ? Math.trunc(Number(quantity)) : 1;
   if (providedBy !== undefined) data.providedBy = providedBy || null;
   if (notesHtml !== undefined) data.notesHtml = notesHtml || null;
+  if (fragile !== undefined) data.fragile = !!fragile;
 
   const updated = await prisma.stagePlotLibraryBacklineItem.update({ where: { id: item.id }, data });
   res.json({ item: updated });

@@ -1023,3 +1023,27 @@ test.describe('3D view', () => {
   });
 });
 
+test.describe('image export', () => {
+  test('downloads the page as a sharp PNG and as a vector SVG', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await placeVocalMic(page);
+    await waitForAutosave(page);
+
+    const [png] = await Promise.all([page.waitForEvent('download'), page.getByTestId('stageplot-export-png-button').click()]);
+    expect(png.suggestedFilename()).toMatch(/\.png$/);
+    const pngBytes = await (await import('node:fs/promises')).readFile(await png.path());
+    expect([...pngBytes.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    expect(pngBytes.length).toBeGreaterThan(5000);
+
+    const [svg] = await Promise.all([page.waitForEvent('download'), page.getByTestId('stageplot-export-svg-button').click()]);
+    expect(svg.suggestedFilename()).toMatch(/\.svg$/);
+    const markup = (await (await import('node:fs/promises')).readFile(await svg.path())).toString('utf8');
+    expect(markup).toContain('<svg xmlns="http://www.w3.org/2000/svg"');
+    expect(markup).toContain('AUDIENCE / DOWNSTAGE (DS)');
+    expect(markup).toContain('Vocal Mic');
+    expect(markup).not.toMatch(/<script/i);
+  });
+});
+

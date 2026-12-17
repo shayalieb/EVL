@@ -299,6 +299,7 @@ router.post('/:eventId/apply-library/:libraryItemId', asyncHandler(async (req, r
     quantity: item.quantity,
     providedBy: item.providedBy,
     notesHtml: item.notesHtml,
+    fragile: !!item.fragile,
   }));
 
     await Promise.all([
@@ -666,7 +667,7 @@ router.post('/:eventId/channels', asyncHandler(async (req, res) => {
     ...stagePlotAudioData(req.body),
   };
   let channel;
-  for (let attempt = 0; attempt < 5; attempt += 1) {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
     const existing = await prisma.stagePlotChannel.findMany({ where: { stagePlotId: plot.id }, select: { channelNumber: true } });
     const nextChannelNumber = existing.reduce((max, c) => Math.max(max, c.channelNumber), 0) + 1;
     try {
@@ -674,7 +675,10 @@ router.post('/:eventId/channels', asyncHandler(async (req, res) => {
       channel = await prisma.stagePlotChannel.create({ data: { ...data, channelNumber: nextChannelNumber } });
       break;
     } catch (err) {
-      if (err.code !== 'P2002' || attempt === 4) throw err;
+      if (err.code !== 'P2002' || attempt === 9) throw err;
+      // A short random pause so simultaneous requests stop re-reading the same maximum in lockstep.
+      // eslint-disable-next-line no-await-in-loop
+      await new Promise((resolve) => { setTimeout(resolve, Math.random() * 25 * (attempt + 1)); });
     }
   }
   res.status(201).json({ channel });

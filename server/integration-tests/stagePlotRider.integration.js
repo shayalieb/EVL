@@ -198,3 +198,26 @@ test('rider details: split/talkback, fragile backline, hospitality notes and adv
   assert.equal(await rawPrisma.reminder.count({ where: { accountId: a.account.id, relatedId: plot.eventId } }), 0);
   assert.equal(r.json.advancing.dueDates.plot, undefined);
 });
+
+test('saving a plot to the library and applying it elsewhere keeps split, talkback and fragile flags', async () => {
+  await resetAllTables(prisma);
+  const a = await seedTenant(rawPrisma, 'A', 'band_orchestra');
+  const cookie = await login(a);
+  const sourceEvent = await rawPrisma.event.findFirst({ where: { accountId: a.account.id } });
+  const targetEvent = await rawPrisma.event.create({ data: { id: 'lib-target-event', accountId: a.account.id, name: 'Target', eventDate: '2027-03-03' } });
+  const source = `/api/stage-plots/${encodeURIComponent(sourceEvent.id)}`;
+  assert.equal((await send('GET', source, { cookie })).status, 200);
+  await send('POST', `${source}/channels`, { cookie, body: { source: 'Kick', splitTo: 'FOH + record', talkback: 'IEM talkback' } });
+  await send('POST', `${source}/backline-items`, { cookie, body: { item: 'Rhodes', fragile: true } });
+
+  const saved = await send('POST', `/api/stage-plot-library/from-event/${encodeURIComponent(sourceEvent.id)}`, { cookie, body: { name: 'Template' } });
+  assert.equal(saved.status, 201, JSON.stringify(saved.json));
+  const libraryId = saved.json.stagePlot.id;
+
+  const applied = await send('POST', `/api/stage-plots/${encodeURIComponent(targetEvent.id)}/apply-library/${libraryId}`, { cookie, body: {} });
+  assert.equal(applied.status, 200, JSON.stringify(applied.json));
+  const target = await send('GET', `/api/stage-plots/${encodeURIComponent(targetEvent.id)}`, { cookie });
+  assert.equal(target.json.stagePlot.channels.find((c) => c.source === 'Kick').splitTo, 'FOH + record');
+  assert.equal(target.json.stagePlot.channels.find((c) => c.source === 'Kick').talkback, 'IEM talkback');
+  assert.equal(target.json.stagePlot.backlineItems.find((i) => i.item === 'Rhodes').fragile, true);
+});

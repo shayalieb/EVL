@@ -22,6 +22,8 @@ import StagePlotAdvancing from '../components/StagePlotAdvancing';
 import StagePlotRiderNotes from '../components/StagePlotRiderNotes';
 import StagePlotChangeoverModal from '../components/StagePlotChangeoverModal';
 import StagePlot3DModal from '../components/StagePlot3DModal';
+import { buildStagePlotSvg } from '../lib/stagePlotSvg';
+import { STAGE_PLOT_ICONS } from '../lib/canvasEngine/stagePlotIcons';
 import StagePlotMonitorMixes from '../components/StagePlotMonitorMixes';
 import StagePlotShareModal from '../components/StagePlotShareModal';
 import StagePlotEmailModal from '../components/StagePlotEmailModal';
@@ -152,6 +154,30 @@ export default function StagePlotEditorPage({ onClose } = {}) {
   }
 
   // The 3D view draws the saved page, so save pending canvas changes first and it always matches the plot on screen.
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url; link.download = filename;
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  const imageName = (extension) => `${(event?.name || 'Stage-Plot').replace(/[^a-z0-9]+/gi, '-')}-${(activePage?.name || 'Page').replace(/[^a-z0-9]+/gi, '-')}.${extension}`;
+
+  async function handleExportImage(kind) {
+    const latest = await flushActivePage();
+    const page = latest?.pages?.find((item) => item.id === activePageId);
+    if (!page) return;
+    if (kind === 'png') {
+      const dataUrl = pageEditorRef.current?.exportPng?.();
+      if (!dataUrl) { showToast('The plot is not ready to export yet.', 'error'); return; }
+      downloadBlob(await (await fetch(dataUrl)).blob(), imageName('png'));
+    } else {
+      const svg = buildStagePlotSvg(page.scene, { icons: STAGE_PLOT_ICONS, elementNumbers, title: `${event?.name || 'Stage Plot'} — ${page.name}` });
+      downloadBlob(new Blob([svg], { type: 'image/svg+xml' }), imageName('svg'));
+    }
+  }
+
   async function handleOpen3d() {
     const latest = await flushActivePage();
     const page = latest?.pages?.find((item) => item.id === activePageId);
@@ -461,6 +487,8 @@ export default function StagePlotEditorPage({ onClose } = {}) {
           >
             Save to Library
           </button>
+          <button type="button" onClick={() => handleExportImage('png')} data-testid="stageplot-export-png-button" title="Download this page as a sharp PNG image" className="px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold">PNG</button>
+          <button type="button" onClick={() => handleExportImage('svg')} data-testid="stageplot-export-svg-button" title="Download this page as a vector SVG drawing" className="px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold">SVG</button>
           <button type="button" onClick={handleOpen3d} data-testid="stageplot-3d-button" title="See the stage in 3D" className="px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold">
             3D view
           </button>

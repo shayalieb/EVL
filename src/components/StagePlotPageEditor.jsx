@@ -61,14 +61,14 @@ function captureView(stage, scene) {
   return { scale, x: (stage.width() - (right - left) * scale) / 2 - left * scale, y: margin * scale - top * scale };
 }
 
-function captureCleanThumbnail(stage, scene) {
+function captureCleanThumbnail(stage, scene, pixelRatio = 1) {
   const originalScale = stage.scale();
   const originalPosition = stage.position();
   const view = captureView(stage, scene);
   stage.scale({ x: view.scale, y: view.scale });
   stage.position({ x: view.x, y: view.y });
   stage.batchDraw();
-  const dataUrl = stage.toDataURL({ pixelRatio: 1 });
+  const dataUrl = stage.toDataURL({ pixelRatio });
   stage.scale(originalScale);
   stage.position(originalPosition);
   stage.batchDraw();
@@ -219,6 +219,8 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
   persistRef.current = persist;
 
   useImperativeHandle(ref, () => ({
+    // A sharp, whole-plot PNG of this page for download (the autosaved thumbnail is deliberately small).
+    exportPng: () => (stageRef.current ? captureCleanThumbnail(stageRef.current, sceneRef.current, 3) : null),
     flush: () => { clearTimeout(saveTimer.current); return persistRef.current(); },
     hasUnsavedChanges: () => dirtyRef.current,
   }), []);
