@@ -1,4 +1,6 @@
 import { seatingSummary } from './canvasEngine/seating';
+import { diffStagePages, changeoverLines } from './stagePlotChangeover';
+import { STAGE_PLOT_ICONS } from './canvasEngine/stagePlotIcons';
 import { getDocumentStyle } from './documentLayouts';
 import { drawLetterhead, drawHeaderRule, drawImageBlock, getAutoTableStyle } from './documentPdfKit';
 import { fetchStagePlotPageThumbnail } from './stagePlots';
@@ -9,7 +11,7 @@ import { groupMonitorMixes } from './stagePlotMonitorMixes';
 
 const PROVIDED_BY_LABELS = { band: 'Band', venue: 'Venue', rental: 'Rental' };
 
-const DEFAULT_INCLUDE = { eventDetails: true, pages: true, channels: true, monitorMixes: true, backlineItems: true };
+const DEFAULT_INCLUDE = { eventDetails: true, pages: true, channels: true, monitorMixes: true, backlineItems: true, changeovers: true };
 
 // One entry per part of the rider, in reading order. Sending "separate PDFs" produces one file per checked part.
 export const RIDER_SECTIONS = [
@@ -18,6 +20,7 @@ export const RIDER_SECTIONS = [
   { key: 'channels', label: 'Production List', fileSuffix: 'Input-List' },
   { key: 'monitorMixes', label: 'Monitor Mixes', fileSuffix: 'Monitor-Mixes' },
   { key: 'backlineItems', label: 'Backline List', fileSuffix: 'Backline' },
+  { key: 'changeovers', label: 'Changeovers', fileSuffix: 'Changeovers' },
 ];
 
 const ADVANCING_LABELS = { plot: 'Stage plot', inputs: 'Input list', backline: 'Backline', schedule: 'Schedule' };
@@ -182,6 +185,28 @@ async function buildStagePlotDoc({ eventId, eventName, event, stagePlot, busines
       body: stagePlot.backlineItems.map((i) => [i.fragile ? `${i.item}\nFRAGILE – handle with care` : i.item, i.quantity, PROVIDED_BY_LABELS[i.providedBy] || 'TBD', stagePlotNotesToPlainText(i.notesHtml)]),
       ...tableStyle,
     });
+  }
+
+  // Between each pair of consecutive pages (acts, sets): what the crew strikes, sets and moves.
+  const changeoverPages = include.changeovers ? sortedPages : [];
+  const changeovers = changeoverPages.slice(1).map((page, index) => {
+    const previous = changeoverPages[index];
+    return { title: `${previous.name} → ${page.name}`, lines: changeoverLines(diffStagePages(previous.scene, page.scene, STAGE_PLOT_ICONS), page.scene?.unit || 'ft') };
+  }).filter((item) => item.lines.length);
+  if (changeovers.length) {
+    if (startedDoc) doc.addPage();
+    startedDoc = true;
+    let y = 16;
+    y = await drawLetterhead(doc, { businessInfo, layout, scale, marginX, pageWidth, y, fallbackName: 'Stage Plot' });
+    y = drawHeaderRule(doc, { layout, accentRgb, marginX, pageWidth, y });
+    doc.setFontSize(13);
+    doc.setTextColor(30);
+    doc.text(`Changeovers${stagePlot.revisionLabel ? ` · ${stagePlot.revisionLabel}` : ''}`, marginX, y);
+    y += 4;
+    for (const item of changeovers) {
+      autoTable(doc, { startY: y, margin: { left: marginX }, head: [[item.title]], body: item.lines.map((line) => [line]), ...tableStyle });
+      y = doc.lastAutoTable.finalY + 6;
+    }
   }
 
   const filename = `${(eventName || 'Event').replace(/[^a-z0-9]+/gi, '-')}-${fileSuffix}.pdf`;

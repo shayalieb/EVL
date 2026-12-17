@@ -977,3 +977,23 @@ test.describe('stage shapes and levels', () => {
   });
 });
 
+test.describe('changeover', () => {
+  test('lists what is struck, set and moved between two pages', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    const plot = await getPlot(page, eventId);
+    const second = await (await page.request.post(`${API}/stage-plots/${eventId}/pages`, { data: { name: 'Act 2' } })).json();
+    const el = (id, iconId, x, y) => ({ id, layerId: 'layer_default', iconId, x, y, rotation: 0, scaleX: 1, scaleY: 1, label: '' });
+    const scene = (elements) => ({ paperSize: 'letter', unit: 'ft', scalePxPerUnit: 20, gridSpacing: 5, stage: { width: 40, depth: 24, x: 48, y: 58, shape: 'rectangle', audienceEdge: 'bottom', configured: true }, zones: [], layers: [{ id: 'layer_default', name: 'Layer 1', visible: true, locked: false }], elements, strokes: [], annotations: [] });
+    await page.request.patch(`${API}/stage-plots/${eventId}/pages/${plot.pages[0].id}`, { data: { scene: scene([el('a', 'drum-kit', 448, 150), el('b', 'vocal-mic', 200, 400)]) } });
+    await page.request.patch(`${API}/stage-plots/${eventId}/pages/${second.page.id}`, { data: { scene: scene([el('c', 'vocal-mic', 200, 400)]) } });
+    await page.goto(`/events/${eventId}/stage-plot`);
+    await expect(page.getByTestId('stageplot-save-status')).toHaveText('Saved');
+    await page.getByTestId('stageplot-changeover-button').click();
+    await expect(page.getByTestId('stageplot-changeover')).toContainText('Strike');
+    await expect(page.getByTestId('stageplot-changeover')).toContainText('upstage centre');
+    await page.getByTestId('stageplot-changeover-to-select').selectOption({ label: 'Page 1' });
+    await expect(page.getByTestId('stageplot-changeover')).toContainText('Choose two different pages');
+  });
+});
+

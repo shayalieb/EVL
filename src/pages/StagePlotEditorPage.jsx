@@ -20,6 +20,7 @@ import StagePlotSuggestionBanner from '../components/StagePlotSuggestionBanner';
 import StagePlotReadiness from '../components/StagePlotReadiness';
 import StagePlotAdvancing from '../components/StagePlotAdvancing';
 import StagePlotRiderNotes from '../components/StagePlotRiderNotes';
+import StagePlotChangeoverModal from '../components/StagePlotChangeoverModal';
 import StagePlotMonitorMixes from '../components/StagePlotMonitorMixes';
 import StagePlotShareModal from '../components/StagePlotShareModal';
 import StagePlotEmailModal from '../components/StagePlotEmailModal';
@@ -56,6 +57,7 @@ export default function StagePlotEditorPage({ onClose } = {}) {
   const { showToast } = useToast();
   const [event, setEvent] = useState(null);
   const [savedVenue, setSavedVenue] = useState(null);
+  const [changeoverOpen, setChangeoverOpen] = useState(false);
   const venueName = (event?.venue?.name || '').trim();
   // The address book entry for this event's venue (matched by name), which may remember a stage.
   useEffect(() => {
@@ -450,6 +452,11 @@ export default function StagePlotEditorPage({ onClose } = {}) {
           >
             Save to Library
           </button>
+          {sortedPages.length > 1 && (
+            <button type="button" onClick={() => setChangeoverOpen(true)} data-testid="stageplot-changeover-button" title="What changes between two pages: strike, set and move" className="px-3 py-2 rounded-lg border border-slate-300 text-sm font-semibold">
+              Changeover
+            </button>
+          )}
           <button
             type="button"
             onClick={handleOpenEmail}
@@ -490,6 +497,7 @@ export default function StagePlotEditorPage({ onClose } = {}) {
         </div>
       </div>
 
+      <StagePlotChangeoverModal open={changeoverOpen} onClose={() => setChangeoverOpen(false)} pages={sortedPages} />
       <StagePlotShareModal open={shareModalOpen} onClose={() => setShareModalOpen(false)} eventId={eventId} onRestored={handleRevisionRestored} />
 
       <div className="flex items-center gap-1 mb-3 border-b border-slate-200 overflow-x-auto">
