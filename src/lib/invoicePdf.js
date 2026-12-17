@@ -59,7 +59,7 @@ async function buildInvoiceDoc({ businessInfo, client, event, contractReference,
   }
 
   const colWidth = (pageWidth - marginX * 2) / 3;
-  const eventLine = event ? [event.type, event.date ? formatEventDate(event.date) : null].filter(Boolean).join(' · ') : '';
+  const eventLine = event ? [event.name, event.type, event.date ? formatEventDate(event.date) : null].filter(Boolean).join(' · ') : '';
 
   doc.setFontSize(scaleFont(9, scale));
   doc.setTextColor(140);

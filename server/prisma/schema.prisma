@@ -872,6 +872,8 @@ model InquiryLink {
   id        String  @id @default(cuid())
   accountId String
   account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  // The managed (agency) group this inquiry is for; applied to the booking it creates. Opaque, validated on write.
+  groupId   String?
 
   // Raw token only ever exists in the URL/email — same reasoning as
   // Invoice.payTokenHash. Unlike Contract's sign tokens, the public view has

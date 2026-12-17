@@ -123,6 +123,12 @@ export default function ProposalRespondPage() {
           <div>
             <div className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">Event Details</div>
             <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
+              {booking.eventName && (
+                <>
+                  <div className="text-slate-500">Event Name</div>
+                  <div className="text-slate-800">{booking.eventName}</div>
+                </>
+              )}
               <div className="text-slate-500">Event Type</div>
               <div className="text-slate-800">{booking.eventType || '—'}</div>
               <div className="text-slate-500">Event Date</div>
@@ -131,6 +137,12 @@ export default function ProposalRespondPage() {
                 <>
                   <div className="text-slate-500">Bride & Groom</div>
                   <div className="text-slate-800">{[booking.brideName, booking.groomName].filter(Boolean).join(' & ')}</div>
+                </>
+              )}
+              {booking.guestCount && (
+                <>
+                  <div className="text-slate-500">Expected Guests</div>
+                  <div className="text-slate-800">{booking.guestCount}</div>
                 </>
               )}
               <div className="text-slate-500">Location</div>

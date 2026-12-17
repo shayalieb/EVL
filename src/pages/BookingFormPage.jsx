@@ -1180,8 +1180,10 @@ export default function BookingFormPage() {
       businessInfo,
       client: client ? { firstName: client.firstName, lastName: client.lastName, email: client.email, phone: client.phone } : null,
       booking: {
+        eventName: patch.eventName,
         eventType: patch.eventType,
         eventDate: patch.eventDate,
+        guestCount: patch.guestCount,
         venue: patch.venue,
         depositAmount: patch.depositAmount,
         depositDueDate: patch.depositDueDate,
@@ -1315,8 +1317,10 @@ export default function BookingFormPage() {
       client: accepted?.client || (client ? { firstName: client.firstName, lastName: client.lastName, email: client.email, phone: client.phone } : {}),
       // A proposal accepted before notes were kept off client documents still carries them in its snapshot.
       booking: accepted?.booking ? clientFacingBooking(accepted.booking) : {
+        eventName: form.eventName,
         eventType: form.eventType,
         eventDate: form.eventDate,
+        guestCount: form.guestCount,
         venue: form.venue,
         depositAmount: form.depositAmount === '' ? null : Number(form.depositAmount),
         depositDueDate: form.depositDueDate,
@@ -1350,7 +1354,7 @@ export default function BookingFormPage() {
     return {
       businessInfo: source?.businessInfo || businessInfo,
       client: { ...billTo, ...(enteredName && enteredName !== [billTo.firstName, billTo.lastName].filter(Boolean).join(' ') ? { firstName, lastName: rest.join(' ') } : {}), email: newInvoiceRecipientEmail.trim() || billTo.email },
-      event: source?.event || { type: form.eventType, date: form.eventDate, venue: formatVenueLine(form.venue) },
+      event: source?.event || { name: form.eventName || '', type: form.eventType, date: form.eventDate, venue: formatVenueLine(form.venue) },
       contractReference: source?.contractReference || source?.reference || null,
       lineItems: newInvoiceOfferings,
     };
@@ -2727,12 +2731,13 @@ export default function BookingFormPage() {
                       type="button"
                       onClick={requestSendProposal}
                       disabled={sendingProposal || !client?.email}
+                      aria-busy={sendingProposal}
                       title={!client?.email ? "Add an email address for this client first" : undefined}
                       data-testid="booking-form-proposal-send-button"
                       className={`${primaryButtonClass} disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2`}
                     >
                       {sendingProposal && <span className="w-3.5 h-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin" />}
-                      {form.proposal.sentAt ? 'Resend Proposal' : 'Send Proposal'}
+                      {sendingProposal ? 'Sending…' : form.proposal.sentAt ? 'Resend Proposal' : 'Send Proposal'}
                     </button>
                   </div>
                 </div>
@@ -3022,11 +3027,12 @@ export default function BookingFormPage() {
                   type="button"
                   onClick={handleSendContract}
                   disabled={sendingContract || !contractRecipientEmail.trim()}
+                  aria-busy={sendingContract}
                   data-testid="booking-form-contract-send-button"
                   className={`${primaryButtonClass} disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2`}
                 >
                   {sendingContract && <span className="w-3.5 h-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin" />}
-                  {revisionDraft ? (revisionDraft.status === 'fully_signed' ? 'Send Addendum for Signature' : 'Send Replacement for Signature') : 'Send Contract for Signature'}
+                  {sendingContract ? 'Sending…' : revisionDraft ? (revisionDraft.status === 'fully_signed' ? 'Send Addendum for Signature' : 'Send Replacement for Signature') : 'Send Contract for Signature'}
                 </button>
               </div>
               {markingContractSentManually && (
@@ -3668,11 +3674,12 @@ export default function BookingFormPage() {
                         type="button"
                         onClick={handleSendNewInvoice}
                         disabled={sendingNewInvoice || savingInvoiceDraft}
+                        aria-busy={sendingNewInvoice}
                         data-testid="booking-form-invoice-send-button"
                         className={`${primaryButtonClass} disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2`}
                       >
                         {sendingNewInvoice && <span className="w-3.5 h-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin" />}
-                        Send Invoice
+                        {sendingNewInvoice ? 'Sending…' : 'Send Invoice'}
                       </button>
                     </div>
                     <Modal open={showInvoicePreview} onClose={() => setShowInvoicePreview(false)} title="Invoice Preview" widthClass="max-w-2xl">

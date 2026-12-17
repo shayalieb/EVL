@@ -105,9 +105,11 @@ async function buildContractDoc({ snapshot, terms, clientSignature, ownerSignatu
   y += 3;
 
   const eventRows = [
+    ...(booking.eventName ? [['Event Name', booking.eventName]] : []),
     ['Event Type', booking.eventType || '—'],
     ['Event Date', booking.eventDate ? formatEventDate(booking.eventDate) : 'Tentative'],
     ...(booking.brideName || booking.groomName ? [['Bride & Groom', [booking.brideName, booking.groomName].filter(Boolean).join(' & ')]] : []),
+    ...(booking.guestCount ? [['Expected Guests', String(booking.guestCount)]] : []),
     ['Location', formatVenueLine(booking.venue) || '—'],
     ['Estimated Hours', snapshot.hours ? `${snapshot.hours} hrs` : '—'],
   ];

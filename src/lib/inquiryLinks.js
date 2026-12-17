@@ -33,10 +33,10 @@ export async function deleteInquiryLink(id) {
   return apiFetch(`/inquiry-links/${id}`, { method: 'DELETE' });
 }
 
-export async function applyInquiryLink(id, { selectedClientId = null, createNewClient = false, customerEmail } = {}) {
+export async function applyInquiryLink(id, { selectedClientId = null, createNewClient = false, customerEmail, groupId } = {}) {
   return apiFetch(`/inquiry-links/${id}/apply`, {
     method: 'POST',
-    body: JSON.stringify({ selectedClientId, createNewClient, customerEmail }),
+    body: JSON.stringify({ selectedClientId, createNewClient, customerEmail, groupId }),
   });
 }
 

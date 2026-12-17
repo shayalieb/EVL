@@ -38,6 +38,7 @@ function serializeForOwner(link) {
     appliedAt: link.appliedAt,
     appliedBookingId: link.appliedBookingId,
     appliedClientId: link.appliedClientId,
+    groupId: link.groupId,
     sentAt: link.sentAt,
     createdAt: link.createdAt,
   };
@@ -89,7 +90,7 @@ router.post('/', asyncHandler(async (req, res) => {
   if (!effectivePermissions(req.membership).manageBookings) {
     return res.status(403).json({ error: 'Not authorized.' });
   }
-  const { recipientEmail, recipientName, bookingId } = req.body || {};
+  const { recipientEmail, recipientName, bookingId, groupId } = req.body || {};
   const owner = await prisma.user.findUnique({ where: { id: req.session.userId }, select: { email: true } });
   const normalizedOwnerEmail = normalizeValidEmail(owner?.email);
   const normalizedRecipientEmail = recipientEmail?.trim() ? normalizeValidEmail(recipientEmail) : null;
@@ -97,11 +98,18 @@ router.post('/', asyncHandler(async (req, res) => {
   if (recipientEmail?.trim() && !normalizedRecipientEmail) return res.status(400).json({ error: 'Enter a valid recipient email address.' });
   const bookingError = await bookingReferenceError(req.membership.accountId, bookingId);
   if (bookingError) return res.status(400).json({ error: bookingError });
+  // A link made from a booking inherits that booking's group; otherwise an explicit, validated group.
+  const linkedBooking = bookingId ? await prisma.booking.findFirst({ where: { id: bookingId, accountId: req.membership.accountId }, select: { groupId: true } }) : null;
+  const linkGroupId = linkedBooking?.groupId || (typeof groupId === 'string' && groupId ? groupId : null);
+  if (linkGroupId && !await prisma.agencyGroup.findFirst({ where: { id: linkGroupId, accountId: req.membership.accountId, active: true } })) {
+    return res.status(400).json({ error: 'Invalid managed group.' });
+  }
   const token = generateToken();
 
   const link = await prisma.inquiryLink.create({
     data: {
       accountId: req.membership.accountId,
+      groupId: linkGroupId,
       tokenHash: hashToken(token),
       status: 'open',
       expiresAt: newExpiry(),
@@ -262,6 +270,10 @@ router.post('/:id/apply', asyncHandler(async (req, res) => {
   const selectedClientId = req.body?.selectedClientId || null;
   const createNewClient = req.body?.createNewClient === true;
   const requestedCustomerEmail = req.body?.customerEmail;
+  const requestedGroupId = typeof req.body?.groupId === 'string' && req.body.groupId ? req.body.groupId : null;
+  if (requestedGroupId && !await prisma.agencyGroup.findFirst({ where: { id: requestedGroupId, accountId: req.membership.accountId, active: true } })) {
+    return res.status(400).json({ error: 'Invalid managed group.' });
+  }
   const result = await withSerializableTransaction(prisma, async (tx) => {
     let link = await tx.inquiryLink.findUnique({ where: { id: req.params.id } });
     if (!link || link.accountId !== req.membership.accountId) return { status: 404, error: 'Inquiry link not found.' };
@@ -315,6 +327,8 @@ router.post('/:id/apply', asyncHandler(async (req, res) => {
     if (booking) {
       booking = await tx.booking.update({ where: { id: booking.id }, data: {
         clientId,
+        // Never move a booking that already belongs to a group.
+        ...(!booking.groupId && (requestedGroupId || link.groupId) ? { groupId: requestedGroupId || link.groupId } : {}),
         eventDate: response.eventDate || booking.eventDate,
         eventType: response.eventType || booking.eventType,
         brideName: response.brideName || booking.brideName,
@@ -326,6 +340,7 @@ router.post('/:id/apply', asyncHandler(async (req, res) => {
     } else {
       booking = await tx.booking.create({ data: {
         id: randomUUID(), accountId: link.accountId, clientId,
+        groupId: requestedGroupId || link.groupId || null,
         eventName: inquiryEventName(response), eventDate: response.eventDate || null,
         eventType: response.eventType || null, brideName: response.brideName || null,
         groomName: response.groomName || null, notes: mergeInquiryNotes(null, response.details),

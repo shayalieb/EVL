@@ -19,13 +19,14 @@ export function invoiceContextFromContract(contract, booking, client, businessIn
   const total = legacyItems.reduce((sum, item) => sum + item.amount, 0) + computeOfferingsTotal(offerings);
   const reference = contract ? contractReference(contract) : '';
   const event = {
+    name: signedBooking.eventName || booking?.eventName || '',
     type: signedBooking.eventType || booking?.eventType || '',
     date: signedBooking.eventDate || booking?.eventDate || '',
     venue: formatVenueLine(signedBooking.venue || booking?.venue),
   };
   const recipientName = contract?.recipientName || [signedClient.firstName, signedClient.lastName].filter(Boolean).join(' ') || [client?.firstName, client?.lastName].filter(Boolean).join(' ');
   const recipientEmail = contract?.recipientEmail || signedClient.email || client?.email || '';
-  const eventName = booking?.eventName || event.type || 'the event';
+  const eventName = signedBooking.eventName || booking?.eventName || event.type || 'the event';
   const coveredItems = lineItems.map((item) => item.name).filter(Boolean).join(', ');
   return {
     businessInfo: snapshot.businessInfo || businessInfo,

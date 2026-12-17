@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Modal from './ui/Modal';
 import { useData } from '../context/DataContext';
+import { useAuth } from '../context/AuthContext';
+import AgencyGroupSelect from './AgencyGroupSelect';
 import { useToast } from './ui/Toast';
 import { applyInquiryLink } from '../lib/inquiryLinks';
 import { formatEmailInput, formatEventDate, isValidEmailAddress } from '../lib/format';
@@ -33,6 +35,7 @@ function Row({ label, value }) {
 // BookingFormPage's already-open form state after the transaction succeeds.
 export default function ReviewInquiryModal({ open, link, onClose, onApplied, onApplyOverride, navigateAfterApply = true, currentClientId = null }) {
   const { clients, searchVenues, loadClient, loadBooking } = useData();
+  const { currentUser } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [applying, setApplying] = useState(false);
@@ -41,6 +44,7 @@ export default function ReviewInquiryModal({ open, link, onClose, onApplied, onA
   const [clientCandidates, setClientCandidates] = useState([]);
   const [candidatesLoading, setCandidatesLoading] = useState(false);
   const [clientChoice, setClientChoice] = useState(null);
+  const [groupId, setGroupId] = useState('');
   const [candidateLookupFailed, setCandidateLookupFailed] = useState(false);
   const [customerEmail, setCustomerEmail] = useState('');
 
@@ -48,6 +52,7 @@ export default function ReviewInquiryModal({ open, link, onClose, onApplied, onA
     if (open && link?.response) {
       const response = link.response;
       setCustomerEmail(response.email || '');
+      setGroupId(link.groupId || '');
       setCandidateLookupFailed(false);
       if (response.venueName) searchVenues(response.venueName).catch(() => {});
       if (currentClientId) {
@@ -72,6 +77,8 @@ export default function ReviewInquiryModal({ open, link, onClose, onApplied, onA
 
   if (!link) return null;
   const r = link.response || {};
+  // Agency accounts keep every booking inside a managed group; ask here unless the booking already has one.
+  const needsGroup = currentUser?.planTier === 'agency' && !onApplyOverride && !(link.bookingId && targetBooking?.groupId);
 
   // Preview-only — never creates/mutates anything itself, just informs the
   // "what will Apply do" note below so a duplicate client isn't a surprise.
@@ -82,7 +89,7 @@ export default function ReviewInquiryModal({ open, link, onClose, onApplied, onA
   async function handleApply() {
     setApplying(true);
     try {
-      const applied = await applyInquiryLink(link.id, { selectedClientId: clientChoice === 'new' ? null : clientChoice, createNewClient: clientChoice === 'new', customerEmail });
+      const applied = await applyInquiryLink(link.id, { selectedClientId: clientChoice === 'new' ? null : clientChoice, createNewClient: clientChoice === 'new', customerEmail, groupId: needsGroup ? groupId : undefined });
       const { bookingId, clientId } = applied;
       await Promise.all([loadClient(clientId), loadBooking(bookingId)]);
       if (onApplyOverride) await onApplyOverride(r, { bookingId, clientId });
@@ -169,12 +176,14 @@ export default function ReviewInquiryModal({ open, link, onClose, onApplied, onA
           ) : 'No similar client found — a new client will be created automatically.'}
         </div>
 
+        {needsGroup && <AgencyGroupSelect value={groupId} onChange={setGroupId} />}
+
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} data-testid="review-inquiry-modal-dismiss-button" className="px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-100">Dismiss</button>
           <button
             type="button"
             onClick={handleApply}
-            disabled={applying || targetBookingLoading || candidatesLoading || candidateLookupFailed || !isValidEmailAddress(customerEmail) || (needsClientDecision && !clientChoice)}
+            disabled={applying || targetBookingLoading || candidatesLoading || candidateLookupFailed || !isValidEmailAddress(customerEmail) || (needsClientDecision && !clientChoice) || (needsGroup && !groupId)}
             data-testid="review-inquiry-modal-apply-button"
             className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-60"
           >

@@ -42,7 +42,7 @@ export default function InvoiceDocument({
   const grandTotal = total ?? computeOfferingsTotal(items);
   const statusMeta = status ? STATUS_META[status] : null;
   const balanceDue = grandTotal - (paidAmount || 0);
-  const eventLine = event ? [event.type, event.date ? formatEventDate(event.date) : null].filter(Boolean).join(' · ') : '';
+  const eventLine = event ? [event.name, event.type, event.date ? formatEventDate(event.date) : null].filter(Boolean).join(' · ') : '';
   const accent = businessInfo?.accentColor || DEFAULT_ACCENT_COLOR;
   const layout = getLayout(businessInfo?.documentLayout);
   const { fontClass, roundedClass } = getLayoutClasses(businessInfo?.documentLayout);
