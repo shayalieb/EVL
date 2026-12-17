@@ -73,7 +73,7 @@ async function proposalFor(tenant, tool, input) {
     data: { accountId: tenant.account.id, userId: tenant.user.id, type: draft.type, description: draft.description, fields: draft.fields, expiresAt: new Date(Date.now() + 3_600_000) },
   });
 }
-const confirm = (cookie, proposal) => send('POST', '/api/assistant/confirm-action', { cookie, body: { proposalId: proposal.id } });
+const confirm = (cookie, proposal, acknowledged = false) => send('POST', '/api/assistant/confirm-action', { cookie, body: { proposalId: proposal.id, acknowledged } });
 
 test('assistant send: proposal then contract carry the booking details, and failures leave nothing behind', { timeout: 180_000 }, async () => {
   await resetAllTables(prisma);
@@ -128,7 +128,13 @@ test('assistant send: proposal then contract carry the booking details, and fail
   // A later edit to the draft must not leak into the contract: it follows the accepted proposal.
   await setBooking({ proposal: { lineItems: [], offerings: [{ id: 'o9', name: 'Unaccepted add-on', type: 'general', amount: 5 }], sections: [{ id: 's1', title: 'Custom terms', text: 'Refunds up to 30 days' }] } });
   sentMail.length = 0;
-  const sentContract = await confirm(cookie, await proposalFor(a, 'propose_send_contract', { bookingId }));
+  const contractProposal = await proposalFor(a, 'propose_send_contract', { bookingId });
+  const unacknowledged = await confirm(cookie, contractProposal);
+  assert.equal(unacknowledged.status, 400);
+  assert.match(unacknowledged.json.error, /reviewed this legal document/);
+  assert.equal(sentMail.length, 0, 'nothing is emailed without the acknowledgement');
+  assert.equal((await rawPrisma.assistantProposal.findUnique({ where: { id: contractProposal.id } })).usedAt, null, 'the card stays usable');
+  const sentContract = await confirm(cookie, contractProposal, true);
   assert.equal(sentContract.status, 201, JSON.stringify(sentContract.json));
   assert.equal(sentMail.length, 1);
   assert.match(sentMail[0].html, /\/sign\//);
@@ -140,5 +146,6 @@ test('assistant send: proposal then contract carry the booking details, and fail
   assert.deepEqual(contract.snapshot.lineItems.map((i) => i.name), ['Travel']);
   assert.ok(contract.snapshot.sections.some((s) => s.title === 'Custom terms'));
   assert.ok(contract.snapshot.sections.some((s) => s.title === 'Electronic Signature Consent'));
+  assert.match((await rawPrisma.assistantAction.findFirst({ where: { type: 'send_contract' } })).description, /legal review acknowledged/);
   await assert.rejects(proposalFor(a, 'propose_send_contract', { bookingId }), /already has a contract/);
 });

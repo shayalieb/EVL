@@ -16,10 +16,10 @@ export async function askAssistant(question) {
 // The executable proposal stays server-side. The client returns only its
 // opaque, short-lived id and (when duplicate clients were found) the user's
 // explicit comparison choice.
-export async function confirmAssistantAction(proposalId, clientChoice = null, isEmail = false) {
+export async function confirmAssistantAction(proposalId, clientChoice = null, isEmail = false, acknowledged = false) {
   const data = await apiFetch(isEmail ? '/assistant/send-email' : '/assistant/confirm-action', {
     method: 'POST',
-    body: JSON.stringify({ proposalId, clientChoice }),
+    body: JSON.stringify({ proposalId, clientChoice, acknowledged }),
   });
   return data;
 }

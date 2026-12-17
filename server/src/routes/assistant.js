@@ -86,8 +86,14 @@ export function fallbackTrainingAnswer(question) {
   };
 }
 
+// A contract is a legal document: sending one needs the user's explicit acknowledgement.
+const LEGAL_ACK_TYPES = new Set(['send_contract']);
+
 function publicProposal({ fields, ...proposal }) {
-  return isAssistantEmailAction(proposal.type) ? { ...proposal, emailPreview: fields.draft.messages } : proposal;
+  if (isAssistantEmailAction(proposal.type)) return { ...proposal, emailPreview: fields.draft.messages };
+  // Lets the card open the booking so the document can be read before it goes out.
+  if (LEGAL_ACK_TYPES.has(proposal.type)) return { ...proposal, requiresLegalAcknowledgement: true, bookingId: fields?.bookingId || null };
+  return proposal;
 }
 
 router.post('/ask', assistantLimiter, asyncHandler(async (req, res) => {
@@ -247,6 +253,7 @@ router.post('/confirm-action', assistantLimiter, asyncHandler(async (req, res) =
       if (!action) throw new Error('Unknown action type.');
       const permissions = effectivePermissions(req.membership);
       if (action.requirePermission && ![action.requirePermission].flat().every((permission) => permissions[permission])) throw Object.assign(new Error('Not authorized.'), { status: 403 });
+      if (LEGAL_ACK_TYPES.has(proposal.type) && req.body?.acknowledged !== true) throw Object.assign(new Error('Please confirm you have reviewed this legal document before sending it.'), { status: 400 });
       const fields = { ...proposal.fields };
       if (proposal.type === 'add_client' && req.body?.clientChoice && req.body.clientChoice !== 'new') {
         const allowedIds = Array.isArray(proposal.candidates) ? proposal.candidates.map((candidate) => candidate.id) : [];
@@ -263,7 +270,7 @@ router.post('/confirm-action', assistantLimiter, asyncHandler(async (req, res) =
           if (!persisted) throw new Error(`The ${action.targetType} could not be verified after saving. Please try again.`);
         }
       }
-      await tx.assistantAction.create({ data: { accountId: req.membership.accountId, userId: req.session.userId, type: proposal.type, description: proposal.description, targetType: action.targetType, targetId: action.targetType ? result?.id || null : null } });
+      await tx.assistantAction.create({ data: { accountId: req.membership.accountId, userId: req.session.userId, type: proposal.type, description: LEGAL_ACK_TYPES.has(proposal.type) ? `${proposal.description} (legal review acknowledged)` : proposal.description, targetType: action.targetType, targetId: action.targetType ? result?.id || null : null } });
       return { type: proposal.type, targetType: action.targetType, result };
     });
     // Email goes out only after the change is saved; its outcome is reported, not rolled back.

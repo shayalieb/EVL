@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Modal from './ui/Modal';
 
 // Confirmation card for a proposed assistant write — modeled directly on
 // ReviewInquiryModal.jsx's preview-before-commit pattern. Nothing the
@@ -15,13 +16,24 @@ const CONFIRM_LABELS = {
 
 export default function AssistantActionCard({ pendingAction, onConfirm, onDismiss, confirming }) {
   const [clientChoice, setClientChoice] = useState(null);
+  const [legalOpen, setLegalOpen] = useState(false);
+  const [legalAcknowledged, setLegalAcknowledged] = useState(false);
 
   const emailPreview = pendingAction.emailPreview;
   const needsClientDecision = pendingAction.type === 'add_client' && (pendingAction.candidates || []).length > 0;
   const confirmDisabled = confirming || (needsClientDecision && !clientChoice);
 
+  const needsLegalReview = pendingAction.requiresLegalAcknowledgement === true;
+
   function handleConfirmClick() {
+    // A contract is a legal document: stop and make the user look at it before anything is sent.
+    if (needsLegalReview) { setLegalAcknowledged(false); setLegalOpen(true); return; }
     onConfirm(pendingAction.id, needsClientDecision ? clientChoice : null);
+  }
+
+  function handleSendAfterReview() {
+    setLegalOpen(false);
+    onConfirm(pendingAction.id, null, true);
   }
 
   return (
@@ -82,6 +94,36 @@ export default function AssistantActionCard({ pendingAction, onConfirm, onDismis
           Dismiss
         </button>
       </div>
+
+      <Modal open={legalOpen} onClose={() => setLegalOpen(false)} title="Review this contract before it goes out" widthClass="max-w-md" testId="assistant-legal-disclosure">
+        <div className="space-y-4 text-sm text-slate-600">
+          <p>
+            A contract is a <strong className="text-slate-800">legal document</strong>. The Assistant prepared this one from your saved proposal and your contract template, and once it is sent to your client it is binding on your business as written.
+          </p>
+          <p>
+            We recommend you <strong className="text-slate-800">read it in full before sending</strong>. If you have not had an attorney review your contract template, consider doing that too. GigWorks does not provide legal advice.
+          </p>
+          {pendingAction.bookingId && (
+            <a
+              href={`/bookings/${pendingAction.bookingId}?tab=contract`}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="assistant-legal-review-link"
+              className="inline-flex items-center gap-1 text-sm font-semibold text-indigo-600 hover:underline"
+            >
+              Review the contract on the booking (opens in a new tab) →
+            </a>
+          )}
+          <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-slate-700">
+            <input type="checkbox" checked={legalAcknowledged} onChange={(event) => setLegalAcknowledged(event.target.checked)} data-testid="assistant-legal-acknowledge-checkbox" className="mt-0.5" />
+            <span>I have reviewed this contract, or I accept responsibility for sending it as it is.</span>
+          </label>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setLegalOpen(false)} data-testid="assistant-legal-cancel-button" className="px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-100">Not yet</button>
+            <button type="button" onClick={handleSendAfterReview} disabled={!legalAcknowledged} data-testid="assistant-legal-send-button" className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50">Send contract</button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

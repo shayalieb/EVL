@@ -140,11 +140,11 @@ export default function AssistantModal({ open, onClose, initialView = 'chat', in
     }
   }
 
-  async function handleConfirmAction(index, proposalId, clientChoice) {
+  async function handleConfirmAction(index, proposalId, clientChoice, acknowledged = false) {
     setConfirmingIndex(index);
     try {
       const isEmail = Boolean(messages[index]?.pendingAction?.emailPreview);
-      const completed = await confirmAssistantAction(proposalId, clientChoice, isEmail);
+      const completed = await confirmAssistantAction(proposalId, clientChoice, isEmail, acknowledged);
       const emailResult = isEmail ? completed.result : null;
       setMessages((prev) => prev.map((m, i) => (i === index ? {
         ...m,
@@ -396,7 +396,7 @@ export default function AssistantModal({ open, onClose, initialView = 'chat', in
                         <AssistantActionCard
                           pendingAction={m.pendingAction}
                           confirming={confirmingIndex === i}
-                          onConfirm={(proposalId, clientChoice) => handleConfirmAction(i, proposalId, clientChoice)}
+                          onConfirm={(proposalId, clientChoice, acknowledged) => handleConfirmAction(i, proposalId, clientChoice, acknowledged)}
                           onDismiss={() => handleDismissAction(i)}
                         />
                       </div>
