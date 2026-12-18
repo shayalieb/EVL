@@ -5,7 +5,7 @@ import { createEmptyScene, deleteElement, deleteAnnotation, deleteStroke, addLay
 import { scaleFromCalibration } from '../lib/canvasEngine/measurement';
 import { centerElementsInArea } from '../lib/canvasEngine/stageCentering';
 import { alignElementsCenter, distributeElements, centerElementsOnStage, autoAlignAll } from '../lib/canvasEngine/alignment';
-import { STAGE_PLOT_ICON_LIST, STAGE_PLOT_ICONS, ICON_CREDITS } from '../lib/canvasEngine/stagePlotIcons';
+import { stagePlotPaletteIcons, STAGE_PLOT_ICONS, ICON_CREDITS } from '../lib/canvasEngine/stagePlotIcons';
 import CanvasIconPalette from './CanvasIconPalette';
 import StageDefinitionPanel from './StageDefinitionPanel';
 import StageSetupCard from './StageSetupCard';
@@ -891,7 +891,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
       <div className="flex gap-4 w-full min-w-0">
         <div className={`w-44 shrink-0 space-y-4 ${focusMode && gearHidden ? 'hidden' : ''}`}>
           <CanvasIconPalette
-            icons={STAGE_PLOT_ICON_LIST}
+            icons={stagePlotPaletteIcons()}
             title="Gear"
             testIdPrefix="stageplot-icon"
             onIconTap={handleIconTap}

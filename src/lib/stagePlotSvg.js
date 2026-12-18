@@ -38,7 +38,7 @@ function structureSvg(element, ppf) {
 // Icon markup is hand-authored inline SVG from our own registry; this only sizes it and drops anything scriptable.
 function embedIcon(svg, width, height) {
   const safe = String(svg).replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+="[^"]*"/gi, '');
-  return safe.replace(/<svg\s/, `<svg x="${num(-width / 2)}" y="${num(-height / 2)}" width="${num(width)}" height="${num(height)}" `);
+  return safe.replace(/<svg\s([^>]*?)>/, (_, attributes) => `<svg x="${num(-width / 2)}" y="${num(-height / 2)}" width="${num(width)}" height="${num(height)}" ${attributes.replace(/(?:^|\s)(?:width|height|x|y)="[^"]*"/g, '')}>`);
 }
 
 function wrapText(text, maxChars) {

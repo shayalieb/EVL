@@ -2,6 +2,7 @@
 // Each builder returns a group centred on the item's footprint, sitting on y = 0, with its front toward +z (the
 // audience). Sizes are written in feet and scaled by `f` (scene units per foot), so a plot in metres works too.
 
+import { PRODUCTION_ICONS } from './canvasEngine/productionIconArtwork.js';
 import { paLayout, normalizePa } from './stagePlotPa.js';
 import { ledSpec } from './stagePlotLed.js';
 import { trussLayout } from './stagePlotTruss.js';
@@ -386,7 +387,18 @@ const guitarType = (id = '') => {
   return 'strat';
 };
 const matchers = [
-  [/^drum-kit$/, (k, s) => k.group.add(drumKit(k.T, s, k.f))], [/^(snare-drum|concert-snare|field-snare)$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'snare'))], [/^(tom-drum|rack-tom|tom-pair)$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'tom'))], [/^floor-tom$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'floor'))], [/^(kick-drum|marching-bass-drum)$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'kick'))], [/^hi-hat$/, (k, s) => k.group.add(hiHatModel(k.T, s, k.f))], [/^(cymbal-stand|cymbal-.*|gong|tam-tam)$/, (k, s) => k.group.add(cymbalStandModel(k.T, s, k.f, { r: /ride/.test(s.iconId) ? 0.9 : 0.75 }))],
+  [/^drum-kit(?:-7pc|-blue|-double-bass)?$/, (k, s) => k.group.add(drumKit(k.T, s, k.f))], [/^drum-kit-electronic$/, (k) => {
+    for (const x of [-1.5, 1.5]) { k.pole(x, 0, 2.6); k.box(0.1, 0.1, 1.8, C.steel, x, 0, 0); }
+    k.box(3.1, 0.12, 0.12, C.steel, 0, 2.35, 0);
+    for (const [x, z, y] of [[-0.7, 0.15, 2.6], [0.15, 0.15, 2.65], [0.9, 0.1, 2.6], [1.25, -0.75, 2.2], [-0.65, -0.75, 2.2]]) {
+      k.disc(0.43, 0.11, C.ink, x, y, z, [-0.18, 0, 0]);
+      k.disc(0.43, 0.035, C.steel, x, y + 0.06, z, [-0.18, 0, 0]);
+    }
+    for (const x of [-1.45, 1.45]) { k.pole(x, 0.4, 3.3); k.disc(0.48, 0.05, C.black, x, 3.3, 0.4); }
+    k.box(0.6, 0.7, 0.2, C.ink, 0, 0, 0.6);
+    k.box(0.65, 0.16, 0.5, C.ink, 1.55, 2.45, -0.4);
+    k.group.add(throneModel(k.T, { w: 1.3, d: 1.3, h: 2 }, k.f));
+  }], [/^(snare-drum|concert-snare|field-snare)$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'snare'))], [/^(tom-drum|rack-tom|tom-pair)$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'tom'))], [/^floor-tom$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'floor'))], [/^(kick-drum|marching-bass-drum)$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'kick'))], [/^hi-hat$/, (k, s) => k.group.add(hiHatModel(k.T, s, k.f))], [/^(cymbal-stand|cymbal-.*|gong|tam-tam)$/, (k, s) => k.group.add(cymbalStandModel(k.T, s, k.f, { r: /ride/.test(s.iconId) ? 0.9 : 0.75 }))],
   [/^drum-throne$/, (k, s) => k.group.add(throneModel(k.T, s, k.f))], [/^(congas|darbuka|doumbek)$/, (k, s) => k.group.add(congaModel(k.T, s, k.f, { pair: s.iconId === 'congas' }))], [/^(bongos|timbales)$/, (k, s) => k.group.add(bongoModel(k.T, s, k.f))], [/^timpani$/, (k, s) => k.group.add(timpaniModel(k.T, s, k.f))], [/^(cajon|box-drum)$/, (k, s) => k.group.add(cajonModel(k.T, s, k.f))], [/^(djembe|barrel-drum|frame-drum|bodhran|handpan|steel-pan)$/, (k, s) => k.group.add(djembeModel(k.T, s, k.f))], [/^(percussion|tambourine|pandeiro)$/, (k, s) => k.group.add(tambourineModel(k.T, s, k.f))],
   [/^(vibraphone|marimba|marimba-bass|xylophone|glockenspiel|tubular-bells)$/, (k, s) => k.group.add(malletModel(k.T, s, k.f, { bars: /xylo|glock/.test(s.iconId) ? 24 : 30, w: /xylo|glock/.test(s.iconId) ? 3.6 : 4.6, wood: !/vibra|glock|tubular/.test(s.iconId), tubes: !/glock/.test(s.iconId) }))],
   [/^drum-fill$/, SHEET.wedge], [/^monitor-wedge$/, SHEET.wedge],
@@ -426,16 +438,21 @@ const ALIASES = [
 const sheetAlias = (id) => (ALIASES.find(([pattern]) => pattern.test(id)) || [null, id])[1];
 
 // Returns a THREE.Group for the item, or null when there is no model for it (the caller then draws a plain block).
+const productionModelIds = Object.fromEntries(PRODUCTION_ICONS.map(({ id, modelId }) => [id, modelId]));
+
 export function buildInstrumentModel(T, item, perFoot) {
+  const modelId = productionModelIds[item.iconId];
+  if (modelId && modelId !== item.iconId) item = { ...item, iconId: modelId };
   const direct = matchers.find(([pattern]) => pattern.test(item.iconId || ''));
   if (!direct) {
     const prop = propModel(T, { iconId: item.iconId, w: item.width / perFoot, d: item.depth / perFoot, h: item.height / perFoot }, perFoot);
     if (prop) return prop;
   }
-  const entry = direct || matchers.find(([pattern]) => pattern.test(sheetAlias(item.iconId || '')));
+  const resolvedId = direct ? item.iconId : sheetAlias(item.iconId || '');
+  const entry = direct || matchers.find(([pattern]) => pattern.test(resolvedId));
   if (!entry) return null;
   const k = kit(T, perFoot);
   const toFeet = (value) => value / perFoot;
-  entry[1](k, { w: toFeet(item.width), d: toFeet(item.depth), h: toFeet(item.height), iconId: item.iconId, pa: item.pa, led: item.led, truss: item.truss });
+  entry[1](k, { w: toFeet(item.width), d: toFeet(item.depth), h: toFeet(item.height), iconId: resolvedId, pa: item.pa, led: item.led, truss: item.truss });
   return k.group;
 }

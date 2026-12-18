@@ -1,6 +1,7 @@
 import { icon, illustratedIcon, buildIconMap } from './iconRegistry.js';
 import { PA_SHEET_ICONS } from './paIcons.js';
 import { SHEET_ICONS, SHEET_CATEGORIES } from './sheetIcons.js';
+import { PRODUCTION_ICONS } from './productionIconArtwork.js';
 
 // A subset of icons below (anywhere using `illustratedIcon`) are adapted
 // from game-icons.net — real illustrated artwork traced by professional
@@ -867,9 +868,42 @@ const afterPa = restyled.findIndex((entry) => entry.id === 'projector') + 1;
 const orderedSections = (list) => SHEET_CATEGORIES.flatMap((category) => list.filter((entry) => entry.category === category));
 const instrumentIds = new Set(restyled.filter((entry) => SHEET_CATEGORIES.includes(entry.category)).map((e) => e.id));
 const rest = restyled.filter((entry) => !instrumentIds.has(entry.id));
-export const STAGE_PLOT_ICON_LIST = [
+const legacyIcons = [
   ...orderedSections([...restyled.filter((entry) => instrumentIds.has(entry.id)), ...SHEET_NEW]),
   ...rest.slice(0, rest.findIndex((entry) => entry.id === 'projector') + 1), ...PA_SHEET_ICONS, ...rest.slice(rest.findIndex((entry) => entry.id === 'projector') + 1),
 ];
 void afterPa;
+// Keep existing identifiers for saved scenes, configurable systems, and AI-generated plots.
+const productionById = buildIconMap(PRODUCTION_ICONS);
+export const STAGE_PLOT_ICON_LIST = [
+  ...PRODUCTION_ICONS,
+  ...legacyIcons.filter((entry) => !productionById[entry.id]),
+];
 export const STAGE_PLOT_ICONS = buildIconMap(STAGE_PLOT_ICON_LIST);
+
+const legacyArtworkAliases = {
+  'vocal-mic': 'mic-handheld', 'double-keyboard-stand': 'keyboard-double-stack',
+  'side-fill': 'speaker-on-stand',
+  'boom-mic-stand': 'mic-stand-boom', 'straight-mic-stand': 'mic-stand-straight',
+  'wireless-handheld-mic': 'mic-handheld', 'headset-mic': 'mic-headset',
+  'lavalier-mic': 'mic-lavalier', 'stage-steps': 'riser-step',
+  'riser': 'drum-riser', 'subwoofer': 'pa-sub-single-18',
+  'line-array': 'pa-large-flown-array', 'speaker-stack': 'pa-stack-sub-2-array',
+};
+for (const [id, artworkId] of Object.entries(legacyArtworkAliases)) {
+  const entry = STAGE_PLOT_ICONS[id];
+  const artwork = productionById[artworkId];
+  if (entry && artwork) {
+    entry.svg = artwork.svg;
+    entry.reference = artwork.reference;
+    entry.modelId = artwork.modelId;
+  }
+}
+
+
+// The picker leads with the replacement sheet. Legacy sheet entries remain resolvable for saved plots;
+// specialized tools, compatibility shortcuts and database-added custom icons remain available.
+const legacySheetIds = new Set(legacyIcons.filter((entry) => SHEET_CATEGORIES.includes(entry.category)).map((entry) => entry.id));
+export function stagePlotPaletteIcons() {
+  return STAGE_PLOT_ICON_LIST.filter((entry) => entry.modelId || entry.source === 'custom' || entry.id === 'riser-step' || !legacySheetIds.has(entry.id));
+}

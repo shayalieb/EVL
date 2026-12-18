@@ -239,6 +239,17 @@ export default function StagePlot3DModal({ open, onClose, scene, pageName }) {
   onCloseRef.current = onClose;
   const [view, setView] = useState('audience');
   const [showNames, setShowNames] = useState(true);
+  const [showEquipment, setShowEquipment] = useState(false);
+  const [referenceSvgs, setReferenceSvgs] = useState({});
+
+  useEffect(() => {
+    if (!showEquipment || !open) return undefined;
+    let cancelled = false;
+    import('../lib/canvasEngine/productionModelReferences.js').then(({ MODEL_REFERENCE_SVGS }) => {
+      if (!cancelled) setReferenceSvgs(MODEL_REFERENCE_SVGS);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [showEquipment, open]);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -269,6 +280,8 @@ export default function StagePlot3DModal({ open, onClose, scene, pageName }) {
   showNamesRef.current = showNames;
 
   if (!open) return null;
+  const equipment = [...new Set((scene?.elements || []).map((element) => element.iconId))]
+    .map((id) => STAGE_PLOT_ICONS[id]).filter(Boolean);
   return (
     <div role="dialog" aria-modal="true" aria-label={`3D view${pageName ? ` — ${pageName}` : ''}`} data-testid="stageplot-3d" className="fixed inset-0 z-50 flex flex-col bg-slate-50">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-4 py-2">
@@ -280,9 +293,24 @@ export default function StagePlot3DModal({ open, onClose, scene, pageName }) {
           <input type="checkbox" checked={showNames} onChange={(e) => { setShowNames(e.target.checked); handleRef.current.setNames?.(e.target.checked); }} data-testid="stageplot-3d-names-toggle" />
           Show names
         </label>
+        <button type="button" aria-expanded={showEquipment} onClick={() => setShowEquipment((visible) => !visible)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${showEquipment ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-600'}`}>Equipment</button>
         <span className="hidden text-xs text-slate-400 lg:inline">Drag to turn, scroll or pinch to zoom. Heights are typical for each kind of gear.</span>
         <button type="button" onClick={onClose} data-testid="modal-close-button" aria-label="Close 3D view" className="ml-auto min-h-9 rounded-lg border border-slate-300 px-3 py-1 text-sm font-semibold text-slate-600 hover:bg-slate-50">Close ✕</button>
       </div>
+      {showEquipment && (
+        <div className="flex shrink-0 gap-3 overflow-x-auto border-b border-slate-200 bg-white px-4 py-2" data-testid="stageplot-3d-equipment">
+          {equipment.map((icon) => {
+            const artwork = referenceSvgs[icon.reference] || icon.svg;
+            return (
+              <div key={icon.id} className="flex w-24 shrink-0 flex-col items-center gap-1 text-center text-[10px] font-medium text-slate-600">
+                <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(artwork)}`} alt="" className="h-14 w-20 object-contain" />
+                <span>{icon.label}</span>
+              </div>
+            );
+          })}
+          {!equipment.length && <span className="text-xs text-slate-500">No equipment placed on this plot.</span>}
+        </div>
+      )}
       {error ? <p className="m-8 rounded-lg bg-white p-8 text-center text-sm text-slate-500" data-testid="stageplot-3d-error">{error}</p> : <div ref={containerRef} className="min-h-0 w-full flex-1 overflow-hidden" data-testid="stageplot-3d-container" />}
     </div>
   );

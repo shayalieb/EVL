@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { PA_SHEET_ICONS, PA_SHEET_CATEGORIES, PA_TOP_ICONS, PA_SUB_ICONS } from '../../src/lib/canvasEngine/paIcons.js';
-import { STAGE_PLOT_ICON_LIST, STAGE_PLOT_ICONS } from '../../src/lib/canvasEngine/stagePlotIcons.js';
+import { STAGE_PLOT_ICON_LIST, STAGE_PLOT_ICONS, stagePlotPaletteIcons } from '../../src/lib/canvasEngine/stagePlotIcons.js';
 import { PA_TOPS, PA_SUBS, normalizePa, paLayout } from '../../src/lib/stagePlotPa.js';
 import { applyIconRows, isUsableSvg } from '../../src/lib/stagePlotIconRows.js';
 import { PA_SHEET_RECIPES } from '../../src/lib/stagePlotPaModels.js';
 import { buildInstrumentModel } from '../../src/lib/stagePlot3dModels.js';
+import { PRODUCTION_ICONS } from '../../src/lib/canvasEngine/productionIconArtwork.js';
+import { MODEL_REFERENCE_SVGS } from '../../src/lib/canvasEngine/productionModelReferences.js';
 import { isSystemElement } from '../../src/lib/canvasEngine/plotGroups.js';
 import { catalogFromRegistry } from '../scripts/exportStagePlotIcons.js';
 import { syncStagePlotIcons, loadIconCatalog, serializeIcon } from '../src/lib/stagePlotIcons.js';
@@ -94,4 +96,25 @@ test('stored rows replace built-in drawings and add new icons, and unsafe or inc
   assert.deepEqual(map.b.defaultSizeFt, undefined);
   assert.deepEqual(list.map((i) => i.id), ['a', 'b']);
   assert.equal(applyIconRows(list, map, rows), false, 'second pass changes nothing');
+});
+
+test('all 408 extracted icons appear in the picker and resolve to actual 3D equipment geometry', () => {
+  const palette = new Set(stagePlotPaletteIcons().map(({ id }) => id));
+  assert.equal(PRODUCTION_ICONS.length, 408);
+  for (const icon of PRODUCTION_ICONS) {
+    assert.ok(palette.has(icon.id), `${icon.id} available for placement`);
+    assert.equal(STAGE_PLOT_ICONS[icon.id].svg, icon.svg);
+    assert.ok(isUsableSvg(icon.svg) && icon.svg.includes('data:image/png;base64,'), `${icon.id} artwork`);
+    assert.ok(STAGE_PLOT_ICONS[icon.modelId], `${icon.id} has a known equipment model`);
+    if (icon.reference) assert.ok(MODEL_REFERENCE_SVGS[icon.reference], `${icon.id} reference image`);
+    const { w, d } = icon.defaultSizeFt;
+    const group = buildInstrumentModel(THREE, { iconId: icon.id, width: w, depth: d, height: 3 }, 1);
+    assert.ok(group, `${icon.id} has a model`);
+    const bounds = new THREE.Box3().setFromObject(group);
+    const size = bounds.getSize(new THREE.Vector3());
+    assert.ok(!bounds.isEmpty() && Number.isFinite(size.x + size.y + size.z) && size.y > 0, `${icon.id} renders non-empty finite geometry`);
+  }
+  for (const id of ['vocal-mic', 'double-keyboard-stand', 'side-fill', 'riser-step', 'pa-ground-stack', 'led-wall', 'truss-structure']) {
+    assert.ok(palette.has(id), `${id} existing plot tool remains available`);
+  }
 });

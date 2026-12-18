@@ -103,7 +103,7 @@ export function throne(T, M, x, z) {
 export function drumKit(T, s, f = 1) {
   const M = MATS(T);
   const root = new T.Group(); root.name = s.iconId || 'drum-kit';
-  const shell = s.wrap === 'black' ? M.wrapBlack : M.wrapSparkle;
+  const shell = s.iconId === 'drum-kit-blue' || s.iconId === 'drum-kit-double-bass' ? M.guitarBlue : s.wrap === 'black' ? M.wrapBlack : M.wrapSparkle;
   const body = new T.Group(); body.name = 'LOD0'; root.add(body);
 
   // kick on its side, head toward the audience, spurs and front-head port
@@ -111,6 +111,12 @@ export function drumKit(T, s, f = 1) {
   kick.rotation.x = Math.PI / 2; kick.position.set(0, 0.95, 0.45);
   const port = mesh(T, geo(T, 'port', () => new T.RingGeometry(0.1, 0.16, 20)), M.chrome, 0, 0.8, 1.21, 'HW_kick_port');
   body.add(kick, port);
+  if (s.iconId === 'drum-kit-double-bass') {
+    kick.position.x = -0.95; port.position.x = -0.95;
+    const secondKick = shellDrum(T, M, { r: 0.92, depth: 1.5, lugs: 16, shell, name: 'kick_2' });
+    secondKick.rotation.x = Math.PI / 2; secondKick.position.set(0.95, 0.95, 0.45);
+    body.add(secondKick);
+  }
   for (const side of [-1, 1]) body.add(tube(T, M.chrome, V(side * 0.55, 0.45, 1.0), V(side * 0.95, 0.04, 1.35), 0.02, 8, 'HW_kick_spur'));
 
   // rack toms on arms rising from the kick
@@ -121,6 +127,13 @@ export function drumKit(T, s, f = 1) {
   tomB.position.set(0.6, 2.35, 0.3); tomB.rotation.x = -0.3;
   arm.add(tube(T, M.chrome, V(0, 1.85, 0.3), V(0, 2.2, 0.3), 0.03), tube(T, M.chrome, V(0, 2.1, 0.3), V(-0.55, 2.05, 0.28), 0.02), tube(T, M.chrome, V(0, 2.1, 0.3), V(0.6, 2.05, 0.28), 0.02));
   body.add(arm, tomA, tomB);
+  if (s.iconId === 'drum-kit-7pc') {
+    const tom = shellDrum(T, M, { r: 0.43, depth: 0.5, lugs: 6, shell, name: 'tom_3' });
+    tom.position.set(-1.5, 2.25, 0.55); tom.rotation.x = -0.3; body.add(tom);
+    const floorTwo = shellDrum(T, M, { r: 0.65, depth: 0.85, lugs: 8, shell, name: 'floor_tom_2' });
+    floorTwo.position.set(1.85, 1.45, -1.8); body.add(floorTwo);
+    for (const x of [1.4, 2.3]) body.add(tube(T, M.chrome, V(x, 1.25, -1.8), V(x, 0.05, -1.8), 0.02));
+  }
 
   // floor tom on three legs
   const floor = shellDrum(T, M, { r: 0.75, depth: 0.9, lugs: 10, shell, name: 'floor_tom' });

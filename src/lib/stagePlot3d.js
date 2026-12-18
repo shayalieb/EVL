@@ -85,7 +85,7 @@ export function build3dModel(scene, icons = {}) {
     // Gear on the stage stands on the deck (and on any riser); gear beside or in front of it stands on the floor.
     const onStage = pointInStage(cx, cz);
     const onLevel = levelZones.reduce((top, zone, index) => (pointInZone(zone, cx, cz) ? Math.max(top, stacked[index].top) : top), 0);
-    return { id: element.id, iconId: element.iconId, name: (element.label || icon?.label || element.iconId || '').trim(), x: cx, z: cz, width, depth, height: (pa ? paLayout(pa).height : led ? led.heightTopFt : truss ? truss.height : itemHeightFt(icon, element.iconId)) * perFoot, pa: pa || null, led: led ? led.cfg : null, truss: truss ? truss.cfg : null, onStage, base: onStage && !(pa && paLayout(pa).flown) ? deck + onLevel : 0, rotation: element.rotation || 0, svg: icon?.svg || null };
+    return { id: element.id, iconId: element.iconId, name: (element.label || icon?.label || element.iconId || '').trim(), x: cx, z: cz, width, depth, height: (pa ? paLayout(pa).height : led ? led.heightTopFt : truss ? truss.height : itemHeightFt(icon, icon?.modelId || element.iconId)) * perFoot, pa: pa || null, led: led ? led.cfg : null, truss: truss ? truss.cfg : null, onStage, base: onStage && !(pa && paLayout(pa).flown) ? deck + onLevel : 0, rotation: element.rotation || 0, svg: icon?.svg || null };
   });
 
   const seating = (scene.seating || []).map((section) => {

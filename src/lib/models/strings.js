@@ -54,7 +54,12 @@ export function guitarModel(T, s, f = 1, type = 'strat') {
   const root = new T.Group(); root.name = s.iconId || 'electric-guitar';
   const z = 0;
   const g = new T.Group(); g.name = 'BODY_guitar';
-  const body = new T.Mesh(slabGeometry(T, bodyShape(T, spec.profile), spec.depth, 0.03), M[spec.body]); body.name = 'BODY_body'; g.add(body);
+  const finish = /strat-blue|strat-navy/.test(s.iconId) ? 'guitarBlue'
+    : /strat-cream|pbass-white/.test(s.iconId) ? 'guitarCream'
+      : /strat-red2|sunburst/.test(s.iconId) ? 'sunburst'
+        : /lp-dark/.test(s.iconId) ? 'guitarBlack'
+          : spec.body;
+  const body = new T.Mesh(slabGeometry(T, bodyShape(T, spec.profile), spec.depth, 0.03), M[finish]); body.name = 'BODY_body'; g.add(body);
   const front = spec.depth / 2;
   const nw = spec.wide || 0.15;
   g.add(neckAssembly(T, M, { baseY: spec.L - 0.12, length: spec.neck, w0: nw, w1: nw - 0.02, thick: 0.06, z, fretCount: type === 'bass' ? 20 : 19, tuners: type === 'bass' ? 4 : (type === 'uke' ? 4 : 6), headMat: spec.headMat ? M[spec.headMat] : undefined }));
