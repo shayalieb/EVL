@@ -1087,6 +1087,32 @@ test.describe('canvas fit', () => {
 });
 
 test.describe('PA systems', () => {
+  test('with PA, LED and truss on the plot, the band can be shown alone or with the systems faded', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await expect(page.getByTestId('stageplot-systems-view')).toBeHidden(); // nothing to filter yet
+    await placeVocalMic(page);
+    await page.getByTestId('stageplot-pa-button').click();
+    await page.getByTestId('pa-apply-button').click();
+    await page.getByTestId('stageplot-led-button').click();
+    await page.getByTestId('led-apply-button').click();
+    await page.getByTestId('stageplot-truss-button').click();
+    await page.getByTestId('truss-structure-perimeter').click();
+    await page.getByTestId('truss-apply-button').click();
+    await expect(page.getByTestId('stageplot-systems-view')).toBeVisible();
+    await expect(page.getByTestId('stageplot-view-all')).toHaveAttribute('aria-pressed', 'true');
+    for (const view of ['focus', 'band', 'all']) {
+      await page.getByTestId(`stageplot-view-${view}`).click();
+      await expect(page.getByTestId(`stageplot-view-${view}`)).toHaveAttribute('aria-pressed', 'true');
+    }
+    await page.getByTestId('stageplot-view-band').click();
+    await page.getByTestId('stageplot-view-all').click();
+    await waitForAutosave(page);
+    // The view is only a way of looking: everything is still saved on the plot.
+    expect(((await getPlot(page, eventId)).pages[0].scene.elements || []).length).toBe(5);
+  });
+
   test('a flown array with stacked subs puts the array in the air and the subs on the floor or the stage, and the 3D view is full screen with names that can be hidden', async ({ page }) => {
     await signIn(page);
     const eventId = await createEvent(page);

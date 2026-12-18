@@ -5,6 +5,7 @@ import { computeDragSnap, SNAP_THRESHOLD_PX } from './alignment';
 import { useSvgImage, useCanvasImage, preloadIconRegistry } from './useSvgImage';
 import { stagePlotNotesToPlainText } from '../stagePlotNotes';
 import { defaultRealSize } from './iconSizes';
+import { isSystemElement } from './plotGroups';
 import { isPlanStructure, ledPlan, pxPerFoot, trussPlan } from '../stagePlotStructurePlan';
 import { stagePixelGeometry, stageOutlinePoints, thrustRectPx } from './stageGeometry';
 import { zoneLocalOutline, zoneCentre } from './zoneShapes';
@@ -165,7 +166,7 @@ function StructurePlan({ element, ppf, isSelected }) {
   );
 }
 
-function ElementShape({ element, icon, number, isSelected, isMultiSelected, onSelect, onEdit, onDragStart, onDragEnd, dragBoundFunc, shapeRef, unitScale, ppf }) {
+function ElementShape({ element, icon, number, isSelected, isMultiSelected, onSelect, onEdit, onDragStart, onDragEnd, dragBoundFunc, shapeRef, unitScale, ppf, faded = false }) {
   const isLinear = !!icon?.linearKind;
   // Older scenes stored size as Group scale factors. New edits store actual
   // dimensions so an icon is rendered at its final resolution instead of
@@ -184,7 +185,8 @@ function ElementShape({ element, icon, number, isSelected, isMultiSelected, onSe
   const baseLabel = element.label || icon?.label || element.iconId || '';
   const labelText = element.seats ? `${baseLabel} (${element.seats})` : baseLabel;
   const linearWidth = isLinear ? Math.max(LINEAR_MIN_WIDTH, element.width || LINEAR_DEFAULT_WIDTH) : null;
-  const labelY = linearWidth != null ? LINEAR_HEIGHT / 2 + 10 : icon ? renderedHeight / 2 + 12 : 24;
+  // An LED wall is a thin bar: its name goes just above it, clear of the stage-edge labels beneath it.
+  const labelY = linearWidth != null ? LINEAR_HEIGHT / 2 + 10 : isPlanStructure(element) && element.iconId === 'led-wall' ? -22 : icon ? renderedHeight / 2 + 12 : 24;
   // The label and number badge live inside the same rotatable/scalable Group
   // as the icon (see the file-level comment below) so they track drags
   // correctly, but readers shouldn't have to tilt their head to read a
@@ -198,7 +200,8 @@ function ElementShape({ element, icon, number, isSelected, isMultiSelected, onSe
   const counterRotation = -element.rotation;
   const counterScaleX = isLinear ? 1 / (element.scaleX || 1) : 1;
   const counterScaleY = isLinear ? 1 / (element.scaleY || 1) : 1;
-  const labelAnchor = rotateOffset(0, labelY, counterRotation);
+  const labelX = isPlanStructure(element) && element.iconId === 'led-wall' && element.realWidth ? Math.min(0, -(element.realWidth * unitScale) / 2 + 40) : 0;
+  const labelAnchor = rotateOffset(labelX, labelY, counterRotation);
   const numberAnchor = rotateOffset(linearWidth != null ? 16 : renderedWidth / 2 - 5, linearWidth != null ? -24 : -renderedHeight / 2 + 5, counterRotation);
 
   return (
@@ -207,6 +210,7 @@ function ElementShape({ element, icon, number, isSelected, isMultiSelected, onSe
       x={element.x}
       y={element.y}
       rotation={element.rotation}
+      opacity={faded && !isSelected ? 0.28 : 1}
       scaleX={isLinear ? element.scaleX : 1}
       scaleY={isLinear ? element.scaleY : 1}
       draggable
@@ -266,8 +270,13 @@ function ElementShape({ element, icon, number, isSelected, isMultiSelected, onSe
           text={labelText}
           fontSize={10}
           fill="#334155"
+          stroke="#ffffff"
+          strokeWidth={3}
+          fillAfterStrokeEnabled
+          lineJoin="round"
           width={68}
           align="center"
+          visible={!(faded && !isSelected)}
         />
       </Group>
       {number != null && (
@@ -404,7 +413,10 @@ const CanvasStage = forwardRef(function CanvasStage({
   // exactly as it already was.
   addToListLabel,
   cleanRender = false,
+  // 'all' | 'focus' (production systems faded) | 'band' (hidden). Saved thumbnails (cleanRender) always show everything.
+  systemsViewMode = 'all',
 }, ref) {
+  const systemsView = cleanRender ? 'all' : systemsViewMode;
   const internalStageRef = useRef(null);
   const trRef = useRef(null);
   const shapeRefs = useRef({});
@@ -1191,12 +1203,13 @@ const CanvasStage = forwardRef(function CanvasStage({
             />
           )}
 
-          {scene.elements.filter((el) => visibleLayerIds.has(el.layerId)).sort((a, b) => Number(isPlanStructure(b)) - Number(isPlanStructure(a))).map((el) => (
+          {scene.elements.filter((el) => visibleLayerIds.has(el.layerId) && !(systemsView === 'band' && isSystemElement(el, iconRegistry?.[el.iconId]))).sort((a, b) => Number(isPlanStructure(b)) - Number(isPlanStructure(a))).map((el) => (
             <ElementShape
               key={el.id}
               element={el}
               icon={iconRegistry?.[el.iconId]}
               number={elementNumbers?.[el.id]}
+              faded={systemsView === 'focus' && isSystemElement(el, iconRegistry?.[el.iconId])}
               isSelected={!cleanRender && el.id === selectedElementId}
               isMultiSelected={!cleanRender && !!multiSelectedIds?.has(el.id)}
               onSelect={(e) => {

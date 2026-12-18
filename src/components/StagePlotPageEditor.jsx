@@ -20,6 +20,7 @@ import { layoutForStage } from '../lib/stagePlotLayouts';
 import { useToast } from './ui/Toast';
 import { stagePixelGeometry, stageDefinition } from '../lib/canvasEngine/stageGeometry';
 import { seatingLayout } from '../lib/canvasEngine/seating';
+import { SYSTEM_VIEWS, hasSystemElements } from '../lib/canvasEngine/plotGroups';
 
 const AUTOSAVE_DELAY_MS = 2000;
 const MIN_STAGE_WIDTH = 420;
@@ -126,6 +127,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
   const [alignPopoverOpen, setAlignPopoverOpen] = useState(false);
   const [centerNote, setCenterNote] = useState('');
   const [cleanCapture, setCleanCapture] = useState(false);
+  const [systemsView, setSystemsView] = useState('all');
   const [stageWidth, setStageWidth] = useState(DEFAULT_STAGE_WIDTH);
   // Focus mode gives the drawing the whole window. It is the same element tree with different classes, so the
   // editing session (undo history, autosave, selection) is never remounted or reset by entering or leaving it.
@@ -631,6 +633,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
   // Offered on a plot's first page until the stage has been chosen (or deliberately kept) — only for a page opened empty.
   // Decided once at open, so placing the first icon doesn't make the card vanish and shove the canvas up mid-click.
   const openedEmptyRef = useRef(scene.elements.length === 0 && scene.strokes.length === 0 && scene.annotations.length === 0);
+  const showSystemsToggle = hasSystemElements(scene.elements, STAGE_PLOT_ICONS);
   const showStageSetup = !scene.stage?.configured && (page.order ?? 0) === 0 && openedEmptyRef.current;
 
   return (
@@ -685,6 +688,16 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
           <button type="button" onClick={() => setMode('calibrate')} data-testid="stageplot-calibrate-button" title="Click two points a known distance apart to set the scale" aria-pressed={mode === 'calibrate'} className={`${segmentClass} ${mode === 'calibrate' ? segmentOnClass : ''}`}>Set Scale</button>
           </div>
         </ToolGroup>
+
+        {showSystemsToggle && (
+          <ToolGroup label="Show on plot">
+            <div className="flex overflow-hidden rounded-lg border border-slate-300" role="group" aria-label="What to show on the plot" data-testid="stageplot-systems-view">
+              {SYSTEM_VIEWS.map((item) => (
+                <button key={item.id} type="button" onClick={() => setSystemsView(item.id)} title={item.title} aria-pressed={systemsView === item.id} data-testid={`stageplot-view-${item.id}`} className={`${segmentClass} ${systemsView === item.id ? segmentOnClass : ''}`}>{item.label}</button>
+              ))}
+            </div>
+          </ToolGroup>
+        )}
 
         <ToolGroup label="Selected icon">
           <button type="button" onClick={() => rotateSelected(-15)} disabled={!selectedElementId && multiSelectedIds.size === 0} data-testid="stageplot-rotate-left-button" className={smallButtonClass} title="Rotate left 15°">⟲</button>
@@ -982,6 +995,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
             pendingIconId={pendingIconId}
             onCalibrate={handleCalibrate}
             cleanRender={cleanCapture}
+            systemsViewMode={systemsView}
           />
         </div>
       </div>
