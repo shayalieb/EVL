@@ -62,3 +62,13 @@ test('default footprints are physical sizes across plot units and microphones us
     assert.ok(Math.abs(model.items[1].height - 5 * factor) < 1e-8);
   }
 });
+
+test('gear that partly overlaps is parted, while gear sitting on other gear or flown stays put', () => {
+  const place = (id, iconId, ft, extra = {}) => ({ id, iconId, x: 48 + ft[0] * 20, y: 58 + ft[1] * 20, realWidth: 2, realDepth: 2, ...extra });
+  const model = build3dModel(scene({ elements: [place('a', 'amp', [10, 10]), place('b', 'amp', [11, 10]), place('mic', 'mic', [20, 10], { realWidth: 0.5, realDepth: 0.5 }), place('kit', 'amp', [20, 10], { realWidth: 5, realDepth: 5 }), place('rig', 'truss-structure', [30, 10]), place('amp3', 'amp', [30, 10])] }), { ...icons, 'truss-structure': { label: 'Truss' } });
+  const [a, b, mic, kit, , amp3] = model.items;
+  assert.ok(Math.abs(b.x - a.x) >= 2, `amps are at least a body apart (${b.x - a.x})`);
+  assert.equal(mic.x, 20); assert.equal(kit.x, 20);
+  assert.equal(amp3.x, 30, 'a truss does not push gear aside');
+  assert.ok(model.items.every((item) => item.base === 3), 'still on the deck');
+});

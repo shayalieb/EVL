@@ -11,7 +11,11 @@ const VIEWS = [
   { id: 'side', label: 'Side' },
 ];
 
-function labelSprite(THREE, text, { size = 1, color = '#0f172a' } = {}) {
+// Neutral dark stage: the deck and risers stay quiet so the gear, not the floor, carries the colour.
+const STAGE_DECK = '#3a3f47';
+const STAGE_RISER = '#4b515b';
+
+function labelSprite(THREE, text, { size = 1, color = '#e2e8f0' } = {}) {
   const canvas = document.createElement('canvas');
   canvas.width = 256; canvas.height = 64;
   const ctx = canvas.getContext('2d');
@@ -20,7 +24,7 @@ function labelSprite(THREE, text, { size = 1, color = '#0f172a' } = {}) {
   ctx.font = `bold ${fontSize}px sans-serif`;
   while (fontSize > 12 && ctx.measureText(label).width > 240) { fontSize -= 1; ctx.font = `bold ${fontSize}px sans-serif`; }
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillRect(0, 8, 256, 48);
+  ctx.fillStyle = 'rgba(15,18,23,0.82)'; ctx.fillRect(0, 8, 256, 48);
   ctx.fillStyle = color; ctx.fillText(label, 128, 33);
   const texture = new THREE.CanvasTexture(canvas);
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false, transparent: true }));
@@ -57,7 +61,7 @@ function fauxScreenTexture(THREE, { content, text, aspect }) {
 
 // An orbitable 3D view of one page: the stage deck and its shape, raised levels, every placed item as a small 3D model of the
 // instrument or gear, and the audience seating. It reads the saved scene, so it is always the plot as drawn.
-async function mountScene(container, scene, handle, isCancelled) {
+export async function mountScene(container, scene, handle, isCancelled) {
   const [THREE, { OrbitControls }, { RoomEnvironment }] = await Promise.all([
     import('three'),
     import('three/addons/controls/OrbitControls.js'),
@@ -79,7 +83,7 @@ async function mountScene(container, scene, handle, isCancelled) {
   renderer.domElement.setAttribute('data-testid', 'stageplot-3d-canvas');
 
   const world = new THREE.Scene();
-  world.background = new THREE.Color('#f8fafc');
+  world.background = new THREE.Color('#15181d');
   // A neutral studio environment gives metal, lacquer, cymbals and chrome realistic reflections.
   const pmrem = new THREE.PMREMGenerator(renderer);
   const room = new RoomEnvironment();
@@ -108,24 +112,24 @@ async function mountScene(container, scene, handle, isCancelled) {
     world.add(mesh);
     return mesh;
   };
-  const edges = (mesh) => { const line = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), new THREE.LineBasicMaterial({ color: '#334155' })); mesh.add(line); };
+  const edges = (mesh) => { const line = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), new THREE.LineBasicMaterial({ color: '#6b7280' })); mesh.add(line); };
 
   const span = Math.max(model.width, model.depth);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(span * 6, span * 6), new THREE.MeshStandardMaterial({ color: '#e2e8f0' }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(span * 6, span * 6), new THREE.MeshStandardMaterial({ color: '#1d2127', roughness: 1 }));
   ground.rotation.x = -Math.PI / 2; ground.position.set(model.width / 2, -0.02, model.depth / 2);
   ground.receiveShadow = true;
   world.add(ground);
 
   if (model.outline) {
     const shape = new THREE.Shape(model.outline.map(([x, z]) => new THREE.Vector2(x, -z)));
-    const deck = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: model.deck, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.9 }));
+    const deck = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: model.deck, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: STAGE_DECK, roughness: 0.9 }));
     deck.rotation.x = -Math.PI / 2;
     deck.castShadow = true;
     deck.receiveShadow = true;
     world.add(deck); edges(deck);
   } else {
-    edges(stageBox(model.width, model.depth, model.deck, 0, 0, 0, '#f1f5f9'));
-    if (model.thrust) edges(stageBox(model.thrust.width, model.thrust.depth, model.deck, model.thrust.x, model.thrust.z, 0, '#f1f5f9'));
+    edges(stageBox(model.width, model.depth, model.deck, 0, 0, 0, STAGE_DECK));
+    if (model.thrust) edges(stageBox(model.thrust.width, model.thrust.depth, model.deck, model.thrust.x, model.thrust.z, 0, STAGE_DECK));
   }
   const sceneBounds = new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(model.width, model.deck, model.depth));
   if (model.thrust) {
@@ -141,14 +145,14 @@ async function mountScene(container, scene, handle, isCancelled) {
   for (const level of model.levels) {
     const points = level.outline || [[-level.width / 2, -level.depth / 2], [level.width / 2, -level.depth / 2], [level.width / 2, level.depth / 2], [-level.width / 2, level.depth / 2]];
     const levelShape = new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, -z)));
-    const slab = new THREE.Mesh(new THREE.ExtrudeGeometry(levelShape, { depth: level.height, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: level.color, roughness: 0.8 }));
+    const slab = new THREE.Mesh(new THREE.ExtrudeGeometry(levelShape, { depth: level.height, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: STAGE_RISER, roughness: 0.8 }));
     slab.rotation.x = -Math.PI / 2;
     const holder = new THREE.Group();
     holder.position.set(level.cx, model.deck + level.base, level.cz);
     holder.rotation.y = -((level.rotation || 0) * Math.PI) / 180;
     holder.add(slab); edges(slab);
     world.add(holder);
-    const tag = labelSprite(THREE, `${level.name} +${level.height} ${model.unit}`, { size: 0.9 * model.perFoot, color: '#4338ca' });
+    const tag = labelSprite(THREE, `${level.name} +${level.height} ${model.unit}`, { size: 0.9 * model.perFoot, color: '#cbd5e1' });
     tag.position.set(level.cx, model.deck + level.top + 1.2 * model.perFoot, level.cz);
     addLabel(tag);
   }
@@ -197,7 +201,7 @@ async function mountScene(container, scene, handle, isCancelled) {
     }
   }
 
-  const seatMaterial = new THREE.MeshStandardMaterial({ color: '#64748b' });
+  const seatMaterial = new THREE.MeshStandardMaterial({ color: '#7b8494' });
   for (const section of model.seating) {
     sceneBounds.expandByPoint(new THREE.Vector3(section.box.x, 0, section.box.z));
     sceneBounds.expandByPoint(new THREE.Vector3(section.box.x + section.box.width, 3 * model.perFoot, section.box.z + section.box.depth));
@@ -219,11 +223,11 @@ async function mountScene(container, scene, handle, isCancelled) {
       area.rotation.x = -Math.PI / 2; area.position.set(section.box.x + section.box.width / 2, 0.02, section.box.z + section.box.depth / 2);
       world.add(area);
     }
-    const tag = labelSprite(THREE, section.name, { size: 0.9 * model.perFoot, color: '#334155' });
+    const tag = labelSprite(THREE, section.name, { size: 0.9 * model.perFoot });
     tag.position.set(section.box.x + section.box.width / 2, 4 * model.perFoot, section.box.z + section.box.depth / 2);
     addLabel(tag);
   }
-  const audienceTag = labelSprite(THREE, 'AUDIENCE', { size: 1.2 * model.perFoot, color: '#4338ca' });
+  const audienceTag = labelSprite(THREE, 'AUDIENCE', { size: 1.2 * model.perFoot, color: '#a5b4fc' });
   audienceTag.position.set(model.width / 2 + model.audience.x * (model.width / 2 + 3), 0.5, model.depth / 2 + model.audience.z * (model.depth / 2 + 3));
   addLabel(audienceTag);
 
