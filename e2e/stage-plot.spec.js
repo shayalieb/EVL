@@ -1130,7 +1130,6 @@ test.describe('LED screens, trusses and small gear', () => {
     await openEditor(page, eventId);
 
     await page.getByTestId('stageplot-led-button').click();
-    await page.getByTestId('led-fit-custom').click();
     await page.getByTestId('led-mount-flown').click();
     await page.getByTestId('led-pitch-select').selectOption('2.6');
     await page.getByTestId('led-cols-input').fill('8');

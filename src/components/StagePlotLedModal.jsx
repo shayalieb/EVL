@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Modal from './ui/Modal';
 import {
-  LED_CABINETS, LED_CONTENT, LED_DEFAULTS, LED_ENVIRONMENTS, LED_INPUTS, LED_LIMITS, LED_MOUNTS, LED_PITCHES, LED_POWER, LED_PROCESSORS,
+  LED_CABINETS, LED_CONTENT, LED_DEFAULTS, LED_ENVIRONMENTS, LED_INPUTS, LED_LIMITS, LED_PITCHES, LED_POWER, LED_PROCESSORS,
   ledDescribe, ledFitToWidth, ledSpec, normalizeLed, rowsForAspect,
 } from '../lib/stagePlotLed';
 
@@ -70,7 +70,8 @@ export default function StagePlotLedModal({ open, onClose, onApply, initial = nu
   const flown = cfg.mount === 'flown';
 
   return (
-    <Modal open={open} onClose={onClose} guardUnsaved={false} title={editing ? 'Edit LED screen' : 'Add an LED screen'} widthClass="max-w-5xl" testId="led-modal">
+    <Modal open={open} onClose={onClose} guardUnsaved={false} title={editing ? 'Edit LED screen' : 'Add an LED screen'} widthClass="max-w-4xl" testId="led-modal">
+      <div className="max-h-[calc(100vh-15rem)] overflow-y-auto pr-2" data-testid="dialog-scroll">
       <p className="text-sm text-slate-500">Set up the wall the way it will be built. The plot shows it to scale and the 3D view shows it with a stand-in picture on the screen.</p>
       {!editing && (
         <div className="mt-3 flex flex-wrap gap-2">
@@ -82,28 +83,28 @@ export default function StagePlotLedModal({ open, onClose, onApply, initial = nu
         </div>
       )}
 
-      <div className="mt-4 grid gap-5 md:grid-cols-[1fr_22rem]">
+      <div className="mt-4 grid gap-5 md:grid-cols-[1fr_20rem]">
         <div className="space-y-4">
-          {stageAlongFt > 0 && (
-            <div>
-              <div className={labelClass}>Size</div>
-              <div className="mt-1 grid gap-2 sm:grid-cols-2">
-                <button type="button" onClick={() => patch({ fit: 'stage', mount: 'ground', bottom: 0 })} aria-pressed={cfg.fit === 'stage'} data-testid="led-fit-stage" className={`rounded-lg border p-2 text-left ${cfg.fit === 'stage' ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 hover:border-slate-300'}`}>
-                  <span className="block text-sm font-semibold text-slate-800">Stage backdrop — full width</span>
-                  <span className="block text-[11px] text-slate-500">As wide as the stage, flush with its back edge, standing on the stage floor. You set the height.</span>
+          <div>
+            <div className={labelClass}>How it is deployed</div>
+            <div className="mt-1 grid gap-2 sm:grid-cols-3">
+              {[
+                ...(stageAlongFt > 0 ? [{ id: 'backdrop', testId: 'led-fit-stage', label: 'Stage backdrop', blurb: 'As wide as the stage, flush with its back edge, standing on the stage floor.', active: cfg.fit === 'stage', pick: () => patch({ fit: 'stage', mount: 'ground', bottom: 0 }) }] : []),
+                { id: 'ground', testId: 'led-mount-ground', label: 'Ground stacked', blurb: 'Any size, stacked on a base frame and braced or ballasted.', active: cfg.fit !== 'stage' && cfg.mount === 'ground', pick: () => patch({ fit: '', mount: 'ground', bottom: Math.min(cfg.bottom, 2) }) },
+                { id: 'flown', testId: 'led-mount-flown', label: 'Flown / suspended', blurb: 'Hung from a bumper and chain hoists, bottom edge at the height you set.', active: cfg.fit !== 'stage' && cfg.mount === 'flown', pick: () => patch({ fit: '', mount: 'flown', bottom: Math.max(cfg.bottom, 8) }) },
+              ].map((card) => (
+                <button key={card.id} type="button" onClick={card.pick} aria-pressed={card.active} data-testid={card.testId} className={`rounded-lg border p-2 text-left ${card.active ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 hover:border-slate-300'}`}>
+                  <span className="block text-sm font-semibold text-slate-800">{card.label}</span>
+                  <span className="block text-[11px] text-slate-500">{card.blurb}</span>
                 </button>
-                <button type="button" onClick={() => patch({ fit: '' })} aria-pressed={cfg.fit !== 'stage'} data-testid="led-fit-custom" className={`rounded-lg border p-2 text-left ${cfg.fit !== 'stage' ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 hover:border-slate-300'}`}>
-                  <span className="block text-sm font-semibold text-slate-800">Custom wall</span>
-                  <span className="block text-[11px] text-slate-500">Any size: a banner, IMAG screen or feature wall. Choose the panels and where it goes.</span>
-                </button>
-              </div>
-              {fitted && (
-                <p className="mt-1 text-[11px] text-slate-500" data-testid="led-fit-note">
-                  Stage is {stageAlongFt.toFixed(1)} ft across: {fitted.cols} panels = {fitted.wallFt.toFixed(2)} ft{fitted.gapFt > 0.05 ? `, leaving ${fitted.gapFt.toFixed(2)} ft (${Math.round(fitted.gapFt * 12)} in) — add a filler or a narrower panel if it must be exactly flush` : ', exactly flush'}.
-                </p>
-              )}
+              ))}
             </div>
-          )}
+            {fitted && (
+              <p className="mt-1 text-[11px] text-slate-500" data-testid="led-fit-note">
+                Stage is {stageAlongFt.toFixed(1)} ft across: {fitted.cols} panels = {fitted.wallFt.toFixed(2)} ft{fitted.gapFt > 0.05 ? `, leaving ${fitted.gapFt.toFixed(2)} ft (${Math.round(fitted.gapFt * 12)} in) — add a filler or a narrower panel if it must be exactly flush` : ', exactly flush'}.
+              </p>
+            )}
+          </div>
           <div className="grid gap-3 sm:grid-cols-3">
             <label className={labelClass}>
               Pixel pitch
@@ -138,20 +139,9 @@ export default function StagePlotLedModal({ open, onClose, onApply, initial = nu
             <span>(keeps the width, changes the rows)</span>
           </div>
 
-          <div>
-            <div className={labelClass}>Mounting</div>
-            <div className="mt-1 grid gap-2 sm:grid-cols-2">
-              {LED_MOUNTS.map((mount) => (
-                <button key={mount.id} type="button" onClick={() => patch({ mount: mount.id, bottom: mount.id === 'flown' ? Math.max(cfg.bottom, 8) : Math.min(cfg.bottom, 2) })} aria-pressed={cfg.mount === mount.id} data-testid={`led-mount-${mount.id}`} className={`rounded-lg border p-2 text-left ${cfg.mount === mount.id ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 hover:border-slate-300'}`}>
-                  <span className="block text-sm font-semibold text-slate-800">{mount.label}</span>
-                  <span className="block text-[11px] text-slate-500">{mount.blurb}</span>
-                </button>
-              ))}
-            </div>
-          </div>
           <NumberField label={flown ? 'Height of the bottom edge above the floor (ft)' : 'Base frame / riser height under the wall (ft)'} value={cfg.bottom} limits={LED_LIMITS.bottom} onChange={num('bottom')} testId="led-bottom-input" hint={flown ? 'Measured from the floor of where it hangs' : 'Usually 0–2 ft; stacked walls over 3 rows need bracing'} />
 
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <label className={labelClass}>
               Processing
               <select value={cfg.processor} onChange={(e) => patch({ processor: e.target.value })} className={fieldClass} data-testid="led-processor-select">
@@ -190,7 +180,7 @@ export default function StagePlotLedModal({ open, onClose, onApply, initial = nu
           </label>
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-3 md:sticky md:top-0 md:self-start">
           <Preview spec={spec} />
           <div className="rounded-lg bg-slate-50 p-3" data-testid="led-summary">
             <div className="mb-1 text-xs font-semibold text-slate-700">{ledDescribe(effective)}</div>
@@ -210,7 +200,9 @@ export default function StagePlotLedModal({ open, onClose, onApply, initial = nu
         </div>
       </div>
 
-      <div className="mt-5 flex justify-end gap-2">
+      </div>
+
+      <div className="mt-4 flex justify-end gap-2 border-t border-slate-100 pt-3">
         <button type="button" onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600">Cancel</button>
         <button type="button" onClick={() => { onApply(normalizeLed(effective)); onClose(); }} data-testid="led-apply-button" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
           {editing ? 'Update LED screen' : 'Add to plot'}

@@ -68,6 +68,7 @@ export default function StagePlotPaModal({ open, onClose, onApply, initial = nul
 
   return (
     <Modal open={open} onClose={onClose} guardUnsaved={false} title={editing ? 'Edit PA system' : 'Add a PA system'} widthClass="max-w-4xl" testId="pa-modal">
+      <div className="max-h-[calc(100vh-15rem)] overflow-y-auto pr-2" data-testid="dialog-scroll">
       <p className="text-sm text-slate-500">
         Describe the system and it is drawn to scale on the plot: ground stacks go on the floor beside the stage, flown arrays hang at its downstage corners. The 3D view builds the actual boxes.
       </p>
@@ -168,7 +169,7 @@ export default function StagePlotPaModal({ open, onClose, onApply, initial = nul
           </label>
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-3 md:sticky md:top-0 md:self-start">
           <Preview config={cfg} />
           <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600" data-testid="pa-summary">
             <div className="font-semibold text-slate-700">Each side</div>
@@ -179,7 +180,9 @@ export default function StagePlotPaModal({ open, onClose, onApply, initial = nul
         </div>
       </div>
 
-      <div className="mt-5 flex justify-end gap-2">
+      </div>
+
+      <div className="mt-4 flex justify-end gap-2 border-t border-slate-100 pt-3">
         <button type="button" onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600">Cancel</button>
         <button type="button" onClick={() => { onApply(normalizePa(cfg)); onClose(); }} data-testid="pa-apply-button" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
           {editing ? 'Update PA system' : hasSystem ? 'Add another PA system' : 'Add to plot'}

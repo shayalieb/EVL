@@ -71,6 +71,7 @@ export default function StagePlotTrussModal({ open, onClose, onApply, initial = 
 
   return (
     <Modal open={open} onClose={onClose} guardUnsaved={false} title={editing ? 'Edit truss' : 'Add truss'} widthClass="max-w-4xl" testId="truss-modal">
+      <div className="max-h-[calc(100vh-15rem)] overflow-y-auto pr-2" data-testid="dialog-scroll">
       <p className="text-sm text-slate-500">Choose what is being built. The plot shows its footprint to scale; the 3D view builds the truss, towers, base plates and hoists.</p>
       {!editing && (
         <div className="mt-3 flex flex-wrap gap-2">
@@ -214,7 +215,7 @@ export default function StagePlotTrussModal({ open, onClose, onApply, initial = 
           </label>
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-3 md:sticky md:top-0 md:self-start">
           <Preview layout={layout} plan={cfg.structure === 'perimeter'} />
           <div className="rounded-lg bg-slate-50 p-3 text-xs" data-testid="truss-summary">
             <div className="mb-1 font-semibold text-slate-700">Bill of materials</div>
@@ -244,7 +245,9 @@ export default function StagePlotTrussModal({ open, onClose, onApply, initial = 
         </div>
       </div>
 
-      <div className="mt-5 flex justify-end gap-2">
+      </div>
+
+      <div className="mt-4 flex justify-end gap-2 border-t border-slate-100 pt-3">
         <button type="button" onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600">Cancel</button>
         <button type="button" onClick={() => { onApply(normalizeTruss(effective)); onClose(); }} data-testid="truss-apply-button" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
           {editing ? 'Update truss' : 'Add to plot'}
