@@ -6,7 +6,7 @@ test('older scenes receive professional stage defaults without mutation', () => 
   const scene = { unit: 'ft', scalePxPerUnit: 20 };
   assert.deepEqual(stageDefinition(scene), {
     width: 40, depth: 24, x: 48, y: 58, shape: 'rectangle', audienceEdge: 'bottom',
-    showGrid: true, showCenterLine: true, showSafeArea: true, safeArea: 2,
+    showGrid: true, showCenterLine: true, showSafeArea: true, safeArea: 2, deckHeight: 3,
   });
   assert.equal(scene.stage, undefined);
   assert.equal(stagePixelGeometry(scene).widthPx, 800);
