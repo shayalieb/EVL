@@ -49,5 +49,5 @@ test('the icon library is stored in the database, served to signed-in users only
   assert.equal(dual.category, 'Subwoofers');
   assert.ok(dual.svg.startsWith('<svg'));
   assert.deepEqual(dual.defaultSizeFt, { w: 4.2, d: 2.5 });
-  assert.equal(icons[0].id, 'vocal-mic', 'palette order is kept');
+  assert.equal(icons[0].id, 'drum-kit', 'palette order is kept (first sheet section leads)');
 });
