@@ -1457,7 +1457,6 @@ test.describe('3D view', () => {
     await page.getByTestId('stageplot-3d-button').click();
     await expect(page.getByTestId('stageplot-3d-canvas')).toBeVisible({ timeout: 15000 });
     for (const view of ['top', 'side', 'angle', 'audience']) await page.getByTestId(`stageplot-3d-view-${view}`).click();
-    await page.screenshot({ path: '/private/tmp/claude-501/s/847398269942/scratchpad/3d.png' });
     // The canvas actually drew something (not a blank page).
     const drawn = await page.getByTestId('stageplot-3d-canvas').evaluate((canvas) => {
       const copy = document.createElement('canvas'); copy.width = canvas.width; copy.height = canvas.height;
