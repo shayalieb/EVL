@@ -574,23 +574,23 @@ export default function StagePlotEditorPage({ onClose } = {}) {
         <button type="button" onClick={handleAddPage} data-testid="stageplot-add-page-button" className="px-3 py-2 text-sm text-indigo-600 font-semibold">
           + Page
         </button>
-        {sortedPages.length > 1 && activePage && (
-          <button
-            type="button"
-            onClick={() => askConfirm({ title: `Delete "${activePage.name}"?`, description: 'This page and everything placed on it will be deleted, along with any production-list items that only exist on this page. This can\'t be undone.', confirmLabel: 'Delete page', onConfirm: () => handleDeletePage(activePage.id) })}
-            data-testid="stageplot-delete-page-button"
-            className="ml-auto px-3 py-2 text-xs font-semibold text-red-500"
-          >
-            Delete Page
-          </button>
-        )}
-      </div>
-        <div className="mb-2 flex flex-wrap items-center gap-2">
-          <button type="button" onClick={handleOpen3d} data-testid="stageplot-3d-button" title="See the stage in 3D" className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold">3D view</button>
+        <div className="ml-auto flex items-center gap-1.5 pb-1">
+          <button type="button" onClick={handleOpen3d} data-testid="stageplot-3d-button" title="See the stage in 3D" className="px-3 py-1 rounded-lg border border-indigo-300 bg-indigo-50 text-xs font-semibold text-indigo-700 hover:bg-indigo-100">3D view</button>
           {sortedPages.length > 1 && (
-            <button type="button" onClick={() => setChangeoverOpen(true)} data-testid="stageplot-changeover-button" title="What changes between two pages: strike, set and move" className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold">Changeover</button>
+            <button type="button" onClick={() => setChangeoverOpen(true)} data-testid="stageplot-changeover-button" title="What changes between two pages: strike, set and move" className="px-3 py-1 rounded-lg border border-slate-300 text-xs font-semibold text-slate-600">Changeover</button>
+          )}
+          {sortedPages.length > 1 && activePage && (
+            <button
+              type="button"
+              onClick={() => askConfirm({ title: `Delete "${activePage.name}"?`, description: 'This page and everything placed on it will be deleted, along with any production-list items that only exist on this page. This can\'t be undone.', confirmLabel: 'Delete page', onConfirm: () => handleDeletePage(activePage.id) })}
+              data-testid="stageplot-delete-page-button"
+              className="px-2 py-1 text-xs font-semibold text-red-500"
+            >
+              Delete Page
+            </button>
           )}
         </div>
+      </div>
         {activePage && (
           <StagePlotPageEditor
             ref={pageEditorRef}

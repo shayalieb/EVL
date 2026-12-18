@@ -25,7 +25,20 @@ const AUTOSAVE_DELAY_MS = 2000;
 const MIN_STAGE_WIDTH = 420;
 const DEFAULT_STAGE_WIDTH = 820;
 const STAGE_HEIGHT = 580;
-const toolbarButtonClass = 'px-3 py-1.5 rounded-lg border border-slate-300 text-sm disabled:opacity-40';
+const smallButtonClass = 'px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:border-indigo-300 disabled:opacity-40 disabled:hover:border-slate-300';
+const segmentClass = 'border-r border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 last:border-r-0 hover:bg-slate-50';
+const segmentOnClass = '!bg-indigo-600 !text-white';
+
+// A labelled cluster of toolbar buttons, so the bar reads as a few clear sections instead of one long row.
+function ToolGroup({ label, children }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="px-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">{label}</span>
+      <div className="flex flex-wrap items-center gap-1.5">{children}</div>
+    </div>
+  );
+}
+
 const alignActionClass = 'w-full text-left px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed';
 
 function recoveryKey(pageId) {
@@ -641,85 +654,49 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
           onSkip={() => apply((s) => ({ ...s, stage: { ...stageDefinition(s), configured: true } }))}
         />
       )}
-      <div className="flex flex-wrap items-center gap-2 mb-3 overflow-x-auto">
-        <button
-          type="button"
-          onClick={() => setStagePanelOpen((open) => !open)}
-          aria-expanded={stagePanelOpen}
-          data-testid="stageplot-stage-button"
-          title="Stage size, shape, zones and venue plan"
-          className={`${toolbarButtonClass} font-semibold ${stagePanelOpen ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : ''}`}
-        >
-          Stage · {stageDefinition(scene).width}×{stageDefinition(scene).depth} {scene.unit}
-        </button>
-        <button type="button" onClick={() => setLayoutsOpen(true)} data-testid="stageplot-layouts-button" title="Drop a typical arrangement (rock band, jazz trio, strings…) onto the stage" className={`${toolbarButtonClass} font-semibold`}>
-          Layouts
-        </button>
-        <button type="button" onClick={() => { setPaEditId(null); setPaOpen(true); }} data-testid="stageplot-pa-button" title="Add a ground stack or flown PA system, with the boxes and subs you choose" className={`${toolbarButtonClass} font-semibold`}>
-          PA system
-        </button>
-        <button type="button" onClick={() => { setLedEditId(null); setLedOpen(true); }} data-testid="stageplot-led-button" title="Add an LED video wall: panels, pitch, size, mounting, resolution and power" className={`${toolbarButtonClass} font-semibold`}>
-          LED screen
-        </button>
-        <button type="button" onClick={() => { setTrussEditId(null); setTrussOpen(true); }} data-testid="stageplot-truss-button" title="Add a truss structure: span, goalpost, roof, frame, ladder or ring" className={`${toolbarButtonClass} font-semibold`}>
-          Truss
-        </button>
-        <button
-          type="button"
-          onClick={() => setFocusMode((on) => !on)}
-          aria-pressed={focusMode}
-          data-testid="stageplot-focus-button"
-          title={focusMode ? 'Back to the normal layout (Esc)' : 'Give the drawing the whole window'}
-          className={`${toolbarButtonClass} font-semibold ${focusMode ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : ''}`}
-        >
-          {focusMode ? 'Exit full screen' : 'Full screen'}
-        </button>
-        {focusMode && (
-          <button type="button" onClick={() => setGearHidden((hidden) => !hidden)} data-testid="stageplot-gear-toggle-button" className={toolbarButtonClass}>
-            {gearHidden ? 'Show gear panel' : 'Hide gear panel'}
+      <div className="mb-3 flex flex-wrap items-start gap-x-4 gap-y-2" data-testid="stageplot-toolbar">
+        <ToolGroup label="Stage">
+          <button
+            type="button"
+            onClick={() => setStagePanelOpen((open) => !open)}
+            aria-expanded={stagePanelOpen}
+            data-testid="stageplot-stage-button"
+            title="Stage size, shape, zones and venue plan"
+            className={`${smallButtonClass} font-semibold ${stagePanelOpen ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : ''}`}
+          >
+            Stage · {stageDefinition(scene).width}×{stageDefinition(scene).depth} {scene.unit}
           </button>
-        )}
-        <div className="w-px h-6 bg-slate-200 mx-1" />
-        <button type="button" onClick={undo} disabled={!canUndo} data-testid="stageplot-undo-button" className={toolbarButtonClass}>Undo</button>
-        <button type="button" onClick={redo} disabled={!canRedo} data-testid="stageplot-redo-button" className={toolbarButtonClass}>Redo</button>
-        <button
-          type="button"
-          onClick={() => canvasApiRef.current?.fitToContent()}
-          data-testid="stageplot-center-all-button"
-          title="Zoom and pan to fit everything on the page in view"
-          className={toolbarButtonClass}
-        >
-          Center All
-        </button>
-        <button type="button" onClick={() => canvasApiRef.current?.fitToStage()} data-testid="stageplot-fit-stage-button" title="Fit the defined stage in view" className={toolbarButtonClass}>Fit Stage</button>
-        <button
-          type="button"
-          onClick={handleAutoAlignAll}
-          disabled={scene.elements.length < 2}
-          data-testid="stageplot-auto-align-all-button"
-          title="Line up icons that are already roughly in a row and space them evenly — undo (Cmd/Ctrl+Z) if you don't like the result"
-          className={toolbarButtonClass}
-        >
-          Auto-Align All
-        </button>
-        <div className="w-px h-6 bg-slate-200 mx-1" />
-        <button type="button" onClick={() => setMode('select')} className={`${toolbarButtonClass} ${mode === 'select' ? 'bg-indigo-600 text-white border-indigo-600' : ''}`}>Select</button>
-        <button type="button" onClick={() => setMode('draw')} className={`${toolbarButtonClass} ${mode === 'draw' ? 'bg-indigo-600 text-white border-indigo-600' : ''}`}>Draw</button>
-        <button type="button" onClick={() => setMode('arrow')} data-testid="stageplot-arrow-button" className={`${toolbarButtonClass} ${mode === 'arrow' ? 'bg-indigo-600 text-white border-indigo-600' : ''}`}>Arrow</button>
-        <button type="button" onClick={() => setMode('note')} data-testid="stageplot-note-button" className={`${toolbarButtonClass} ${mode === 'note' ? 'bg-indigo-600 text-white border-indigo-600' : ''}`}>Add Note</button>
-        <button type="button" onClick={() => setMode('text')} data-testid="stageplot-text-button" className={`${toolbarButtonClass} ${mode === 'text' ? 'bg-indigo-600 text-white border-indigo-600' : ''}`}>Add Text</button>
-        <button type="button" onClick={() => setMode('calibrate')} data-testid="stageplot-calibrate-button" title="Click two points a known distance apart to set the scale" className={`${toolbarButtonClass} ${mode === 'calibrate' ? 'bg-indigo-600 text-white border-indigo-600' : ''}`}>Set Scale</button>
-        <div className="w-px h-6 bg-slate-200 mx-1" />
-        <button type="button" onClick={() => rotateSelected(-15)} disabled={!selectedElementId && multiSelectedIds.size === 0} data-testid="stageplot-rotate-left-button" className={toolbarButtonClass} title="Rotate left 15°">⟲</button>
-        <button type="button" onClick={() => rotateSelected(15)} disabled={!selectedElementId && multiSelectedIds.size === 0} data-testid="stageplot-rotate-right-button" className={toolbarButtonClass} title="Rotate right 15°">⟳</button>
-        <button type="button" onClick={handleDuplicateSelected} disabled={!selectedElementId && multiSelectedIds.size === 0} data-testid="stageplot-duplicate-button" className={toolbarButtonClass} title="Duplicate selected (Cmd/Ctrl+Z to undo)">Duplicate</button>
+          <button type="button" onClick={() => setLayoutsOpen(true)} data-testid="stageplot-layouts-button" title="Drop a typical arrangement (rock band, jazz trio, strings…) onto the stage" className={smallButtonClass}>Layouts</button>
+        </ToolGroup>
+
+        <ToolGroup label="Add">
+          <button type="button" onClick={() => { setPaEditId(null); setPaOpen(true); }} data-testid="stageplot-pa-button" title="Add a ground stack or flown PA system, with the boxes and subs you choose" className={smallButtonClass}>+ PA system</button>
+          <button type="button" onClick={() => { setLedEditId(null); setLedOpen(true); }} data-testid="stageplot-led-button" title="Add an LED video wall: panels, pitch, size, mounting, resolution and power" className={smallButtonClass}>+ LED screen</button>
+          <button type="button" onClick={() => { setTrussEditId(null); setTrussOpen(true); }} data-testid="stageplot-truss-button" title="Add a truss structure: span, goalpost, roof, frame, ladder or ring" className={smallButtonClass}>+ Truss</button>
+        </ToolGroup>
+
+        <ToolGroup label="Tool">
+          <div className="flex overflow-hidden rounded-lg border border-slate-300" role="group" aria-label="Drawing tool">
+          <button type="button" onClick={() => setMode('select')} aria-pressed={mode === 'select'} className={`${segmentClass} ${mode === 'select' ? segmentOnClass : ''}`}>Select</button>
+          <button type="button" onClick={() => setMode('draw')} aria-pressed={mode === 'draw'} className={`${segmentClass} ${mode === 'draw' ? segmentOnClass : ''}`}>Draw</button>
+          <button type="button" onClick={() => setMode('arrow')} data-testid="stageplot-arrow-button" title="Draw an arrow" aria-pressed={mode === 'arrow'} className={`${segmentClass} ${mode === 'arrow' ? segmentOnClass : ''}`}>Arrow</button>
+          <button type="button" onClick={() => setMode('note')} data-testid="stageplot-note-button" title="Add a note" aria-pressed={mode === 'note'} className={`${segmentClass} ${mode === 'note' ? segmentOnClass : ''}`}>Add Note</button>
+          <button type="button" onClick={() => setMode('text')} data-testid="stageplot-text-button" title="Add a line of text" aria-pressed={mode === 'text'} className={`${segmentClass} ${mode === 'text' ? segmentOnClass : ''}`}>Add Text</button>
+          <button type="button" onClick={() => setMode('calibrate')} data-testid="stageplot-calibrate-button" title="Click two points a known distance apart to set the scale" aria-pressed={mode === 'calibrate'} className={`${segmentClass} ${mode === 'calibrate' ? segmentOnClass : ''}`}>Set Scale</button>
+          </div>
+        </ToolGroup>
+
+        <ToolGroup label="Selected icon">
+          <button type="button" onClick={() => rotateSelected(-15)} disabled={!selectedElementId && multiSelectedIds.size === 0} data-testid="stageplot-rotate-left-button" className={smallButtonClass} title="Rotate left 15°">⟲</button>
+          <button type="button" onClick={() => rotateSelected(15)} disabled={!selectedElementId && multiSelectedIds.size === 0} data-testid="stageplot-rotate-right-button" className={smallButtonClass} title="Rotate right 15°">⟳</button>
+          <button type="button" onClick={handleDuplicateSelected} disabled={!selectedElementId && multiSelectedIds.size === 0} data-testid="stageplot-duplicate-button" className={smallButtonClass} title="Duplicate selected (Cmd/Ctrl+Z to undo)">Duplicate</button>
         <div className="relative">
           <button
             type="button"
             onClick={() => { setCenterNote(''); setAlignPopoverOpen((v) => !v); }}
             disabled={!selectedElementId && multiSelectedIds.size === 0}
             data-testid="stageplot-align-button"
-            className={toolbarButtonClass}
+            className={smallButtonClass}
             title="Align, distribute, or center the selected icon(s)"
           >
             Align
@@ -791,17 +768,40 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
             </>
           )}
         </div>
-        <div className="w-px h-6 bg-slate-200 mx-1" />
-        <button
-          type="button"
-          onClick={handleDeleteSelected}
-          disabled={multiSelectedIds.size === 0 && !selectedElementId && !selectedAnnotationId && !selectedStrokeId}
-          data-testid="stageplot-delete-selected-button"
-          className={`${toolbarButtonClass} border-red-300 text-red-600`}
-        >
-          Delete Selected{multiSelectedIds.size > 1 ? ` (${multiSelectedIds.size})` : ''}
-        </button>
-        <span data-testid="stageplot-save-status" className="text-xs text-slate-400 ml-auto">
+          <button
+            type="button"
+            onClick={handleDeleteSelected}
+            disabled={multiSelectedIds.size === 0 && !selectedElementId && !selectedAnnotationId && !selectedStrokeId}
+            data-testid="stageplot-delete-selected-button"
+            className={`${smallButtonClass} border-red-300 text-red-600`}
+          >
+            Delete{multiSelectedIds.size > 1 ? ` (${multiSelectedIds.size})` : ''}
+          </button>
+        </ToolGroup>
+
+        <ToolGroup label="View">
+          <button type="button" onClick={undo} disabled={!canUndo} data-testid="stageplot-undo-button" className={smallButtonClass}>Undo</button>
+          <button type="button" onClick={redo} disabled={!canRedo} data-testid="stageplot-redo-button" className={smallButtonClass}>Redo</button>
+          <button type="button" onClick={() => canvasApiRef.current?.fitToStage()} data-testid="stageplot-fit-stage-button" title="Fit the defined stage in view" className={smallButtonClass}>Fit Stage</button>
+          <button type="button" onClick={() => canvasApiRef.current?.fitToContent()} data-testid="stageplot-center-all-button" title="Zoom and pan to fit everything on the page in view" className={smallButtonClass}>Center All</button>
+          <button type="button" onClick={handleAutoAlignAll} disabled={scene.elements.length < 2} data-testid="stageplot-auto-align-all-button" title="Line up icons that are already roughly in a row and space them evenly — undo (Cmd/Ctrl+Z) if you don't like the result" className={smallButtonClass}>Tidy up</button>
+          <button
+            type="button"
+            onClick={() => setFocusMode((on) => !on)}
+            aria-pressed={focusMode}
+            data-testid="stageplot-focus-button"
+            title={focusMode ? 'Back to the normal layout (Esc)' : 'Give the drawing the whole window'}
+            className={`${smallButtonClass} ${focusMode ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : ''}`}
+          >
+            {focusMode ? 'Exit full screen' : 'Full screen'}
+          </button>
+          {focusMode && (
+            <button type="button" onClick={() => setGearHidden((hidden) => !hidden)} data-testid="stageplot-gear-toggle-button" className={smallButtonClass}>
+              {gearHidden ? 'Show gear panel' : 'Hide gear panel'}
+            </button>
+          )}
+        </ToolGroup>
+        <span data-testid="stageplot-save-status" className="ml-auto self-center text-xs text-slate-400">
           {saveStatus === 'saving' ? 'Saving…' : saveStatus === 'unsaved' ? (
             <button type="button" className="font-semibold text-amber-600 underline" onClick={() => persistRef.current()}>Couldn't save — retry</button>
           ) : saveStatus === 'conflict' ? (

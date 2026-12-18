@@ -63,7 +63,11 @@ test('stage plot library clearly separates reusable templates from gig copies', 
   const canvas = page.locator('canvas').last();
   await canvas.click({ position: { x: 300, y: 180 } });
   await page.getByRole('button', { name: 'Select', exact: true }).click();
-  await canvas.click({ position: { x: 300, y: 180 } });
+  // The canvas fits the stage to the window, so click around where the icon was placed until it is selected.
+  for (const [dx, dy] of [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12], [24, 0], [-24, 0], [0, 24], [0, -24], [24, 24], [-24, -24]]) {
+    if (await page.getByTestId('stageplot-size-inspector').isVisible()) break;
+    await canvas.click({ position: { x: 300 + dx, y: 180 + dy } });
+  }
   await expect(page.getByTestId('stageplot-size-inspector')).toBeVisible();
   await page.getByTestId('stageplot-selected-size-input').fill('96');
   await expect(page.getByTestId('stageplot-selected-size-input')).toHaveValue('96');

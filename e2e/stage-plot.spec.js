@@ -250,6 +250,7 @@ test.describe('stage setup, stage panel and full screen', () => {
   });
 
   test('the Stage button opens size and shape settings, and full screen keeps the session', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 }); // room for full screen to be taller than the normal view
     await signIn(page);
     const eventId = await createEvent(page);
     await openEditor(page, eventId, { keepSetupCard: true });
