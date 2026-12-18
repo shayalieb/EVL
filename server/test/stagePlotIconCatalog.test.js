@@ -2,16 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { PA_SHEET_ICONS, PA_SHEET_3D, PA_SHEET_CATEGORIES, PA_TOP_ICONS, PA_SUB_ICONS } from '../../src/lib/canvasEngine/paIcons.js';
+import { PA_SHEET_ICONS, PA_SHEET_CATEGORIES, PA_TOP_ICONS, PA_SUB_ICONS } from '../../src/lib/canvasEngine/paIcons.js';
 import { STAGE_PLOT_ICON_LIST, STAGE_PLOT_ICONS } from '../../src/lib/canvasEngine/stagePlotIcons.js';
 import { PA_TOPS, PA_SUBS, normalizePa, paLayout } from '../../src/lib/stagePlotPa.js';
 import { applyIconRows, isUsableSvg } from '../../src/lib/stagePlotIconRows.js';
+import { PA_SHEET_RECIPES } from '../../src/lib/stagePlotPaModels.js';
 import { buildInstrumentModel } from '../../src/lib/stagePlot3dModels.js';
 import { isSystemElement } from '../../src/lib/canvasEngine/plotGroups.js';
 import { catalogFromRegistry } from '../scripts/exportStagePlotIcons.js';
 import { syncStagePlotIcons, loadIconCatalog, serializeIcon } from '../src/lib/stagePlotIcons.js';
 
-test('the sheet icons are all in the registry, uniquely named, with a drawing and a 3D grid', () => {
+test('the sheet icons are all in the registry, uniquely named, with a drawing and a 3D recipe', () => {
   assert.equal(PA_SHEET_ICONS.length, 48);
   const ids = STAGE_PLOT_ICON_LIST.map((icon) => icon.id);
   assert.equal(new Set(ids).size, ids.length, 'no duplicate icon ids');
@@ -20,7 +21,7 @@ test('the sheet icons are all in the registry, uniquely named, with a drawing an
     assert.ok(PA_SHEET_CATEGORIES.includes(icon.category), `${icon.id} category`);
     assert.ok(isUsableSvg(icon.svg) && !icon.svg.includes('NaN'), `${icon.id} svg`);
     assert.ok(icon.defaultSizeFt.w > 0 && icon.defaultSizeFt.d > 0, `${icon.id} size`);
-    assert.ok(PA_SHEET_3D[icon.id], `${icon.id} 3D spec`);
+    assert.ok(PA_SHEET_RECIPES[icon.id], `${icon.id} 3D recipe`);
   }
 });
 
