@@ -377,6 +377,8 @@ const CanvasStage = forwardRef(function CanvasStage({
   const horizontalGuideRef = useRef(null);
   const lastGuidesRef = useRef({ vertical: null, horizontal: null });
   const [zoom, setZoom] = useState(1);
+  // Until the user zooms by hand, the view keeps the stage as large as the canvas allows (with room around it).
+  const autoFitRef = useRef(true);
   const [stagePos, setStagePos] = useState({ x: 0, y: 0 });
   const [drawingPoints, setDrawingPoints] = useState(null);
   const [editingAnnotationId, setEditingAnnotationId] = useState(null);
@@ -569,6 +571,7 @@ const CanvasStage = forwardRef(function CanvasStage({
     const newScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, oldScale * (dist / last.dist)));
     const scenePoint = { x: (last.center.x - stage.x()) / oldScale, y: (last.center.y - stage.y()) / oldScale };
     const next = { x: center.x - scenePoint.x * newScale, y: center.y - scenePoint.y * newScale };
+    autoFitRef.current = false;
     setZoom(newScale);
     setStagePos(next);
   }
@@ -593,6 +596,7 @@ const CanvasStage = forwardRef(function CanvasStage({
   function zoomToward(newScaleRaw, anchor) {
     const newScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, newScaleRaw));
     const scenePoint = { x: (anchor.x - stagePos.x) / zoom, y: (anchor.y - stagePos.y) / zoom };
+    autoFitRef.current = false;
     setZoom(newScale);
     setStagePos({ x: anchor.x - scenePoint.x * newScale, y: anchor.y - scenePoint.y * newScale });
   }
@@ -653,17 +657,22 @@ const CanvasStage = forwardRef(function CanvasStage({
     )));
     const centerX = (minX + maxX) / 2;
     const centerY = (minY + maxY) / 2;
+    autoFitRef.current = false;
     setZoom(newZoom);
     setStagePos({ x: width / 2 - centerX * newZoom, y: height / 2 - centerY * newZoom });
   }
 
+  // Fits the stage with a margin all round (about 12%) so there is still room to draw ground stacks and speakers on
+  // stands beside and in front of it. Unlike "fit to content" this may zoom in past 100% to use the space.
   function handleFitToStage() {
     const stage = stagePixelGeometry(scene);
-    const padding = 34;
-    const nextZoom = Math.max(MIN_ZOOM, Math.min(1, Math.min(
-      (width - padding * 2) / Math.max(stage.widthPx, 1),
-      (height - padding * 2) / Math.max(stage.depthPx, 1),
+    const padX = Math.max(34, width * 0.12);
+    const padY = Math.max(34, height * 0.12);
+    const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.min(
+      (width - padX * 2) / Math.max(stage.widthPx, 1),
+      (height - padY * 2) / Math.max(stage.depthPx, 1),
     )));
+    autoFitRef.current = true;
     setZoom(nextZoom);
     setStagePos({
       x: width / 2 - (stage.x + stage.widthPx / 2) * nextZoom,
@@ -672,6 +681,14 @@ const CanvasStage = forwardRef(function CanvasStage({
   }
 
   useImperativeHandle(ref, () => ({ fitToContent: handleFitToContent, fitToStage: handleFitToStage }));
+
+  const fitLatestRef = useRef(handleFitToStage);
+  fitLatestRef.current = handleFitToStage;
+  const fitGeometry = stagePixelGeometry(scene);
+  const fitKey = `${width}|${height}|${fitGeometry.widthPx}|${fitGeometry.depthPx}|${fitGeometry.x}|${fitGeometry.y}`;
+  useEffect(() => {
+    if (autoFitRef.current) fitLatestRef.current();
+  }, [fitKey]);
 
   // Scene coordinates from a point already in Konva's own pointer-position
   // space (container-relative CSS pixels, pre-pan/zoom) — used for every

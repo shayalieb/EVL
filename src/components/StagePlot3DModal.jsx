@@ -74,12 +74,12 @@ async function mountScene(container, scene, handle) {
     const slab = new THREE.Mesh(new THREE.ExtrudeGeometry(levelShape, { depth: level.height, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: level.color, roughness: 0.8 }));
     slab.rotation.x = -Math.PI / 2;
     const holder = new THREE.Group();
-    holder.position.set(level.cx, model.deck, level.cz);
+    holder.position.set(level.cx, model.deck + level.base, level.cz);
     holder.rotation.y = -((level.rotation || 0) * Math.PI) / 180;
     holder.add(slab); edges(slab);
     world.add(holder);
     const tag = labelSprite(THREE, `${level.name} +${level.height} ${model.unit}`, { size: 0.9 * model.perFoot, color: '#4338ca' });
-    tag.position.set(level.cx, model.deck + level.height + 1.2 * model.perFoot, level.cz);
+    tag.position.set(level.cx, model.deck + level.top + 1.2 * model.perFoot, level.cz);
     world.add(tag);
   }
 

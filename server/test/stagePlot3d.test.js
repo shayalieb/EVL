@@ -33,3 +33,20 @@ test('outline shapes and seating come through for drawing', () => {
   assert.equal(seated.seating[0].seats.length, 6);
   assert.equal(build3dModel(scene({ stage: { width: 40, depth: 24, x: 48, y: 58, audienceEdge: 'bottom', shape: 'thrust' } })).thrust.depth, Math.round(24 * 0.18 * 100) / 100);
 });
+
+test('a riser placed on another riser stacks on top of it and lifts gear to the top of the stack', async () => {
+  const { build3dModel } = await import('../../src/lib/stagePlot3d.js');
+  const scene = {
+    unit: 'ft', scalePxPerUnit: 10, elements: [{ id: 'e1', iconId: 'x', x: 120, y: 100, rotation: 0 }],
+    stage: { width: 24, depth: 16, x: 0, y: 0, shape: 'rectangle', audienceEdge: 'bottom', configured: true },
+    zones: [
+      { id: 'a', x: 8, y: 4, width: 8, depth: 8, height: 2, shape: 'rectangle', rotation: 0 },
+      { id: 'b', x: 10, y: 6, width: 4, depth: 4, height: 1, shape: 'rectangle', rotation: 0 },
+    ],
+  };
+  const model = build3dModel(scene, {});
+  assert.equal(model.levels[0].base, 0);
+  assert.equal(model.levels[1].base, 2);
+  assert.equal(model.levels[1].top, 3);
+  assert.equal(model.items[0].base - model.deck, 3);
+});

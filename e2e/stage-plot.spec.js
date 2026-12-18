@@ -69,6 +69,19 @@ async function placeVocalMic(page, position = { x: 300, y: 180 }) {
   return canvas;
 }
 
+// The canvas fits the stage to the window, so a placed icon snaps to the grid at a zoom the test does not control:
+// click around where it was placed until it is selected (the Duplicate button is enabled only with a selection).
+async function selectPlacedMic(page, canvas, around = { x: 300, y: 180 }) {
+  const duplicate = page.getByTestId('stageplot-duplicate-button');
+  for (let radius = 0; radius <= 60; radius += 12) {
+    for (const [dx, dy] of radius === 0 ? [[0, 0]] : [[radius, 0], [-radius, 0], [0, radius], [0, -radius], [radius, radius], [-radius, -radius], [radius, -radius], [-radius, radius]]) {
+      await canvas.click({ position: { x: around.x + dx, y: around.y + dy } });
+      if (await duplicate.isEnabled()) return;
+    }
+  }
+  throw new Error('Could not select the placed icon');
+}
+
 async function waitForAutosave(page) {
   await expect(page.getByTestId('stageplot-save-status')).toHaveText('Saved', { timeout: 15_000 });
 }
@@ -146,7 +159,7 @@ test.describe('stage plot editor', () => {
     const eventId = await createEvent(page);
     await openEditor(page, eventId);
     const canvas = await placeVocalMic(page);
-    await canvas.click({ position: { x: 300, y: 180 } });
+    await selectPlacedMic(page, canvas);
     await expect(page.getByTestId('stageplot-size-inspector')).toBeVisible();
     await page.getByTestId('stageplot-selected-size-input').fill('120');
     await page.getByTestId('stageplot-selected-rotation-input').fill('45');
@@ -166,7 +179,7 @@ test.describe('stage plot editor', () => {
     const eventId = await createEvent(page);
     await openEditor(page, eventId);
     const canvas = await placeVocalMic(page);
-    await canvas.click({ position: { x: 300, y: 180 } });
+    await selectPlacedMic(page, canvas);
 
     await page.getByTestId('stageplot-duplicate-button').click();
     await waitForAutosave(page);
@@ -449,7 +462,7 @@ test.describe('production list', () => {
     const eventId = await createEvent(page);
     await openEditor(page, eventId);
     const canvas = await placeVocalMic(page);
-    await canvas.click({ position: { x: 300, y: 180 } });
+    await selectPlacedMic(page, canvas);
     await showTab(page, 'production');
     await page.getByTestId('stageplot-add-channel-for-selected-button').click();
     await expect(page.getByTestId('stageplot-channel-row')).toHaveCount(1);
@@ -542,7 +555,7 @@ test.describe('pages', () => {
     await expect(page.getByTestId('stageplot-page-tab')).toHaveCount(2);
     await page.getByTestId('stageplot-page-tab').nth(1).click();
     const canvas = await placeVocalMic(page);
-    await canvas.click({ position: { x: 300, y: 180 } });
+    await selectPlacedMic(page, canvas);
     await showTab(page, 'production');
     await page.getByTestId('stageplot-add-channel-for-selected-button').click();
     await expect(page.getByTestId('stageplot-channel-row')).toHaveCount(1);
@@ -563,7 +576,7 @@ test.describe('library', () => {
     const source = await createEvent(page, 'Source Gig');
     await openEditor(page, source);
     const canvas = await placeVocalMic(page);
-    await canvas.click({ position: { x: 300, y: 180 } });
+    await selectPlacedMic(page, canvas);
     await showTab(page, 'production');
     await page.getByTestId('stageplot-add-channel-for-selected-button').click();
     await showTab(page, 'backline');
@@ -1050,6 +1063,25 @@ test.describe('changeover', () => {
     await expect(page.getByTestId('stageplot-changeover')).toContainText('upstage centre');
     await page.getByTestId('stageplot-changeover-to-select').selectOption({ label: 'Page 1' });
     await expect(page.getByTestId('stageplot-changeover')).toContainText('Choose two different pages');
+  });
+});
+
+test.describe('canvas fit', () => {
+  test('the stage fills the canvas until the zoom is changed by hand', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    const zoomLabel = page.getByTestId('canvas-zoom-reset-button');
+    await expect(zoomLabel).toBeVisible();
+    const fitted = parseInt(await zoomLabel.innerText(), 10);
+    expect(fitted).toBeGreaterThan(40);
+    await page.getByTestId('canvas-zoom-in-button').click();
+    const zoomed = parseInt(await zoomLabel.innerText(), 10);
+    expect(zoomed).toBeGreaterThan(fitted);
+    // Changing the stage size no longer re-fits once the user has chosen a zoom.
+    await page.getByTestId('stageplot-stage-button').click();
+    await page.getByLabel('Stage shape').selectOption('rounded');
+    await expect(zoomLabel).toHaveText(`${zoomed}%`);
   });
 });
 

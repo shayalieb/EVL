@@ -113,6 +113,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
   const [stagePanelOpen, setStagePanelOpen] = useState(false);
   const [layoutsOpen, setLayoutsOpen] = useState(false);
   const [focusCanvasHeight, setFocusCanvasHeight] = useState(STAGE_HEIGHT);
+  const [fitCanvasHeight, setFitCanvasHeight] = useState(STAGE_HEIGHT);
   const focusModeRef = useRef(false);
   focusModeRef.current = focusMode;
   const stagePanelOpenRef = useRef(false);
@@ -129,11 +130,18 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
   useEffect(() => {
     const container = canvasContainerRef.current;
     if (!container) return;
-    const resize = () => setStageWidth(Math.max(MIN_STAGE_WIDTH, Math.floor(container.getBoundingClientRect().width)));
+    // The canvas takes the width of its column and the height left on screen below it (never shorter than the
+    // default), so the stage is as large as the window allows.
+    const resize = () => {
+      const rect = container.getBoundingClientRect();
+      setStageWidth(Math.max(MIN_STAGE_WIDTH, Math.floor(rect.width)));
+      if (rect.width > 0) setFitCanvasHeight(Math.min(1100, Math.max(STAGE_HEIGHT, Math.floor(window.innerHeight - (rect.top + window.scrollY) - 24))));
+    };
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(container);
-    return () => observer.disconnect();
+    window.addEventListener('resize', resize);
+    return () => { observer.disconnect(); window.removeEventListener('resize', resize); };
   }, []);
 
   useEffect(() => {
@@ -830,7 +838,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
             onSelectStroke={setSelectedStrokeId}
             stageRef={stageRef}
             width={stageWidth}
-            height={focusMode ? focusCanvasHeight : STAGE_HEIGHT}
+            height={focusMode ? focusCanvasHeight : fitCanvasHeight}
             showGrid={false}
             iconRegistry={STAGE_PLOT_ICONS}
             elementNumbers={elementNumbers}

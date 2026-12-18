@@ -237,7 +237,7 @@ export default function StageDefinitionPanel({ scene, onChange, venue }) {
                 <label className="text-[10px] text-slate-400">Depth<input type="number" min="0.25" value={zone.depth} onChange={(e) => patchZone(zone.id, { depth: positive(e.target.value) })} className={fieldClass} aria-label="Zone depth" /></label>
                 <label className="text-[10px] text-slate-400">From left<input type="number" min="0" value={zone.x} onChange={(e) => patchZone(zone.id, { x: Number(e.target.value) || 0 })} className={fieldClass} aria-label="Zone left position" /></label>
                 <label className="text-[10px] text-slate-400">From upstage<input type="number" min="0" value={zone.y} onChange={(e) => patchZone(zone.id, { y: Number(e.target.value) || 0 })} className={fieldClass} aria-label="Zone upstage position" /></label>
-                <label className="col-span-2 text-[10px] text-slate-400">Height above the stage floor ({scene.unit}, 0 = floor level)<input type="number" min="0" step="0.25" value={zone.height || 0} onChange={(e) => patchZone(zone.id, { height: Math.max(0, Number(e.target.value) || 0) })} className={fieldClass} aria-label="Zone height" data-testid="stage-zone-height-input" /></label>
+                <label className="col-span-2 text-[10px] text-slate-400">Height ({scene.unit}, above the stage floor, or above the riser it sits on; 0 = floor level)<input type="number" min="0" step="0.25" value={zone.height || 0} onChange={(e) => patchZone(zone.id, { height: Math.max(0, Number(e.target.value) || 0) })} className={fieldClass} aria-label="Zone height" data-testid="stage-zone-height-input" /></label>
               </div>
             </div>
           ))}

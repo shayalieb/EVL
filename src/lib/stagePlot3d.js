@@ -10,6 +10,18 @@ const HEIGHT_FT = { Amps: 3, Basses: 3.5, 'Brass & Woodwind': 4, 'DJ & Electroni
 const HEIGHT_BY_ID = [[/line-array/, 24], [/wedge|monitor|fill/, 1.5], [/riser|deck|step|ramp/, 1], [/speaker|stack|sub/, 5], [/stand|boom/, 5], [/di-box|box|pedal/, 0.5]];
 const DECK_FT = 3; // how high a standard stage deck is, for the 3D view
 
+// Base and top (above the deck) of each raised zone, in order: later zones stack on earlier ones they sit inside.
+export function levelStack(levelZones) {
+  const result = [];
+  levelZones.forEach((zone, index) => {
+    const centre = zoneCentre(zone);
+    let base = 0;
+    for (let i = 0; i < index; i += 1) if (pointInZone(levelZones[i], centre.x, centre.y)) base = Math.max(base, result[i].top);
+    result.push({ base, top: base + zone.height });
+  });
+  return result;
+}
+
 export function itemHeightFt(icon, iconId = '') {
   const byId = HEIGHT_BY_ID.find(([pattern]) => pattern.test(iconId));
   return byId ? byId[1] : HEIGHT_FT[icon?.category] || 2;
@@ -37,9 +49,11 @@ export function build3dModel(scene, icons = {}) {
   const deck = DECK_FT * perFoot;
 
   const levelZones = (scene.zones || []).filter((zone) => zone.height > 0);
-  const levels = levelZones.map((zone) => {
+  // A riser whose centre is inside an earlier riser stands on it, so its height adds to that riser's top.
+  const stacked = levelStack(levelZones);
+  const levels = levelZones.map((zone, index) => {
     const centre = zoneCentre(zone);
-    return { name: zone.name || 'Riser', x: zone.x, z: zone.y, cx: centre.x, cz: centre.y, width: zone.width, depth: zone.depth, height: zone.height, rotation: zone.rotation || 0, outline: zoneLocalOutline(zone), color: zone.color || '#a5b4fc' };
+    return { base: stacked[index].base, top: stacked[index].top, name: zone.name || 'Riser', x: zone.x, z: zone.y, cx: centre.x, cz: centre.y, width: zone.width, depth: zone.depth, height: zone.height, rotation: zone.rotation || 0, outline: zoneLocalOutline(zone), color: zone.color || '#a5b4fc' };
   });
 
   const items = (scene.elements || []).map((element) => {
@@ -49,7 +63,7 @@ export function build3dModel(scene, icons = {}) {
     const depth = linear ? 0.6 * perFoot + 0.3 : Math.max(0.5, element.realDepth || (element.height || 56 * (element.scaleY || 1)) / scale);
     const cx = toUnits(element.x - geometry.x); const cz = toUnits(element.y - geometry.y);
     // Standing on a riser lifts the item to the riser's top.
-    const onLevel = levelZones.filter((zone) => pointInZone(zone, cx, cz)).reduce((top, zone) => Math.max(top, zone.height), 0);
+    const onLevel = levelZones.reduce((top, zone, index) => (pointInZone(zone, cx, cz) ? Math.max(top, stacked[index].top) : top), 0);
     return { id: element.id, iconId: element.iconId, name: (element.label || icon?.label || element.iconId || '').trim(), x: cx, z: cz, width, depth, height: itemHeightFt(icon, element.iconId) * perFoot, base: deck + onLevel, rotation: element.rotation || 0, svg: icon?.svg || null };
   });
 
