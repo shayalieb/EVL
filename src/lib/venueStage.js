@@ -4,7 +4,7 @@ import { convertStageUnits, stageDefinition } from './canvasEngine/stageGeometry
 
 export function stageFromScene(scene) {
   const stage = stageDefinition(scene);
-  return { width: stage.width, depth: stage.depth, unit: scene.unit === 'in' ? 'in' : scene.unit || 'ft', shape: stage.shape, audienceEdge: stage.audienceEdge };
+  return { width: stage.width, depth: stage.depth, deckHeight: stage.deckHeight, unit: scene.unit === 'in' ? 'in' : scene.unit || 'ft', shape: stage.shape, audienceEdge: stage.audienceEdge };
 }
 
 export function describeStage(stage) {
@@ -18,11 +18,11 @@ export function applyStageToScene(scene, stage) {
   const converted = convertStageUnits(scene, stage.unit) || scene;
   return {
     ...converted,
-    stage: { ...stageDefinition(converted), width: stage.width, depth: stage.depth, shape: stage.shape, audienceEdge: stage.audienceEdge, configured: true },
+    stage: { ...stageDefinition(converted), width: stage.width, depth: stage.depth, ...(stage.deckHeight != null ? { deckHeight: stage.deckHeight } : {}), shape: stage.shape, audienceEdge: stage.audienceEdge, configured: true },
   };
 }
 
 export function sameStage(a, b) {
   if (!a || !b) return false;
-  return a.width === b.width && a.depth === b.depth && a.unit === b.unit && a.shape === b.shape && a.audienceEdge === b.audienceEdge;
+  return a.width === b.width && a.depth === b.depth && (a.deckHeight ?? stageDefinition({ unit: a.unit }).deckHeight) === (b.deckHeight ?? stageDefinition({ unit: b.unit }).deckHeight) && a.unit === b.unit && a.shape === b.shape && a.audienceEdge === b.audienceEdge;
 }

@@ -5,7 +5,7 @@ import { createEmptyScene, deleteElement, deleteAnnotation, deleteStroke, addLay
 import { scaleFromCalibration } from '../lib/canvasEngine/measurement';
 import { centerElementsInArea } from '../lib/canvasEngine/stageCentering';
 import { alignElementsCenter, distributeElements, centerElementsOnStage, autoAlignAll } from '../lib/canvasEngine/alignment';
-import { STAGE_PLOT_ICON_LIST, STAGE_PLOT_ICONS, ICON_CREDITS } from '../lib/canvasEngine/stagePlotIcons';
+import { stagePlotPaletteIcons, STAGE_PLOT_ICONS, ICON_CREDITS } from '../lib/canvasEngine/stagePlotIcons';
 import CanvasIconPalette from './CanvasIconPalette';
 import StageDefinitionPanel from './StageDefinitionPanel';
 import StageSetupCard from './StageSetupCard';
@@ -891,7 +891,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
       <div className="flex gap-4 w-full min-w-0">
         <div className={`w-44 shrink-0 space-y-4 ${focusMode && gearHidden ? 'hidden' : ''}`}>
           <CanvasIconPalette
-            icons={STAGE_PLOT_ICON_LIST}
+            icons={stagePlotPaletteIcons()}
             title="Gear"
             testIdPrefix="stageplot-icon"
             onIconTap={handleIconTap}
@@ -956,7 +956,13 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
               <button type="button" onClick={resetSelectedSize} data-testid="stageplot-reset-size-button" className="mt-1.5 text-xs font-semibold text-indigo-600">
                 Reset size
               </button>
-              <label className="block text-[11px] text-slate-400 mt-2 mb-1">Rotation (degrees)</label>
+              <label className="block text-[11px] text-slate-400 mt-2 mb-1">Equipment heading</label>
+              <div className="grid grid-cols-4 gap-1 mb-1" aria-label="Equipment heading direction">
+                {[['↓', 0, 'Face bottom'], ['←', 90, 'Face left'], ['↑', 180, 'Face top'], ['→', 270, 'Face right']].map(([arrow, angle, title]) => (
+                  <button key={angle} type="button" title={title} aria-label={title} aria-pressed={((Math.round(scene.elements.find((e) => e.id === selectedElementId)?.rotation || 0) % 360) + 360) % 360 === angle} onClick={() => rotateSelectedTo(angle)} className="rounded border border-slate-300 py-1 text-sm aria-pressed:bg-indigo-100 aria-pressed:border-indigo-500">{arrow}</button>
+                ))}
+              </div>
+              <label className="block text-[11px] text-slate-400 mb-1">Rotation (degrees)</label>
               <input
                 type="number"
                 min="0"
@@ -966,7 +972,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
                 data-testid="stageplot-selected-rotation-input"
                 className="w-full px-2 py-1 rounded border border-slate-300 text-sm"
               />
-              {multiSelectedIds.size > 1 && <p className="text-[11px] text-slate-400 mt-1">Applies the same width to every selected icon.</p>}
+              {multiSelectedIds.size > 1 && <p className="text-[11px] text-slate-400 mt-1">Applies the heading to every selected icon.</p>}
             </div>
           )}
 
@@ -1003,6 +1009,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
             height={focusMode ? focusCanvasHeight : fitCanvasHeight}
             showGrid={false}
             iconRegistry={STAGE_PLOT_ICONS}
+            planSymbols
             elementNumbers={elementNumbers}
             elementContent={elementContent}
             onUpdateElementContent={handleUpdateElementContent}

@@ -10,8 +10,7 @@ import { seatingLayout, seatingPitch } from './canvasEngine/seating.js';
 
 const FEET_PER = { ft: 1, m: 3.28084, in: 1 / 12 };
 const HEIGHT_FT = { 'Drums & Kits': 3, 'Percussion & Mallets': 3, 'Keyboards & Pianos': 3, 'Guitar & Bass Amps': 3, 'Electric & Bass Guitars': 3.5, 'Acoustic & Strings': 3.5, Woodwinds: 4, Brass: 4, 'Audio & Stage Infrastructure': 3, 'Accessories & Utilities': 2, Amps: 3, Basses: 3.5, 'Brass & Woodwind': 4, 'DJ & Electronic': 3, Drums: 3, Guitars: 3.5, Keys: 3, Lighting: 8, Mics: 5, 'PA & AV': 3.5, 'Line Arrays': 3.5, Subwoofers: 2.5, 'Speaker Stacking': 5, Percussion: 3, Seating: 2.5, Staging: 1, Strings: 3.5, Utility: 1 };
-const HEIGHT_BY_ID = [[/double-keyboard/, 4.6], [/line-array/, 24], [/front-fill/, 1], [/wedge|monitor|fill/, 1.5], [/riser|deck|step|ramp/, 1], [/speaker|stack|sub/, 5], [/stand|boom/, 5], [/di-box|box|pedal/, 0.5]];
-const DECK_FT = 3; // how high a standard stage deck is, for the 3D view
+const HEIGHT_BY_ID = [[/^(vocal-mic|wireless-handheld-mic|mic-handheld|talkback-mic)$/, 5], [/double-keyboard/, 4.6], [/line-array/, 24], [/front-fill/, 1], [/wedge|monitor|fill/, 1.5], [/riser|deck|step|ramp/, 1], [/speaker|stack|sub/, 5], [/stand|boom/, 5], [/di-box|box|pedal/, 0.5]];
 
 // Base and top (above the deck) of each raised zone, in order: later zones stack on earlier ones they sit inside.
 export function levelStack(levelZones) {
@@ -49,7 +48,7 @@ export function build3dModel(scene, icons = {}) {
       ? { width: length, depth: across, x: edge === 'left' ? -length : stageWidth, z: (stageDepth - across) / 2 }
       : { width: across, depth: length, x: (stageWidth - across) / 2, z: edge === 'top' ? -length : stageDepth };
   }
-  const deck = DECK_FT * perFoot;
+  const deck = geometry.deckHeight;
 
   const pointInStage = (x, z) => {
     if (outline) {
@@ -72,20 +71,41 @@ export function build3dModel(scene, icons = {}) {
     return { base: stacked[index].base, top: stacked[index].top, name: zone.name || 'Riser', x: zone.x, z: zone.y, cx: centre.x, cz: centre.y, width: zone.width, depth: zone.depth, height: zone.height, rotation: zone.rotation || 0, outline: zoneLocalOutline(zone), color: zone.color || '#a5b4fc' };
   });
 
+  const surfaceAt = (x, z) => {
+    if (!pointInStage(x, z)) return 0;
+    const raised = levelZones.reduce((top, zone, index) => (pointInZone(zone, x, z) ? Math.max(top, stacked[index].top) : top), 0);
+    return deck + raised;
+  };
+
   const items = (scene.elements || []).map((element) => {
     const icon = icons[element.iconId];
     const led = element.iconId === 'led-wall' ? ledSpec(element.led) : null;
     const truss = element.iconId === 'truss-structure' ? trussLayout(element.truss) : null;
     const pa = /^pa-(ground-stack|flown-array)$/.test(element.iconId) ? normalizePa(element.pa, element.iconId) : null;
     const linear = !!icon?.linearKind;
-    const width = linear ? Math.max(1, (element.width || 120) / scale) : Math.max(element.realWidth ? 0.2 : 0.5, element.realWidth || (element.width || 56 * (element.scaleX || 1)) / scale);
-    const depth = linear ? 0.6 * perFoot + 0.3 : Math.max(element.realDepth ? 0.2 : 0.5, element.realDepth || (element.height || 56 * (element.scaleY || 1)) / scale);
+    const modelId = icon?.modelId || element.iconId;
+    // A vocal or handheld mic placed on stage represents a human-height mic on a tripod.
+    const standMic = /^(vocal-mic|wireless-handheld-mic|mic-handheld|talkback-mic)$/.test(modelId);
+    const defaultSize = standMic ? { w: 1.8, d: 1.8 } : icon?.defaultSizeFt;
+    const defaultWidth = defaultSize ? defaultSize.w * perFoot * (element.scaleX || 1) : (element.width || 56 * (element.scaleX || 1)) / scale;
+    const defaultDepth = defaultSize ? defaultSize.d * perFoot * (element.scaleY || 1) : (element.height || 56 * (element.scaleY || 1)) / scale;
+    const width = linear ? Math.max(1, (element.width || 120) / scale) : Math.max(0.2 * perFoot, standMic ? Math.max(1.8 * perFoot, element.realWidth || defaultWidth) : element.realWidth || defaultWidth);
+    const depth = linear ? 0.6 * perFoot + 0.3 : Math.max(0.2 * perFoot, standMic ? Math.max(1.8 * perFoot, element.realDepth || defaultDepth) : element.realDepth || defaultDepth);
     const cx = toUnits(element.x - geometry.x); const cz = toUnits(element.y - geometry.y);
     // Standing on a riser lifts the item to the riser's top.
     // Gear on the stage stands on the deck (and on any riser); gear beside or in front of it stands on the floor.
     const onStage = pointInStage(cx, cz);
-    const onLevel = levelZones.reduce((top, zone, index) => (pointInZone(zone, cx, cz) ? Math.max(top, stacked[index].top) : top), 0);
-    return { id: element.id, iconId: element.iconId, name: (element.label || icon?.label || element.iconId || '').trim(), x: cx, z: cz, width, depth, height: (pa ? paLayout(pa).height : led ? led.heightTopFt : truss ? truss.height : itemHeightFt(icon, element.iconId)) * perFoot, pa: pa || null, led: led ? led.cfg : null, truss: truss ? truss.cfg : null, onStage, base: onStage && !(pa && paLayout(pa).flown) ? deck + onLevel : 0, rotation: element.rotation || 0, svg: icon?.svg || null };
+    const rotation = Number(element.rotation) || 0;
+    // Every tower has its own floor contact. A roof or perimeter keeps one level header even when
+    // its centre happens to fall on a riser or a leg straddles the stage edge.
+    const base = pa && paLayout(pa).flown ? 0 : truss && truss.bases.length > 1 ? (onStage ? deck : 0) : surfaceAt(cx, cz);
+    const angle = rotation * Math.PI / 180;
+    const towerBases = truss?.bases.map(({ x, z }) => {
+      const worldX = cx + (x * Math.cos(angle) - z * Math.sin(angle)) * perFoot;
+      const worldZ = cz + (x * Math.sin(angle) + z * Math.cos(angle)) * perFoot;
+      return { x, z, y: (surfaceAt(worldX, worldZ) - base) / perFoot };
+    }) || null;
+    return { id: element.id, iconId: element.iconId, name: (element.label || icon?.label || element.iconId || '').trim(), x: cx, z: cz, width, depth, height: (pa ? paLayout(pa).height : led ? led.heightTopFt : truss ? truss.height : itemHeightFt(icon, icon?.modelId || element.iconId)) * perFoot, pa: pa || null, led: led ? led.cfg : null, truss: truss ? truss.cfg : null, onStage, base, towerBases, rotation, svg: icon?.svg || null };
   });
 
   const seating = (scene.seating || []).map((section) => {

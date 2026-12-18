@@ -82,7 +82,7 @@ export function keyboardDoubleStack(T, s, f = 1) {
     rig.add(tube(T, M.steelBrushed, V(sx, 0.04, -0.9), V(sx, 0.04, 0.9), 0.025, 8, 'RIG_runner'));
     for (const z of [-0.9, 0.9]) rig.add(mesh(T, geo(T, 'rfoot', () => new T.CylinderGeometry(0.05, 0.05, 0.04, 10)), M.rubber, sx, 0.02, z));
     rig.add(mesh(T, geo(T, 'lock', () => new T.SphereGeometry(0.06, 10, 8)), M.blackHardware, sx, 1.45, 0, 'RIG_locking_knob'));
-    for (const [y, z] of [[lowY, lowZ], [highY, highZ]]) rig.add(tube(T, M.steelBrushed, V(sx, y - 0.07, z - 0.5), V(sx, y - 0.07, z + 0.5), 0.028, 8, 'RIG_tier_arm'));
+    for (const [y, z] of [[lowY, lowZ], [highY, highZ]]) rig.add(tube(T, M.steelBrushed, V(sx, y - 0.025, z - 0.5), V(sx, y - 0.025, z + 0.5), 0.028, 8, 'RIG_tier_arm'));
   }
   for (const [y, z] of [[lowY, lowZ], [highY, highZ]]) rig.add(tube(T, M.steelBrushed, V(-x, y - 0.1, z), V(x, y - 0.1, z), 0.022, 8, 'RIG_tier_rail'));
   rig.add(tube(T, M.steelBrushed, V(-x, 1.3, 0), V(x, 1.3, 0), 0.02, 8, 'RIG_cross_tube'));
@@ -107,5 +107,6 @@ export function keyboardDoubleStack(T, s, f = 1) {
   loom.add(anchor(T, 'CBL_OUT_floor', -x + 0.3, 0.03, -1.3, { kind: 'audio', note: 'snake / DI end' }));
   root.add(loom);
 
+  root.rotation.y = Math.PI; // let the player face downstage, with pedals upstage
   return finishAsset(T, root, f, { footprint: { w: s.w, d: s.d, h: s.h } });
 }

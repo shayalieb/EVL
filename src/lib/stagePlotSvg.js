@@ -2,6 +2,7 @@ import { stagePixelGeometry, stageOutlinePoints, thrustRectPx } from './canvasEn
 import { zoneLocalOutline, zoneCentre } from './canvasEngine/zoneShapes.js';
 import { seatingLayout, sectionCapacity } from './canvasEngine/seating.js';
 import { stagePlotNotesToPlainText } from './stagePlotNotes.js';
+import { stagePlotPlanIcon } from './stagePlotPlanIcon.js';
 import { isPlanStructure, ledPlan, pxPerFoot, trussPlan } from './stagePlotStructurePlan.js';
 
 // A true vector (SVG) drawing of one page, built from the scene itself rather than from a screenshot, so it stays
@@ -38,7 +39,7 @@ function structureSvg(element, ppf) {
 // Icon markup is hand-authored inline SVG from our own registry; this only sizes it and drops anything scriptable.
 function embedIcon(svg, width, height) {
   const safe = String(svg).replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son\w+="[^"]*"/gi, '');
-  return safe.replace(/<svg\s/, `<svg x="${num(-width / 2)}" y="${num(-height / 2)}" width="${num(width)}" height="${num(height)}" `);
+  return safe.replace(/<svg\s([^>]*?)>/, (_, attributes) => `<svg x="${num(-width / 2)}" y="${num(-height / 2)}" width="${num(width)}" height="${num(height)}" ${attributes.replace(/(?:^|\s)(?:width|height|x|y)="[^"]*"/g, '')}>`);
 }
 
 function wrapText(text, maxChars) {
@@ -149,7 +150,7 @@ export function buildStagePlotSvg(scene, { icons = {}, elementNumbers = {}, titl
     grow(element.x - reach, element.y - reach, element.x + reach, element.y + reach);
     const body = isPlanStructure(element) ? structureSvg(element, pxPerFoot(scene)) : linear
       ? `<rect x="${num(-width / 2)}" y="${num(-height / 2)}" width="${num(width)}" height="${num(height)}" fill="#e2e8f0" stroke="#475569" stroke-width="1.5" rx="2"/>`
-      : icon?.svg ? embedIcon(icon.svg, width, height) : `<rect x="-20" y="-20" width="40" height="40" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2" rx="4"/>`;
+      : icon?.svg ? embedIcon(stagePlotPlanIcon(icon, element.iconId), width, height) : `<rect x="-20" y="-20" width="40" height="40" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2" rx="4"/>`;
     // The label and number stay upright however the icon is turned.
     const radians = (-rotation * Math.PI) / 180;
     const rot = (x, y) => [x * Math.cos(radians) - y * Math.sin(radians), x * Math.sin(radians) + y * Math.cos(radians)];

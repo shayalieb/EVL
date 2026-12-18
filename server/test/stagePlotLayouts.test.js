@@ -13,6 +13,7 @@ for (const audienceEdge of ['bottom', 'top', 'left', 'right']) {
       const { elements } = layoutForStage(layout, { stage: { ...stage, audienceEdge }, scale }, { layerId: 'l1' });
       assert.equal(new Set(elements.map((e) => e.id)).size, elements.length, `${layout.id}: unique ids`);
       for (const e of elements) {
+        assert.equal(e.rotation, { bottom: 0, top: 180, left: 90, right: -90 }[audienceEdge]);
         assert.ok(e.x >= bounds.left && e.x <= bounds.right && e.y >= bounds.top && e.y <= bounds.bottom, `${layout.id}: ${e.iconId} inside the stage`);
       }
     }

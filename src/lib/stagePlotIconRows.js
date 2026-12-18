@@ -13,11 +13,14 @@ export function applyIconRows(list, map, rows) {
   for (const row of rows) {
     if (!row || typeof row.id !== 'string' || !isUsableSvg(row.svg) || !row.label || !row.category) continue;
     const entry = { id: row.id, label: row.label, category: row.category, svg: row.svg };
+    if (row.source === 'custom') entry.source = 'custom';
     if (row.defaultSizeFt) entry.defaultSizeFt = row.defaultSizeFt;
     if (row.linearKind) entry.linearKind = row.linearKind;
     const existing = map[row.id];
+    // Newly deployed system artwork is authoritative while the database catalog catches up.
+    if (existing?.modelId && row.source === 'system') continue;
     if (existing) {
-      const same = existing.svg === entry.svg && existing.label === entry.label && existing.category === entry.category;
+      const same = existing.svg === entry.svg && existing.label === entry.label && existing.category === entry.category && existing.source === entry.source;
       if (!same) { Object.assign(existing, entry); changed = true; }
     } else {
       list.push(entry); map[row.id] = entry; changed = true;

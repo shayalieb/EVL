@@ -2,12 +2,14 @@
 // Each builder returns a group centred on the item's footprint, sitting on y = 0, with its front toward +z (the
 // audience). Sizes are written in feet and scaled by `f` (scene units per foot), so a plot in metres works too.
 
-import { paLayout, normalizePa } from './stagePlotPa.js';
+import { PRODUCTION_ICONS } from './canvasEngine/productionIconArtwork.js';
+import { paLayout, normalizePa, hungLineCabinets, curveAngle } from './stagePlotPa.js';
 import { ledSpec } from './stagePlotLed.js';
 import { trussLayout } from './stagePlotTruss.js';
 import { HANG_ITEMS } from './stagePlotHangs.js';
 import { micModel, consoleModel, djModel, laptopModel, lightModel, podiumModel, drapeModel, cableRampModel, powerModel } from './models/audioLights.js';
 import { propModel } from './models/props.js';
+import { catalogEquipment } from './models/catalogEquipment.js';
 import { riserModel, stepsModel, rampModel, barricadeModel, choirRiserModel, chairModel, stoolModel, benchModel, lecternModel, stageBoxModel } from './models/staging.js';
 import { singleDrum, hiHatModel, cymbalStandModel, throneModel, congaModel, bongoModel, timpaniModel, cajonModel, djembeModel, tambourineModel, malletModel } from './models/percussion.js';
 import { keyboardModel, pianoModel, organModel, accordionModel } from './models/keys.js';
@@ -150,8 +152,10 @@ const SHEET = {
       k.group.add(mesh);
     };
     const chordOffsets = type.chords === 3 ? [[-type.w / 2, -type.h / 2], [type.w / 2, -type.h / 2], [0, type.h / 2]] : [[-type.w / 2, -type.h / 2], [type.w / 2, -type.h / 2], [type.w / 2, type.h / 2], [-type.w / 2, type.h / 2]];
+    const supportHeight = (x, z) => s.towerBases?.find((base) => Math.abs(base.x - x) < 1e-6 && Math.abs(base.z - z) < 1e-6)?.y ?? 0;
     for (const r of layout.runs) {
       const a = new T.Vector3(...r.a); const b = new T.Vector3(...r.b);
+      if (r.kind === 'tower') a.y = supportHeight(a.x, a.z) + 0.12;
       const dir = b.clone().sub(a); const length = dir.length();
       if (length < 1e-6) continue;
       dir.normalize();
@@ -178,9 +182,14 @@ const SHEET = {
     for (const joint of layout.joints) {
       const size = type.w * (joint.kind === 'splice' ? 1.08 : 1.22);
       const height = joint.kind === 'splice' ? type.h * 1.08 : type.h * 1.22;
-      k.box(joint.kind === 'splice' ? 0.16 : size, height, joint.kind === 'splice' ? size : size, joint.kind === 'splice' ? C.chrome : C.ink, joint.x, joint.y - height / 2, joint.z);
+      const tower = layout.runs.find((r) => r.kind === 'tower' && Math.abs(r.a[0] - joint.x) < 1e-6 && Math.abs(r.a[2] - joint.z) < 1e-6 && joint.y < r.b[1]);
+      const jointY = tower ? joint.y + supportHeight(joint.x, joint.z) * (1 - joint.y / tower.b[1]) : joint.y;
+      k.box(joint.kind === 'splice' ? 0.16 : size, height, size, joint.kind === 'splice' ? C.chrome : C.ink, joint.x, jointY - height / 2, joint.z);
     }
-    for (const base of layout.bases) k.box(2, 0.12, 2, C.steel, base.x, 0, base.z);
+    for (const base of layout.bases) {
+      const plate = k.box(2, 0.12, 2, C.steel, base.x, supportHeight(base.x, base.z), base.z);
+      plate.name = 'RIG_truss_base';
+    }
     for (const hoist of layout.hoists) {
       k.box(0.5, 0.6, 0.5, C.red, hoist.x, hoist.y + type.h / 2 + 0.1, hoist.z);
       bar([hoist.x, hoist.y + type.h / 2 + 0.7, hoist.z], [hoist.x, Math.max(hoist.y + 6, 26), hoist.z], 0.03, C.chrome);
@@ -225,7 +234,7 @@ const SHEET = {
     k.box(w, s.h, d, C.black, 0, 0, 0);
     for (let i = 0; i < 6; i += 1) { k.box(w * 0.92, 0.22, 0.04, i % 2 ? C.grille : C.steel, 0, 0.2 + i * (s.h - 0.4) / 6, d / 2 + 0.02); k.box(0.12, 0.05, 0.05, C.green, w * 0.3, 0.3 + i * (s.h - 0.4) / 6, d / 2 + 0.05); }
   },
-  wedge(k, s) { wedgeMonitor(k, Math.max(1.4, s.w), Math.max(1, Math.min(s.h, 1.8)), Math.max(1, s.d)); },
+  wedge(k, s) { wedgeMonitor(k, Math.max(1.4, s.w), Math.max(1, Math.min(s.h, 1.8)), Math.max(1, s.d)); k.group.rotation.y = Math.PI; },
   speaker(k, s, o = {}) {
     const w = Math.max(1.2, s.w); const d = Math.max(1, s.d); const h = Math.max(1.5, s.h);
     if (o.sub) subCabinet(k, w, Math.min(h, 2.2), d, 0, 0, 0, { n: 1 }); else topCabinet(k, w, h, d, 0, 0, 0);
@@ -238,11 +247,9 @@ const SHEET = {
     const w = Math.max(1.2, s.w); const count = 8; const bottom = 9; const top = bottom + count * 0.85;
     k.box(w * 1.1, 0.25, 1.1, C.steel, 0, top, 0);
     for (const x of [-w * 0.4, w * 0.4]) k.box(0.05, 22 - top - 0.25, 0.05, C.chrome, x, top + 0.25, -0.2);
-    for (let i = 0; i < count; i += 1) {
-      const m = k.box(w, 0.8, 1.0, C.black, 0, bottom + (count - 1 - i) * 0.85, 0.0);
-      m.rotation.x = 0.025 * i * (i + 1) / 2 * 0.5;
-      k.box(w * 0.9, 0.5, 0.03, C.grille, 0, bottom + (count - 1 - i) * 0.85 + 0.15, 0.52).rotation.x = m.rotation.x;
-    }
+    const layout = hungLineCabinets({ w, h: 0.85, d: 1 }, count, top, (i) => curveAngle('gentle', i, count));
+    for (const b of layout.boxes) lineModule(k, b.w, b.h, b.d, b.x, b.y + b.h / 2, b.z, b.tilt);
+
   },
   keys(k, s, o = {}) {
     const w = Math.max(2.5, s.w); const d = Math.min(1.8, Math.max(1.1, s.d));
@@ -379,14 +386,25 @@ const guitarType = (id = '') => {
   if (/mandolin/.test(id)) return 'mandolin';
   if (/ukulele/.test(id)) return 'uke';
   if (/classical/.test(id)) return 'classical';
-  if (/acoustic|dread|12-string|parlor|archtop/.test(id)) return 'acoustic';
   if (/bass/.test(id)) return 'bass';
+  if (/acoustic|dread|12-string|parlor|archtop/.test(id)) return 'acoustic';
   if (/lp|gold-top|sg|semi-hollow/.test(id)) return 'lp';
   if (/tele|offset|baritone/.test(id)) return 'tele';
   return 'strat';
 };
 const matchers = [
-  [/^drum-kit$/, (k, s) => k.group.add(drumKit(k.T, s, k.f))], [/^(snare-drum|concert-snare|field-snare)$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'snare'))], [/^(tom-drum|rack-tom|tom-pair)$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'tom'))], [/^floor-tom$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'floor'))], [/^(kick-drum|marching-bass-drum)$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'kick'))], [/^hi-hat$/, (k, s) => k.group.add(hiHatModel(k.T, s, k.f))], [/^(cymbal-stand|cymbal-.*|gong|tam-tam)$/, (k, s) => k.group.add(cymbalStandModel(k.T, s, k.f, { r: /ride/.test(s.iconId) ? 0.9 : 0.75 }))],
+  [/^drum-kit(?:-7pc|-blue|-double-bass)?$/, (k, s) => k.group.add(drumKit(k.T, s, k.f))], [/^drum-kit-electronic$/, (k) => {
+    for (const x of [-1.5, 1.5]) { k.pole(x, 0, 2.6); k.box(0.1, 0.1, 1.8, C.steel, x, 0, 0); }
+    k.box(3.1, 0.12, 0.12, C.steel, 0, 2.35, 0);
+    for (const [x, z, y] of [[-0.7, 0.15, 2.6], [0.15, 0.15, 2.65], [0.9, 0.1, 2.6], [1.25, -0.75, 2.2], [-0.65, -0.75, 2.2]]) {
+      k.disc(0.43, 0.11, C.ink, x, y, z, [-0.18, 0, 0]);
+      k.disc(0.43, 0.035, C.steel, x, y + 0.06, z, [-0.18, 0, 0]);
+    }
+    for (const x of [-1.45, 1.45]) { k.pole(x, 0.4, 3.3); k.disc(0.48, 0.05, C.black, x, 3.3, 0.4); }
+    k.box(0.6, 0.7, 0.2, C.ink, 0, 0, 0.6);
+    k.box(0.65, 0.16, 0.5, C.ink, 1.55, 2.45, -0.4);
+    k.group.add(throneModel(k.T, { w: 1.3, d: 1.3, h: 2 }, k.f));
+  }], [/^(snare-drum|concert-snare|field-snare)$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'snare'))], [/^(tom-drum|rack-tom|tom-pair)$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'tom'))], [/^floor-tom$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'floor'))], [/^(kick-drum|marching-bass-drum)$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'kick'))], [/^hi-hat$/, (k, s) => k.group.add(hiHatModel(k.T, s, k.f))], [/^(cymbal-stand|cymbal-.*|gong|tam-tam)$/, (k, s) => k.group.add(cymbalStandModel(k.T, s, k.f, { r: /ride/.test(s.iconId) ? 0.9 : /splash/.test(s.iconId) ? 0.42 : 0.75 }))],
   [/^drum-throne$/, (k, s) => k.group.add(throneModel(k.T, s, k.f))], [/^(congas|darbuka|doumbek)$/, (k, s) => k.group.add(congaModel(k.T, s, k.f, { pair: s.iconId === 'congas' }))], [/^(bongos|timbales)$/, (k, s) => k.group.add(bongoModel(k.T, s, k.f))], [/^timpani$/, (k, s) => k.group.add(timpaniModel(k.T, s, k.f))], [/^(cajon|box-drum)$/, (k, s) => k.group.add(cajonModel(k.T, s, k.f))], [/^(djembe|barrel-drum|frame-drum|bodhran|handpan|steel-pan)$/, (k, s) => k.group.add(djembeModel(k.T, s, k.f))], [/^(percussion|tambourine|pandeiro)$/, (k, s) => k.group.add(tambourineModel(k.T, s, k.f))],
   [/^(vibraphone|marimba|marimba-bass|xylophone|glockenspiel|tubular-bells)$/, (k, s) => k.group.add(malletModel(k.T, s, k.f, { bars: /xylo|glock/.test(s.iconId) ? 24 : 30, w: /xylo|glock/.test(s.iconId) ? 3.6 : 4.6, wood: !/vibra|glock|tubular/.test(s.iconId), tubes: !/glock/.test(s.iconId) }))],
   [/^drum-fill$/, SHEET.wedge], [/^monitor-wedge$/, SHEET.wedge],
@@ -426,16 +444,24 @@ const ALIASES = [
 const sheetAlias = (id) => (ALIASES.find(([pattern]) => pattern.test(id)) || [null, id])[1];
 
 // Returns a THREE.Group for the item, or null when there is no model for it (the caller then draws a plain block).
+const productionModelIds = Object.fromEntries(PRODUCTION_ICONS.map(({ id, modelId }) => [id, modelId]));
+
 export function buildInstrumentModel(T, item, perFoot) {
+  const modelId = productionModelIds[item.iconId];
+  if (modelId && modelId !== item.iconId) item = { ...item, iconId: modelId };
+  const dimensions = { iconId: item.iconId, w: item.width / perFoot, d: item.depth / perFoot, h: item.height / perFoot };
+  const catalogModel = catalogEquipment(T, dimensions, perFoot);
+  if (catalogModel) return catalogModel;
   const direct = matchers.find(([pattern]) => pattern.test(item.iconId || ''));
   if (!direct) {
-    const prop = propModel(T, { iconId: item.iconId, w: item.width / perFoot, d: item.depth / perFoot, h: item.height / perFoot }, perFoot);
+    const prop = propModel(T, dimensions, perFoot);
     if (prop) return prop;
   }
-  const entry = direct || matchers.find(([pattern]) => pattern.test(sheetAlias(item.iconId || '')));
+  const resolvedId = direct ? item.iconId : sheetAlias(item.iconId || '');
+  const entry = direct || matchers.find(([pattern]) => pattern.test(resolvedId));
   if (!entry) return null;
   const k = kit(T, perFoot);
   const toFeet = (value) => value / perFoot;
-  entry[1](k, { w: toFeet(item.width), d: toFeet(item.depth), h: toFeet(item.height), iconId: item.iconId, pa: item.pa, led: item.led, truss: item.truss });
+  entry[1](k, { w: toFeet(item.width), d: toFeet(item.depth), h: toFeet(item.height), iconId: resolvedId, pa: item.pa, led: item.led, truss: item.truss, towerBases: item.towerBases });
   return k.group;
 }

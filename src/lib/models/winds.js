@@ -7,11 +7,11 @@ const V = (x, y, z) => [x, y, z];
 const tilt = (m, axis, v) => { m.rotation[axis] = v; return m; };
 const bell = (T, M, mat, { r0, r1, len, flare = 2.2 }) => new T.Mesh(lathe(T, Array.from({ length: 16 }, (_, i) => { const t = i / 15; return [r0 + (r1 - r0) * Math.pow(t, flare), t * len]; }), 32), mat);
 
-// trumpet / cornet / flugelhorn: lies on a small stand, bell toward +x.
+// Trumpet / cornet / flugelhorn resting bell-down on a low instrument peg.
 export function trumpetModel(T, s, f = 1, { wide = false, short = false } = {}) {
   const M = MATS(T); const root = new T.Group(); root.name = s.iconId || 'trumpet';
   const L = short ? 0.8 : 1.0; const br = wide ? 0.3 : 0.24;
-  const g = new T.Group(); g.name = 'BODY_trumpet'; g.position.set(0, 2.9, 0);
+  const g = new T.Group(); g.name = 'BODY_trumpet'; g.position.set(0, 1.08, 0);
   g.add(mesh(T, pipe(T, [V(-L, 0.02, 0), V(-0.45, 0.02, 0), V(0.3, 0.02, 0)], 0.022), M.brassLacquer, 0, 0, 0, 'BODY_leadpipe'));
   g.add(mesh(T, pipe(T, [V(0.3, 0.02, 0), V(0.5, 0.14, 0), V(0.3, 0.26, 0), V(-0.5, 0.26, 0), V(-0.7, 0.14, 0), V(-0.5, 0.02, 0)], 0.022, { seg: 80 }), M.brassLacquer, 0, 0, 0, 'BODY_main_loop'));
   const b = bell(T, M, M.brassLacquer, { r0: 0.03, r1: br, len: 0.62 }); b.rotation.z = -Math.PI / 2; b.position.set(0.3, 0.14, 0); b.name = 'BODY_bell'; g.add(b);
@@ -22,9 +22,9 @@ export function trumpetModel(T, s, f = 1, { wide = false, short = false } = {}) 
     g.add(mesh(T, geo(T, 'vcap', () => new T.CylinderGeometry(0.045, 0.045, 0.03, 12)), M.silverPlate, x, 0.0, 0));
   }
   g.add(tilt(mesh(T, geo(T, 'mouthpiece', () => new T.CylinderGeometry(0.035, 0.015, 0.16, 12)), M.silverPlate, -L - 0.06, 0.02, 0, 'BODY_mouthpiece'), 'z', Math.PI / 2));
-  g.rotation.y = -0.4; root.add(g);
-  root.add(tripodBase(T, M, 0, 0, 0.7, 0.8), tube(T, M.chrome, V(0, 0.8, 0), V(0, 2.75, 0), 0.018), mesh(T, geo(T, 'cradle', () => new T.BoxGeometry(0.5, 0.03, 0.12)), M.rubber, 0, 2.77, 0, 'RIG_cradle'));
-  root.add(anchor(T, 'MIC_clip_bell', 0.6, 3.0, 0.3, { type: 'mic' }));
+  g.rotation.z = -Math.PI / 2; root.add(g);
+  root.add(tripodBase(T, M, 0.14, 0, 0.35, 0.12), tube(T, M.chrome, V(0.14, 0.12, 0), V(0.14, 0.5, 0), 0.025), mesh(T, geo(T, 'trumpet_peg', () => new T.CylinderGeometry(0.045, 0.13, 0.35, 16)), M.rubber, 0.14, 0.32, 0, 'RIG_peg'));
+  root.add(anchor(T, 'MIC_clip_bell', 0.14, 0.22, 0.25, { type: 'mic' }));
   return finishAsset(T, root, f, { footprint: { w: s.w, d: s.d, h: s.h } });
 }
 
@@ -73,7 +73,7 @@ export function frenchHornModel(T, s, f = 1) {
 
 export function saxModel(T, s, f = 1, size = 1) {
   const M = MATS(T); const root = new T.Group(); root.name = s.iconId || 'saxophone';
-  const g = new T.Group(); g.name = 'BODY_sax'; g.position.y = 1.2; g.scale.setScalar(size);
+  const g = new T.Group(); g.name = 'BODY_sax'; g.position.y = 0.35 + 0.2 * size; g.scale.setScalar(size);
   g.add(mesh(T, lathe(T, [[0.055, 0], [0.065, 0.5], [0.08, 1.2], [0.1, 2.0]].map(([r, y]) => [r, y]), 24), M.brassLacquer, 0, 0.0, 0, 'BODY_body'));
   g.add(mesh(T, pipe(T, [V(0, 0, 0), V(0, -0.2, 0.15), V(0, -0.15, 0.45), V(0, 0.15, 0.6)], 0.075, { seg: 40 }), M.brassLacquer, 0, 0, 0, 'BODY_bow'));
   const b = bell(T, M, M.brassLacquer, { r0: 0.08, r1: 0.3, len: 0.5, flare: 2.4 }); b.position.set(0, 0.15, 0.6); b.rotation.x = 0.35; b.name = 'BODY_bell'; g.add(b);
@@ -84,9 +84,9 @@ export function saxModel(T, s, f = 1, size = 1) {
   for (let i = 0; i < 14; i += 1) keys.setMatrixAt(i, m.compose(new T.Vector3(i % 2 ? 0.035 : -0.035, 0.45 + i * 0.11, 0.11 + i * 0.004), q, new T.Vector3(1, 1, 1)));
   g.add(keys);
   g.rotation.x = -0.05; root.add(g);
-  root.add(tripodBase(T, M, 0, 0.2, 0.7, 0.8), tube(T, M.chrome, V(0, 0.8, 0.2), V(0, 1.1, 0.2), 0.02));
-  root.add(mesh(T, geo(T, 'peg', () => new T.CylinderGeometry(0.03, 0.03, 0.5, 10)), M.rubber, 0, 1.15, 0.2, 'RIG_peg'));
-  root.add(anchor(T, 'MIC_clip_bell', 0, 2.1 * size, 0.9, { type: 'mic' }));
+  root.add(tripodBase(T, M, 0, 0.2, 0.55, 0.25), tube(T, M.chrome, V(0, 0.25, 0.2), V(0, g.position.y, 0.2), 0.02));
+  root.add(mesh(T, geo(T, 'peg', () => new T.CylinderGeometry(0.03, 0.03, 0.3, 10)), M.rubber, 0, g.position.y, 0.2, 'RIG_peg'));
+  root.add(anchor(T, 'MIC_clip_bell', 0, g.position.y + 0.3 * size, 0.65 * size, { type: 'mic' }));
   return finishAsset(T, root, f, { footprint: { w: s.w, d: s.d, h: s.h } });
 }
 
@@ -100,7 +100,7 @@ const WOODS = {
 };
 export function woodwindModel(T, s, f = 1, kind = 'clarinet') {
   const M = MATS(T); const spec = WOODS[kind] || WOODS.clarinet; const root = new T.Group(); root.name = s.iconId || kind;
-  const y0 = 1.05; const g = new T.Group(); g.name = 'BODY_wind'; g.position.y = y0;
+  const y0 = spec.double ? .38 : .32; const g = new T.Group(); g.name = 'BODY_wind'; g.position.y = y0;
   const body = new T.Mesh(lathe(T, [[spec.r * 0.9, 0], [spec.r * 0.9, spec.len * 0.05], [spec.r, spec.len * 0.4], [spec.r * 0.9, spec.len * 0.85], [spec.r * 0.8, spec.len]], 20), M[spec.mat]); body.name = 'BODY_body';
   if (spec.double) {
     body.scale.y = 0.55; body.position.x = -0.07;
@@ -114,13 +114,13 @@ export function woodwindModel(T, s, f = 1, kind = 'clarinet') {
   const rods = new T.InstancedMesh(geo(T, 'wrod', () => new T.BoxGeometry(0.012, 0.16, 0.012)), M.silverPlate, nKeys); rods.name = 'HW_key_rods';
   const m = new T.Matrix4(); const q = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI / 2);
   for (let i = 0; i < nKeys; i += 1) {
-    const y = spec.len * 0.12 + (i / nKeys) * spec.len * 0.6; const x = (i % 2 ? 0.02 : -0.02) + (spec.double ? -0.07 : 0);
+    const y = spec.len * 0.10 + (i / nKeys) * spec.len * (spec.double ? 0.42 : 0.73); const x = (i % 2 ? 0.02 : -0.02) + (spec.double ? -0.07 : 0);
     keys.setMatrixAt(i, m.compose(new T.Vector3(x, y, spec.r + 0.01), q, new T.Vector3(1, 1, 1)));
     rods.setMatrixAt(i, m.compose(new T.Vector3(x, y - 0.06, spec.r + 0.008), new T.Quaternion(), new T.Vector3(1, 1, 1)));
   }
   g.add(keys, rods);
-  if (spec.reed) g.add(mesh(T, geo(T, 'reed', () => new T.CylinderGeometry(0.02, 0.03, 0.22, 8)), M.woodPlain, spec.double ? 0.07 : 0, spec.len + 0.1, 0, 'BODY_reed'));
+  if (spec.reed) g.add(mesh(T, geo(T, 'reed', () => new T.CylinderGeometry(0.02, 0.03, 0.22, 8)), M.woodPlain, spec.double ? 0.07 : 0, spec.len * (spec.double ? .56 : 1) + 0.1, 0, 'BODY_reed'));
   root.add(g);
-  root.add(tripodBase(T, M, 0, 0, 0.55, 0.7), tube(T, M.chrome, V(0, 0.7, 0), V(0, y0 - 0.02, 0), 0.015), mesh(T, geo(T, 'wpeg', () => new T.CylinderGeometry(0.014, 0.014, 0.4, 8)), M.rubber, 0, y0 + 0.15, 0, 'RIG_peg'));
+  root.add(tripodBase(T, M, 0, 0, 0.55, 0.15), tube(T, M.chrome, V(0, 0.15, 0), V(0, y0 - 0.02, 0), 0.015), mesh(T, geo(T, 'wpeg', () => new T.CylinderGeometry(0.014, 0.014, 0.4, 8)), M.rubber, 0, y0 + 0.15, 0, 'RIG_peg'));
   return finishAsset(T, root, f, { footprint: { w: s.w, d: s.d, h: s.h } });
 }

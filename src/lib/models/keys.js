@@ -12,12 +12,13 @@ export function keyboardModel(T, s, f = 1, { keys = 61 } = {}) {
   const k = keyboardBody(T, M, { w, keys, name: 'BODY_keyboard' }); k.position.set(0, 2.9, 0); root.add(k);
   const x = w * 0.38; const rig = new T.Group(); rig.name = 'RIG_stand';
   for (const side of [-1, 1]) {
-    rig.add(tube(T, M.steelBrushed, V(side * x, 0.05, -0.8), V(side * x, 2.75, 0.4), 0.028, 10, 'RIG_leg_a'));
-    rig.add(tube(T, M.steelBrushed, V(side * x, 0.05, 0.8), V(side * x, 2.75, -0.4), 0.028, 10, 'RIG_leg_b'));
+    rig.add(tube(T, M.steelBrushed, V(side * x, 0.05, -0.8), V(side * x, 2.89, 0.4), 0.028, 10, 'RIG_leg_a'));
+    rig.add(tube(T, M.steelBrushed, V(side * x, 0.05, 0.8), V(side * x, 2.89, -0.4), 0.028, 10, 'RIG_leg_b'));
     rig.add(mesh(T, geo(T, 'lockk', () => new T.SphereGeometry(0.055, 10, 8)), M.blackHardware, side * x, 1.4, 0, 'RIG_locking_knob'));
   }
-  rig.add(tube(T, M.steelBrushed, V(-x, 2.82, 0), V(x, 2.82, 0), 0.02, 8, 'RIG_cross_tube'));
+  rig.add(tube(T, M.steelBrushed, V(-x, 2.88, 0), V(x, 2.88, 0), 0.02, 8, 'RIG_cross_tube'));
   root.add(rig, pedal(T, M, 0.2, 1.4, 'sustain'));
+  root.rotation.y = Math.PI; // player stands upstage facing the audience
   return finishAsset(T, root, f, { footprint: { w: s.w, d: s.d, h: s.h } });
 }
 
@@ -47,14 +48,15 @@ export function pianoModel(T, s, f = 1, { upright = false, baby = false } = {}) 
   const lid = new T.Group(); lid.name = 'BODY_lid';
   const lidMesh = fix(new T.Mesh(caseGeo(0.06, 0), M.pianoBlack)); lidMesh.position.set(0, 0, 0); lid.add(lidMesh);
   lid.position.set(-2.4 * k, 3.1, 2.2 * k); lidMesh.position.x = 2.4 * k;
-  lid.rotation.z = baby ? 0 : 0.5;
+  lid.rotation.z = 0.42;
+  root.add(tube(T, M.woodDark, V(1.7*k,2.72,0.9), V(1.45*k,4.65,0.9), 0.035, 12, 'RIG_lid_prop'));
   root.add(lid);
   const kb = keybed(T, M, { keys: 88, width: 4.75 * k, name: 'grand' }); kb.position.set(0, 2.55, 2.7); root.add(kb);
   root.add(mesh(T, box(T, 4.9 * k, 0.12, 0.8), M.pianoBlack, 0, 2.4, 3.05, 'BODY_keybed_base'));
   root.add(mesh(T, box(T, 3.0, 0.7, 0.04), M.pianoBlack, 0, 3.0, 2.0, 'BODY_music_desk'));
-  for (const [x, z] of [[-2.2, 3.0], [2.2, 3.0], [0, -1.7]]) {
-    root.add(tube(T, M.pianoBlack, V(x * k, 2.3, z + (z < 0 ? 2.2 : 0)), V(x * k, 0.18, z + (z < 0 ? 2.2 : 0)), 0.14, 14, 'BODY_leg'));
-    root.add(mesh(T, geo(T, 'pcast2', () => new T.SphereGeometry(0.11, 10, 8)), M.gold, x * k, 0.1, z + (z < 0 ? 2.2 : 0), 'HW_caster'));
+  for (const [x, z] of [[-2.2, 3.0], [2.2, 3.0], [-1.0, -1.9]]) {
+    root.add(tube(T, M.pianoBlack, V(x * k, 2.3, z), V(x * k, 0.18, z), 0.14, 14, 'BODY_leg'));
+    root.add(mesh(T, geo(T, 'pcast2', () => new T.SphereGeometry(0.11, 10, 8)), M.gold, x * k, 0.1, z, 'HW_caster'));
   }
   root.add(tube(T, M.gold, V(-0.3, 0.4, 3.0), V(-0.3, 2.3, 3.0), 0.03, 8, 'HW_pedal_lyre_rod'), tube(T, M.gold, V(0.3, 0.4, 3.0), V(0.3, 2.3, 3.0), 0.03, 8));
   for (const [i, x] of [-0.3, 0, 0.3].entries()) root.add(mesh(T, box(T, 0.14, 0.04, 0.4), M.gold, x, 0.12, 3.35, `CTRL_pedal_${i}`));

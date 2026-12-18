@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { paLayout, paPlacement, paCounts, paDescribe, normalizePa, PA_TOPS, PA_SUBS } from '../../src/lib/stagePlotPa.js';
+import { paLayout, paPlacement, paCounts, paDescribe, normalizePa, PA_SUBS } from '../../src/lib/stagePlotPa.js';
 import { buildInstrumentModel } from '../../src/lib/stagePlot3dModels.js';
 import { build3dModel } from '../../src/lib/stagePlot3d.js';
 
@@ -40,9 +40,11 @@ test('a flown array hangs above the floor with chains, and subs can hang or stan
   assert.equal(count(layout, 'line'), 10);
   assert.equal(count(layout, 'sub'), 5);
   const hung = layout.boxes.filter((b) => b.kind === 'line');
-  assert.ok(Math.min(...hung.map((b) => b.y)) >= 16 - 1e-9);
+  const bottom = hung.at(-1);
+  const frontBottom = bottom.y + bottom.h / 2 - bottom.h / 2 * Math.cos(bottom.tilt) - bottom.d / 2 * Math.sin(bottom.tilt);
+  assert.ok(Math.abs(frontBottom - 16) < 1e-8, 'the selected fly height is the bottom edge of the array');
   assert.ok(layout.rigging.length >= 3 && layout.flown);
-  assert.ok(layout.height > 16 + 10 * PA_TOPS.lineLarge.h);
+  assert.ok(layout.height > Math.max(...hung.map((b) => b.y + b.h)), 'rigging extends above the cabinets');
 });
 
 test('config is normalised and described in plain words', () => {
@@ -124,7 +126,7 @@ test('3D: stacked subs beside a flown array build and stand where they were plac
   }
 });
 
-test('a hung array can be straight, gently curved or a J-curve, and bends forward as it comes down', () => {
+test('a hung array can be straight, gently curved or a J-curve, and bends back as the drivers aim down', () => {
   const base = { deployment: 'flown', topKind: 'lineLarge', cabs: 10 };
   const straight = paLayout({ ...base, curve: 'straight' });
   const gentle = paLayout({ ...base, curve: 'gentle' });
@@ -135,7 +137,14 @@ test('a hung array can be straight, gently curved or a J-curve, and bends forwar
     const tilts = lines(layout).map((b) => b.tilt);
     assert.equal(tilts[0], 0, 'the top box hangs straight');
     assert.ok(tilts.every((t, i) => i === 0 || t > tilts[i - 1]), 'each box splays more than the one above');
-    assert.ok(lines(layout).at(-1).z > 0, 'the bottom swings toward the audience');
+    assert.ok(lines(layout).at(-1).z < 0, 'lower cabinet centers bend back toward the stage');
+    for (let i = 1; i < lines(layout).length; i += 1) {
+      const previous = lines(layout)[i - 1]; const next = lines(layout)[i];
+      const edge = (box, direction) => ({ y: box.y + box.h / 2 + direction * box.h / 2 * Math.cos(box.tilt) - box.d / 2 * Math.sin(box.tilt), z: box.z + direction * box.h / 2 * Math.sin(box.tilt) + box.d / 2 * Math.cos(box.tilt) });
+      const a = edge(previous, -1); const b = edge(next, 1);
+      assert.ok(Math.hypot(a.y - b.y, a.z - b.z) < 1e-8, 'adjacent front edges meet without gaps');
+      assert.ok(-Math.sin(next.tilt) < 0 && Math.cos(next.tilt) > 0, 'grille aims toward audience and down');
+    }
   }
   // A J-curve stays straighter at the top and ends more bent than the even curve.
   assert.ok(lines(jcurve)[3].tilt < lines(gentle)[3].tilt);

@@ -26,6 +26,7 @@ export async function syncStagePlotIcons(prisma, catalog = loadIconCatalog()) {
 export function serializeIcon(row) {
   return {
     id: row.id,
+    source: row.source || null,
     label: row.label,
     category: row.category,
     svg: row.svg,

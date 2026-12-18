@@ -180,6 +180,9 @@ export default function StageDefinitionPanel({ scene, onChange, venue }) {
             <input type="number" min="1" value={stage.depth} onChange={(e) => patchStage({ depth: positive(e.target.value, 24) })} className={fieldClass} data-testid="stage-depth-input" />
           </label>
         </div>
+        <label className="block text-[11px] text-slate-400 mt-2">Stage height above floor ({scene.unit})
+          <input type="number" min="0" step="any" value={stage.deckHeight} onChange={(e) => patchStage({ deckHeight: Math.max(0, Number(e.target.value) || 0) })} className={fieldClass} data-testid="stage-height-input" />
+        </label>
         <label className="block text-[11px] text-slate-400 mt-2">Units
           <select value={scene.unit} onChange={(e) => onChange((current) => convertStageUnits(current, e.target.value))} className={fieldClass} data-testid="stage-unit-select">
             {scene.unit === 'in' && <option value="in">Inches</option>}

@@ -146,7 +146,7 @@ export function layoutForStage(layout, { stage, scale }, { layerId } = {}) {
       iconId: item.iconId,
       x: stage.x + fx * widthPx,
       y: stage.y + fy * depthPx,
-      rotation: 0,
+      rotation: { bottom: 0, top: 180, left: 90, right: -90 }[stage.audienceEdge] ?? 0,
       scaleX: 1,
       scaleY: 1,
       label: item.label || '',

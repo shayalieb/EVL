@@ -1,7 +1,7 @@
 // Detailed plucked and bowed strings: electric/bass/acoustic guitars, ukulele, mandolin, banjo, violin family,
 // upright bass, harp and pedal steel. Feet, origin on the floor under the instrument, front toward +z.
 import { MATS } from './materials.js';
-import { geo, mesh, tube, anchor, finishAsset, bodyShape, slabGeometry, tripodBase } from './assetKit.js';
+import { geo, mesh, tube, anchor, finishAsset, bodyShape, pointsShape, slabGeometry, tripodBase } from './assetKit.js';
 
 const V = (x, y, z) => [x, y, z];
 const tilt = (m, axis, v) => { m.rotation[axis] = v; return m; };
@@ -54,28 +54,44 @@ export function guitarModel(T, s, f = 1, type = 'strat') {
   const root = new T.Group(); root.name = s.iconId || 'electric-guitar';
   const z = 0;
   const g = new T.Group(); g.name = 'BODY_guitar';
-  const body = new T.Mesh(slabGeometry(T, bodyShape(T, spec.profile), spec.depth, 0.03), M[spec.body]); body.name = 'BODY_body'; g.add(body);
+  const finish = /strat-blue|strat-navy/.test(s.iconId) ? 'guitarBlue'
+    : /strat-cream|pbass-white/.test(s.iconId) ? 'guitarCream'
+      : /sunburst|lp-brown/.test(s.iconId) ? 'sunburst'
+        : /lp-dark/.test(s.iconId) ? 'guitarBlack'
+          : /gold-top/.test(s.iconId) ? 'gold'
+          : /cherry|lp-red|burgundy|coral|sg/.test(s.iconId) ? 'guitarRed'
+          : spec.body;
+  const id = s.iconId || '';
+  const outline = /flying-v/.test(id) ? new T.Shape([[-.12,1.4],[.12,1.4],[.8,-.25],[.18,.30],[0,.53],[-.18,.30],[-.8,-.25]].map(([x,y])=>new T.Vector2(x,y)))
+    : type === 'strat' || type === 'bass'
+    ? pointsShape(T, [[-.24,0],[-.49,.14],[-.54,.44],[-.40,.82],[-.51,1.22],[-.42,spec.L],[-.24,spec.L-.08],[-.13,spec.L-.34],[.12,spec.L-.34],[.28,spec.L-.10],[.40,spec.L-.18],[.43,.92],[.37,.73],[.52,.48],[.49,.15],[.24,0]])
+    : type === 'tele' ? pointsShape(T, [[-.2,0],[-.5,.2],[-.5,.65],[-.38,1],[-.43,1.28],[-.24,spec.L],[.1,spec.L],[.14,1.05],[.37,1.12],[.48,.85],[.52,.45],[.43,.15],[.2,0]])
+      : bodyShape(T, spec.profile);
+  const body = new T.Mesh(slabGeometry(T, outline, spec.depth, 0.025), M[finish]); body.name = 'BODY_body'; g.add(body);
   const front = spec.depth / 2;
   const nw = spec.wide || 0.15;
-  g.add(neckAssembly(T, M, { baseY: spec.L - 0.12, length: spec.neck, w0: nw, w1: nw - 0.02, thick: 0.06, z, fretCount: type === 'bass' ? 20 : 19, tuners: type === 'bass' ? 4 : (type === 'uke' ? 4 : 6), headMat: spec.headMat ? M[spec.headMat] : undefined }));
+  g.add(neckAssembly(T, M, { baseY: spec.L - 0.12, length: spec.neck, w0: nw, w1: nw - 0.02, thick: 0.06, z, fretCount: type === 'bass' ? 20 : 21, tuners: /bass-guitar-5/.test(id) ? 5 : /12-string/.test(id) ? 12 : type === 'bass' || type === 'uke' ? 4 : type === 'mandolin' ? 8 : 6, headMat: spec.headMat ? M[spec.headMat] : undefined }));
   // front hardware: pickups, bridge, knobs, pickguard or soundhole
-  const nStr = type === 'bass' || type === 'uke' ? 4 : (type === 'mandolin' ? 4 : 6);
+  const nStr = /bass-guitar-5/.test(id) ? 5 : /12-string/.test(id) ? 12 : type === 'bass' || type === 'uke' ? 4 : type === 'mandolin' ? 8 : 6;
   const bridgeY = spec.L * 0.22;
-  if (spec.guard) g.add(mesh(T, box(T, 0.62, 0.7, 0.008), M.pickguard, 0, spec.L * 0.5, front + 0.005, 'HW_pickguard'));
+  if (spec.guard) {
+    const guard = pointsShape(T, [[-.18,.32],[.35,.31],[.4,.55],[.30,.78],[.34,1.02],[.17,1.1],[.09,.81],[-.18,.76]]);
+    g.add(mesh(T, slabGeometry(T,guard,.012,.002),M.pickguard,0,0,front+.012,'HW_pickguard'));
+  }
   for (let i = 0; i < spec.pickups; i += 1) g.add(mesh(T, box(T, nw * 1.1 + 0.05, 0.05, 0.03), M.blackHardware, 0, bridgeY + 0.28 + i * 0.26, front + 0.02, 'HW_pickup'));
   if (spec.hole) { const hole = mesh(T, geo(T, 'hole', () => new T.CircleGeometry(0.2, 28)), M.guitarBlack, 0, spec.L * 0.58, front + 0.012, 'BODY_soundhole'); g.add(hole); g.add(mesh(T, geo(T, 'rosette', () => new T.RingGeometry(0.2, 0.235, 28)), M.woodDark, 0, spec.L * 0.58, front + 0.014, 'BODY_rosette')); }
   g.add(mesh(T, box(T, nw + 0.2, 0.05, 0.035), spec.hole ? M.woodRose : M.silverPlate, 0, bridgeY, front + 0.02, 'HW_bridge'));
   if (!spec.hole) for (const [x, y] of [[0.22, bridgeY + 0.6], [0.3, bridgeY + 0.4]]) g.add(tilt(mesh(T, geo(T, 'gk', () => new T.CylinderGeometry(0.035, 0.04, 0.04, 12)), M.knob, x, y, front + 0.03, 'CTRL_knob'), 'x', Math.PI / 2));
   g.add(strings(T, M, { n: nStr, from: V(0, bridgeY, 0), to: V(0, spec.L - 0.12 + spec.neck, 0), spread0: nw * 0.85, spread1: nw * 0.75, z: front + 0.045 }));
   // lean back slightly and rest it in a stand
-  g.position.set(0, 0.95, 0.0); g.rotation.x = -0.12;
+  g.position.set(0, 0.55, 0.0); g.rotation.x = -0.12;
   root.add(g);
   const stand = new T.Group(); stand.name = 'RIG_stand';
-  stand.add(tripodBase(T, M, 0, 0.05, 0.9, 0.75));
-  stand.add(tube(T, M.chrome, V(0, 0.75, 0.05), V(0, 1.0, 0.05), 0.02));
-  for (const sx of [-1, 1]) stand.add(tube(T, M.rubber, V(sx * 0.22, 1.0, 0.15), V(sx * 0.22, 1.0, -0.12), 0.03, 8, 'RIG_yoke'));
-  stand.add(tube(T, M.chrome, V(0, 1.0, 0.05), V(0, 2.6, -0.1), 0.015, 8, 'RIG_neck_arm'));
-  stand.add(tube(T, M.rubber, V(-0.1, 2.6, -0.1), V(0.1, 2.6, -0.1), 0.025, 8, 'RIG_neck_rest'));
+  stand.add(tripodBase(T, M, 0, 0.05, 0.7, 0.35));
+  stand.add(tube(T, M.chrome, V(0, 0.35, 0.05), V(0, 0.6, 0.05), 0.02));
+  for (const sx of [-1, 1]) stand.add(tube(T, M.rubber, V(sx * 0.22, 0.6, 0.15), V(sx * 0.22, 0.6, -0.12), 0.03, 8, 'RIG_yoke'));
+  stand.add(tube(T, M.chrome, V(0, 0.6, 0.05), V(0, 0.6 + spec.L * 0.8 + spec.neck * 0.35, -0.1), 0.015, 8, 'RIG_neck_arm'));
+  stand.add(tube(T, M.rubber, V(-0.1, 0.6 + spec.L * 0.8 + spec.neck * 0.35, -0.1), V(0.1, 0.6 + spec.L * 0.8 + spec.neck * 0.35, -0.1), 0.025, 8, 'RIG_neck_rest'));
   root.add(stand);
   root.add(anchor(T, 'CBL_OUT_jack', 0.3, 1.45, 0.2, { kind: 'instrument' }));
   return finishAsset(T, root, f, { footprint: { w: s.w, d: s.d, h: s.h } });
@@ -94,7 +110,8 @@ export function banjoModel(T, s, f = 1) {
   g.add(neck);
   g.add(strings(T, M, { n: 5, from: V(0, -0.2, 0), to: V(0, 2.4, 0), spread0: 0.1, spread1: 0.11, z: 0.13 }));
   g.position.set(0, 1.4, 0); g.rotation.x = -0.1; root.add(g);
-  root.add(tripodBase(T, M, 0, 0, 0.9, 0.75), tube(T, M.chrome, V(0, 0.75, 0), V(0, 1.0, 0), 0.02));
+  root.add(tripodBase(T, M, 0, 0, 0.9, 0.5), tube(T, M.chrome, V(0, 0.5, 0), V(0, 1.0, 0), 0.02));
+  for (const x of [-.22,.22]) root.add(tube(T,M.rubber,V(x,.95,-.15),V(x,.95,.17),.027,10,'RIG_cradle'));
   return finishAsset(T, root, f, { footprint: { w: s.w, d: s.d, h: s.h } });
 }
 
@@ -103,7 +120,7 @@ const BOWED = {
   violin: { k: 1, depth: 0.1, body: 'sunburst', neck: 0.7, y0: 0.9, stand: true },
   viola: { k: 1.14, depth: 0.11, body: 'woodMaple', neck: 0.8, y0: 0.9, stand: true },
   cello: { k: 2.2, depth: 0.36, body: 'sunburst', neck: 1.7, y0: 0.75, endpin: 0.75 },
-  bass: { k: 3.1, depth: 0.5, body: 'woodMaple', neck: 2.35, y0: 0.7, endpin: 0.7, gamba: true },
+  bass: { k: 2.7, depth: 0.5, body: 'woodMaple', neck: 2.2, y0: 0.55, endpin: 0.55, gamba: true },
 };
 export function bowedModel(T, s, f = 1, kind = 'violin') {
   const M = MATS(T); const spec = BOWED[kind] || BOWED.violin; const k = spec.k;
@@ -130,6 +147,8 @@ export function bowedModel(T, s, f = 1, kind = 'violin') {
   root.add(g);
   if (spec.endpin) {
     root.add(tube(T, M.chrome, V(0, spec.y0 + 0.1, 0), V(0, 0.05, 0.3), 0.016, 8, 'HW_endpin'));
+    root.add(tripodBase(T,M,0,-.15,.65,.5),tube(T,M.blackHardware,V(0,.5,-.15),V(0,1.85,-.15),.027,10,'RIG_instrument_support'));
+    for(const x of [-.36,.36]) root.add(tube(T,M.rubber,V(x,1.85,-.15),V(x,1.85,.05),.035,10,'RIG_cradle'));
     root.add(mesh(T, geo(T, 'stopper', () => new T.CylinderGeometry(0.1, 0.12, 0.04, 14)), M.rubber, 0, 0.02, 0.3, 'HW_endpin_stopper'));
   } else {
     root.add(tripodBase(T, M, 0, 0, 0.7, 0.7), tube(T, M.chrome, V(0, 0.7, 0), V(0, 0.9, 0), 0.018));
@@ -147,14 +166,13 @@ export function harpModel(T, s, f = 1) {
   // column, soundbox, neck
   root.add(tube(T, M.gold, V(-0.75, 0.3, 0), V(-0.75, 5.6, 0), 0.09, 14, 'BODY_column'));
   root.add(mesh(T, geo(T, 'capital', () => new T.CylinderGeometry(0.15, 0.1, 0.22, 14)), M.gold, -0.75, 5.62, 0, 'BODY_capital'));
-  const sbShape = new T.Shape(); [[-0.65, 0.3], [0.85, 0.3], [0.95, 4.3], [0.55, 4.3]].forEach(([x, y], i) => (i ? sbShape.lineTo(x, y) : sbShape.moveTo(x, y)));
+  const sbShape = new T.Shape(); [[0.08, 0.3], [0.85, 0.3], [1.0, 4.95], [0.73, 4.95]].forEach(([x, y], i) => (i ? sbShape.lineTo(x, y) : sbShape.moveTo(x, y)));
   const sb = new T.Mesh(slabGeometry(T, sbShape, 0.55, 0.03), M.woodMaple); sb.name = 'BODY_soundbox'; sb.position.z = -0.05; root.add(sb);
   root.add(mesh(T, new T.TubeGeometry(new T.CatmullRomCurve3([[-0.75, 5.6, 0], [-0.1, 5.78, 0], [0.55, 5.5, 0], [1.0, 4.95, 0]].map((p) => new T.Vector3(...p))), 24, 0.09, 10), M.gold, 0, 0, 0, 'BODY_neck'));
   const strs = new T.Group(); strs.name = 'HW_strings';
-  for (let i = 0; i < 40; i += 1) { const t = i / 39; strs.add(tube(T, i % 7 === 0 ? M.keyBlack : M.string, V(-0.55 + 1.15 * t, 0.9 + 3.2 * t, 0.24), V(-0.5 + 1.45 * t, 5.55 - 0.65 * t, 0.24), 0.005, 4)); }
+  for (let i = 0; i < 40; i += 1) { const t = i / 39; strs.add(tube(T, i % 7 === 0 ? M.keyBlack : M.string, V(-0.49 + 1.39*t, 0.42+4.3*t, .02), V(-0.49+1.39*t, 5.62-.67*t*t, .02), 0.005, 4)); }
   root.add(strs);
-  root.add(mesh(T, box(T, 0.3, 4.0, 0.05), M.woodDark, 0.38, 2.3, 0.24, 'BODY_soundboard'));
-  return finishAsset(T, root, f, { footprint: { w: s.w, d: s.d, h: s.h } });
+  return finishAsset(T, root, f, { footprint: { w: s.w, d: s.d, h: s.h }, fit: s.iconId==='harp-lever'?.72:1 });
 }
 
 export function pedalSteelModel(T, s, f = 1) {
@@ -162,13 +180,15 @@ export function pedalSteelModel(T, s, f = 1) {
   const root = new T.Group(); root.name = s.iconId || 'pedal-steel';
   const w = Math.min(4.2, Math.max(3, s.w || 3.5));
   root.add(mesh(T, box(T, w, 0.32, 1.2), M.guitarCream, 0, 2.2, 0, 'BODY_case'));
-  for (const [z, n] of [[-0.25, 'neck_a'], [0.25, 'neck_b']]) {
+  const lap=s.iconId==='lap-steel';
+  for (const [z, n] of lap ? [[0,'neck_a']] : [[-0.25, 'neck_a'], [0.25, 'neck_b']]) {
     root.add(mesh(T, box(T, w * 0.85, 0.04, 0.2), M.silverPlate, 0, 2.54, z, `BODY_${n}`));
-    root.add(strings(T, M, { n: 1, from: V(-w * 0.4, 2.58, z), to: V(w * 0.4, 2.58, z), spread0: 0, spread1: 0, z }));
+    for(let i=0;i<8;i++) root.add(tube(T,M.string,[-w*.4,2.58,z+(i-3.5)*.016],[w*.4,2.58,z+(i-3.5)*.016],.003,6,'HW_string'));
+    for(let i=0;i<20;i++) root.add(mesh(T,box(T,.009,.008,.19),M.chrome,-w*.38+i*w*.035,2.565,z,'HW_fret'));
   }
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) root.add(tube(T, M.steelBrushed, V(sx * (w / 2 - 0.15), 2.05, sz * 0.45), V(sx * (w / 2 - 0.05), 0.05, sz * 0.6), 0.04, 8, 'RIG_leg'));
   root.add(tube(T, M.steelBrushed, V(-w / 2 + 0.1, 0.8, 0.5), V(w / 2 - 0.1, 0.8, 0.5), 0.025, 8, 'RIG_pedal_bar'));
-  for (let i = 0; i < 8; i += 1) root.add(mesh(T, box(T, 0.1, 0.03, 0.3), M.footplate, -w * 0.3 + i * 0.18, 0.78, 0.75, 'CTRL_pedal'));
+  for (let i = 0; i < (lap?0:8); i += 1) root.add(mesh(T, box(T, 0.1, 0.03, 0.3), M.footplate, -w * 0.3 + i * 0.18, 0.78, 0.75, 'CTRL_pedal'));
   for (const sx of [-1, 1]) root.add(tube(T, M.chrome, V(sx * 0.3, 1.9, 0.4), V(sx * 0.3, 1.2, 0.2), 0.02, 8, 'CTRL_knee_lever'));
   root.add(mesh(T, box(T, 0.3, 0.12, 0.2), M.blackHardware, w / 2 - 0.3, 2.42, 0.3, 'BODY_changer'));
   return finishAsset(T, root, f, { footprint: { w: s.w, d: s.d, h: s.h } });

@@ -17,6 +17,13 @@ function canvasTexture(T, key, size, paint, repeat) {
 function bump(T) {
   return canvasTexture(T, 'tolex', 64, (g, n) => { g.fillStyle = '#808080'; g.fillRect(0, 0, n, n); for (let i = 0; i < 700; i += 1) { const v = 90 + Math.floor(Math.random() * 110); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(Math.random() * n, Math.random() * n, 2, 2); } }, 6);
 }
+function metalMesh(T) {
+  return canvasTexture(T, 'micmesh', 32, (g, n) => {
+    g.fillStyle = '#555'; g.fillRect(0,0,n,n);
+    g.strokeStyle = '#c5c5c5'; g.lineWidth = 1.5;
+    for(let i=-n;i<n*2;i+=4) {g.beginPath();g.moveTo(i,0);g.lineTo(i+n,n);g.stroke();g.beginPath();g.moveTo(i,0);g.lineTo(i-n,n);g.stroke();}
+  }, 4);
+}
 function weave(T) {
   return canvasTexture(T, 'weave', 32, (g, n) => { g.fillStyle = '#777'; g.fillRect(0, 0, n, n); for (let y = 0; y < n; y += 4) for (let x = 0; x < n; x += 4) { g.fillStyle = ((x + y) / 4) % 2 ? '#aaa' : '#555'; g.fillRect(x, y, 4, 4); } }, 10);
 }
@@ -26,6 +33,7 @@ export function MATS(T) {
   const std = (color, roughness, metalness = 0, extra = {}) => new T.MeshStandardMaterial({ color, roughness, metalness, ...extra });
   const phys = (color, roughness, metalness, extra) => new T.MeshPhysicalMaterial({ color, roughness, metalness, ...extra });
   const m = {
+    micGrille: std('#b6b7b8', 0.65, 0.55, { map: metalMesh(T), bumpMap: metalMesh(T), bumpScale: 0.008 }),
     chrome: std('#e4e8ee', 0.32, 0.55),
     steelBrushed: std('#a3acb6', 0.45, 0.55),
     blackHardware: std('#24272c', 0.5, 0.4),
@@ -48,9 +56,9 @@ export function MATS(T) {
     screen: new T.MeshBasicMaterial({ color: '#5fd0ff' }),
     ledRed: new T.MeshBasicMaterial({ color: '#ff3b30' }),
     cable: std('#0c0c0d', 0.9),
-    tolex: std('#16171a', 0.88, 0, { bumpMap: bump(T, 'tolex'), bumpScale: 0.6 }),
-    tolexTweed: std('#b89a5a', 0.9, 0, { bumpMap: bump(T, 'tolex'), bumpScale: 0.5 }),
-    grille: std('#2a2521', 0.95, 0, { map: weave(T), bumpMap: weave(T), bumpScale: 0.8 }),
+    tolex: std('#16171a', 0.88, 0, { bumpMap: bump(T, 'tolex'), bumpScale: 0.007 }),
+    tolexTweed: std('#b89a5a', 0.9, 0, { bumpMap: bump(T, 'tolex'), bumpScale: 0.007 }),
+    grille: std('#2a2521', 0.95, 0, { map: weave(T), bumpMap: weave(T), bumpScale: 0.004 }),
     grilleSilver: std('#b9b9b2', 0.9, 0, { map: weave(T) }),
     aluminium: std('#c5c9cf', 0.35, 0.6),
     jewel: new T.MeshBasicMaterial({ color: '#ff5a36' }),
