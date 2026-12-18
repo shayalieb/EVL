@@ -21,21 +21,22 @@ function kit(T, f) {
 
 const SHEET = {
   // Everything below uses the kit() helpers `k`, and the item's footprint/height in feet `s`.
+  // The drummer sits at the back (-z) facing the audience (+z): kick head and cymbals toward the audience.
   drums(k) {
     const { cyl, disc, pole, box } = k;
-    cyl(0.9, 0.9, 1.3, C.red, 0, 0.1, -0.4, [Math.PI / 2, 0, 0]); disc(0.88, 0.05, C.ink, 0, 1.0, 0.27, [Math.PI / 2, 0, 0]);
-    cyl(0.5, 0.5, 0.5, C.red, -0.55, 1.85, -0.55, [0.35, 0, 0]); cyl(0.55, 0.55, 0.55, C.red, 0.6, 1.85, -0.55, [0.35, 0, 0]);
-    cyl(0.75, 0.75, 0.9, C.red, 1.9, 0.5, 0.3); disc(0.74, 0.03, C.cream, 1.9, 1.42, 0.3);
-    pole(-1.3, 0.8, 1.1); disc(0.6, 0.35, C.red, -1.3, 1.45, 0.8);
-    pole(-2.3, 0.5, 3.1); disc(0.45, 0.05, C.brass, -2.3, 3.15, 0.5); disc(0.45, 0.05, C.brass, -2.3, 3.0, 0.5);
-    pole(-1.2, -1.2, 4.0); disc(0.75, 0.03, C.brass, -1.2, 4.0, -1.2, [0.12, 0, 0]);
-    pole(1.5, -1.2, 3.6); disc(0.85, 0.03, C.brass, 1.5, 3.6, -1.2, [-0.1, 0, 0]);
-    cyl(0.5, 0.5, 0.2, C.black, 0, 1.55, 2.0); pole(0, 2.0, 1.55, C.steel, 0.05);
+    cyl(0.85, 0.85, 1.3, C.red, 0, 0.25, 0.5, [Math.PI / 2, 0, 0]); disc(0.84, 0.05, C.ink, 0, 0.9, 1.17, [Math.PI / 2, 0, 0]);
+    cyl(0.5, 0.5, 0.5, C.red, -0.55, 1.85, 0.3, [-0.35, 0, 0]); cyl(0.55, 0.55, 0.55, C.red, 0.6, 1.85, 0.3, [-0.35, 0, 0]);
+    cyl(0.75, 0.75, 0.9, C.red, 1.9, 0.5, -0.5); disc(0.74, 0.03, C.cream, 1.9, 1.42, -0.5);
+    pole(-1.3, -0.9, 1.1); disc(0.6, 0.35, C.red, -1.3, 1.45, -0.9);
+    pole(-2.3, -0.4, 3.1); disc(0.45, 0.05, C.brass, -2.3, 3.15, -0.4); disc(0.45, 0.05, C.brass, -2.3, 3.0, -0.4);
+    pole(-1.2, 0.9, 4.0); disc(0.75, 0.03, C.brass, -1.2, 4.0, 0.9, [-0.12, 0, 0]);
+    pole(1.5, 0.7, 3.6); disc(0.85, 0.03, C.brass, 1.5, 3.6, 0.7, [0.1, 0, 0]);
+    cyl(0.5, 0.5, 0.2, C.black, 0, 1.55, -2.0); pole(0, -2.0, 1.55, C.steel, 0.05);
     box(0.1, 0.1, 0.1, C.black, 0, 0, 0);
   },
   snare(k) { k.stand(0, 0, 1.9); k.cyl(0.6, 0.6, 0.35, C.chrome, 0, 1.9, 0); k.disc(0.58, 0.02, C.white, 0, 2.27, 0); },
   tom(k) { k.stand(0, 0, 1.6); k.cyl(0.5, 0.5, 0.5, C.red, 0, 1.6, 0, [0.3, 0, 0]); },
-  kick(k) { k.cyl(0.9, 0.9, 1.3, C.red, 0, 0.1, 0, [Math.PI / 2, 0, 0]); k.disc(0.88, 0.05, C.ink, 0, 1.0, 0.68, [Math.PI / 2, 0, 0]); },
+  kick(k) { k.cyl(0.85, 0.85, 1.3, C.red, 0, 0.25, 0, [Math.PI / 2, 0, 0]); k.disc(0.84, 0.05, C.ink, 0, 0.9, 0.67, [Math.PI / 2, 0, 0]); },
   hihat(k) { k.pole(0, 0, 3.0); k.disc(0.45, 0.04, C.brass, 0, 3.05, 0); k.disc(0.45, 0.04, C.brass, 0, 2.95, 0); k.tripod(0, 0); },
   cymbalStand(k) { k.tripod(0, 0, 0.9); k.pole(0, 0, 4.2); k.disc(0.8, 0.03, C.brass, 0, 4.2, 0, [0.12, 0, 0]); },
   conga(k) { k.cyl(0.55, 0.38, 2.4, C.wood, -0.45, 0, 0); k.cyl(0.62, 0.42, 2.4, C.wood, 0.5, 0, 0); k.disc(0.55, 0.03, C.cream, -0.45, 2.4, 0); k.disc(0.62, 0.03, C.cream, 0.5, 2.4, 0); },
@@ -78,7 +79,17 @@ const SHEET = {
     if (o.horn) k.box(w * 0.5, 0.3, 0.2, C.steel, 0, h * 0.8, d / 2 + 0.1);
   },
   stack(k, s) { const w = Math.max(1.4, s.w); const d = Math.max(1.2, s.d); SHEET.speaker({ ...k, box: (...a) => k.box(...a), cyl: (...a) => k.cyl(...a) }, { w, d, h: 2.6 }, { rows: 1 }); k.box(w * 0.85, 2.4, d * 0.85, C.black, 0, 2.6, 0); k.cyl(0.35, 0.35, 0.03, C.grille, 0, 3.6, d * 0.43 + 0.02, [Math.PI / 2, 0, 0]); },
-  array(k, s) { const w = Math.max(1.2, s.w); for (let i = 0; i < 6; i += 1) { const m = k.box(w, 0.8, 1.0, C.black, 0, 0.6 + i * 0.8, 0, [0, 0, 0]); m.rotation.x = -0.03 * i; k.box(w * 0.9, 0.5, 0.03, C.grille, 0, 0.75 + i * 0.8, 0.52); } k.box(w, 0.4, 1, C.steel, 0, 0, 0); },
+  // A flown line array: hangs from a bar and chains well above the stage, cabinets curving down toward the audience.
+  array(k, s) {
+    const w = Math.max(1.2, s.w); const count = 8; const bottom = 9; const top = bottom + count * 0.85;
+    k.box(w * 1.1, 0.25, 1.1, C.steel, 0, top, 0);
+    for (const x of [-w * 0.4, w * 0.4]) k.box(0.05, 22 - top - 0.25, 0.05, C.chrome, x, top + 0.25, -0.2);
+    for (let i = 0; i < count; i += 1) {
+      const m = k.box(w, 0.8, 1.0, C.black, 0, bottom + (count - 1 - i) * 0.85, 0.0);
+      m.rotation.x = 0.025 * i * (i + 1) / 2 * 0.5;
+      k.box(w * 0.9, 0.5, 0.03, C.grille, 0, bottom + (count - 1 - i) * 0.85 + 0.15, 0.52).rotation.x = m.rotation.x;
+    }
+  },
   keys(k, s, o = {}) {
     const w = Math.max(2.5, s.w); const d = Math.min(1.8, Math.max(1.1, s.d));
     for (const lx of [-w * 0.42, w * 0.42]) { k.box(0.06, 2.4, 0.06, C.steel, lx, 0, -d * 0.3).rotation.z = lx < 0 ? 0.12 : -0.12; k.box(0.06, 2.4, 0.06, C.steel, lx, 0, d * 0.3).rotation.z = lx < 0 ? 0.12 : -0.12; }

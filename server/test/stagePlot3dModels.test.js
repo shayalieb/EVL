@@ -20,8 +20,16 @@ test('every icon with a model builds meshes of a sane size', () => {
     const box = new THREE.Box3().setFromObject(group);
     const size = box.getSize(new THREE.Vector3());
     assert.ok(Number.isFinite(size.x + size.y + size.z), `${id} finite`);
-    assert.ok(size.y > 0.05 && size.y < 12, `${id} height ${size.y}`);
+    assert.ok(size.y > 0.05 && size.y < (id === 'line-array' ? 24 : 12), `${id} height ${size.y}`);
     assert.ok(size.x < 14 && size.z < 14, `${id} footprint ${size.x}x${size.z}`);
   }
   assert.deepEqual(missing, [], `icons without a 3D model: ${missing.join(', ')}`);
+});
+
+test('a line array is flown above the stage and the drummer sits behind the kit', () => {
+  const array = new THREE.Box3().setFromObject(buildInstrumentModel(THREE, { iconId: 'line-array', width: 3, depth: 3, height: 3 }, 1));
+  assert.ok(array.min.y >= 8, `array bottom ${array.min.y}`);
+  const kit = buildInstrumentModel(THREE, { iconId: 'drum-kit', width: 6, depth: 6, height: 4 }, 1);
+  const box = new THREE.Box3().setFromObject(kit);
+  assert.ok(box.max.z > 1 && box.min.z < -1.5, 'kit extends front (kick) and back (throne)');
 });
