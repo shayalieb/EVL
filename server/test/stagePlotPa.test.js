@@ -88,3 +88,38 @@ test('3D: PA models build for every configuration and a stack beside the stage i
   assert.equal(by.off.onStage, false);
   assert.equal(by.fly.base, 0);
 });
+
+test('flown array with stacked subs: the array is hung and the subs are a separate stack on the floor or the stage', () => {
+  const cfg = { deployment: 'flownStack', topKind: 'lineLarge', cabs: 8, flyHeight: 14, subKind: 'subDual18', subs: 3, subArrangement: 'stacked' };
+  const array = paLayout(cfg);
+  assert.equal(array.flown, true);
+  assert.equal(count(array, 'sub'), 0, 'subs are their own item, not under the array');
+  assert.ok(Math.min(...array.boxes.map((b) => b.y)) >= 14 - 0.01);
+  const subs = paLayout({ ...cfg, deployment: 'ground', subsOnly: true });
+  assert.equal(count(subs, 'sub'), 3);
+  assert.equal(subs.boxes.length, 3);
+  assert.equal(subs.flown, false);
+  assert.equal(paCounts(cfg).subs, 3);
+  assert.match(paDescribe({ ...cfg, subSpot: 'stage' }), /on the stage/);
+
+  const stage = { x: 100, y: 100, widthPx: 400, depthPx: 240, scale: 10, audienceEdge: 'bottom' };
+  for (const subSpot of ['floor', 'stage']) {
+    const placed = paPlacement({ ...cfg, side: 'lr', subSpot }, { stage, unit: 'ft', layerId: 'l1' });
+    assert.equal(placed.length, 4, 'a flown array and a sub stack per side');
+    const stacks = placed.filter((e) => e.pa?.subsOnly);
+    assert.equal(stacks.length, 2);
+    for (const stack of stacks) {
+      const inside = stack.x > stage.x && stack.x < stage.x + stage.widthPx;
+      assert.equal(inside, subSpot === 'stage', `${subSpot} stack x ${stack.x}`);
+    }
+  }
+});
+
+test('3D: stacked subs beside a flown array build and stand where they were placed', () => {
+  const cfg = { deployment: 'flownStack', topKind: 'lineCompact', cabs: 6, flyHeight: 12, subs: 2, subKind: 'sub18' };
+  for (const pa of [cfg, { ...cfg, deployment: 'ground', subsOnly: true }]) {
+    const group = buildInstrumentModel(THREE, { iconId: pa.subsOnly ? 'pa-ground-stack' : 'pa-flown-array', width: 4, depth: 3, height: 5, pa }, 1);
+    assert.ok(group);
+    assert.ok(new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3()).y > 3);
+  }
+});

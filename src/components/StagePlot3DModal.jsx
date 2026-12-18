@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import Modal from './ui/Modal';
 import { STAGE_PLOT_ICONS } from '../lib/canvasEngine/stagePlotIcons';
 import { build3dModel } from '../lib/stagePlot3d';
 import { buildInstrumentModel } from '../lib/stagePlot3dModels';
@@ -15,9 +14,13 @@ function labelSprite(THREE, text, { size = 1, color = '#0f172a' } = {}) {
   const canvas = document.createElement('canvas');
   canvas.width = 256; canvas.height = 64;
   const ctx = canvas.getContext('2d');
-  ctx.font = 'bold 26px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const label = text.slice(0, 28);
+  let fontSize = 26;
+  ctx.font = `bold ${fontSize}px sans-serif`;
+  while (fontSize > 12 && ctx.measureText(label).width > 240) { fontSize -= 1; ctx.font = `bold ${fontSize}px sans-serif`; }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillRect(0, 8, 256, 48);
-  ctx.fillStyle = color; ctx.fillText(text.slice(0, 22), 128, 33);
+  ctx.fillStyle = color; ctx.fillText(label, 128, 33);
   const texture = new THREE.CanvasTexture(canvas);
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false, transparent: true }));
   sprite.scale.set(6.4 * size, 1.6 * size, 1);
@@ -94,6 +97,11 @@ async function mountScene(container, scene, handle) {
     edges(stageBox(model.width, model.depth, model.deck, 0, 0, 0, '#f1f5f9'));
     if (model.thrust) edges(stageBox(model.thrust.width, model.thrust.depth, model.deck, model.thrust.x, model.thrust.z, 0, '#f1f5f9'));
   }
+  // Name tags (items, risers, seating, the audience) can be shown or hidden together.
+  const labels = [];
+  const addLabel = (tag) => { labels.push(tag); tag.visible = handle.showNames !== false; world.add(tag); };
+  handle.setNames = (visible) => { handle.showNames = visible; labels.forEach((tag) => { tag.visible = visible; }); handle.render?.(); };
+
   for (const level of model.levels) {
     const points = level.outline || [[-level.width / 2, -level.depth / 2], [level.width / 2, -level.depth / 2], [level.width / 2, level.depth / 2], [-level.width / 2, level.depth / 2]];
     const levelShape = new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, -z)));
@@ -106,7 +114,7 @@ async function mountScene(container, scene, handle) {
     world.add(holder);
     const tag = labelSprite(THREE, `${level.name} +${level.height} ${model.unit}`, { size: 0.9 * model.perFoot, color: '#4338ca' });
     tag.position.set(level.cx, model.deck + level.top + 1.2 * model.perFoot, level.cz);
-    world.add(tag);
+    addLabel(tag);
   }
 
   const textures = [];
@@ -139,7 +147,7 @@ async function mountScene(container, scene, handle) {
     if (item.name) {
       const tag = labelSprite(THREE, item.name, { size: 0.7 * model.perFoot });
       tag.position.set(item.x, item.base + item.height + 0.9 * model.perFoot, item.z);
-      world.add(tag);
+      addLabel(tag);
     }
   }
 
@@ -164,11 +172,11 @@ async function mountScene(container, scene, handle) {
     }
     const tag = labelSprite(THREE, section.name, { size: 0.9 * model.perFoot, color: '#334155' });
     tag.position.set(section.box.x + section.box.width / 2, 4 * model.perFoot, section.box.z + section.box.depth / 2);
-    world.add(tag);
+    addLabel(tag);
   }
   const audienceTag = labelSprite(THREE, 'AUDIENCE', { size: 1.2 * model.perFoot, color: '#4338ca' });
   audienceTag.position.set(model.width / 2 + model.audience.x * (model.width / 2 + 3), 0.5, model.depth / 2 + model.audience.z * (model.depth / 2 + 3));
-  world.add(audienceTag);
+  addLabel(audienceTag);
 
   const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, span * 40 + 2000);
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -194,7 +202,7 @@ async function mountScene(container, scene, handle) {
     controls.update();
   };
   handle.setView = (view) => {
-    const reach = Math.max(span, frame) * 1.35;
+    const reach = Math.max(span, frame) * 1.0;
     if (view === 'top') place(reach * 1.5, Math.PI / 2 - 0.05);
     else if (view === 'side') place(reach * 1.2, 0.12, Math.PI / 2);
     else if (view === 'angle') place(reach * 1.3, 0.6, Math.PI / 5);
@@ -209,9 +217,12 @@ async function mountScene(container, scene, handle) {
     renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); handle.render();
   };
   window.addEventListener('resize', onResize);
+  const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onResize);
+  observer?.observe(container);
   handle.setView('audience');
   handle.dispose = () => {
     window.removeEventListener('resize', onResize);
+    observer?.disconnect();
     controls.dispose();
     textures.forEach((texture) => texture.dispose());
     world.traverse((object) => { object.geometry?.dispose?.(); const material = object.material; if (Array.isArray(material)) material.forEach((m) => m.dispose?.()); else material?.dispose?.(); });
@@ -220,10 +231,14 @@ async function mountScene(container, scene, handle) {
   };
 }
 
+// Full screen: the 3D view takes the whole window, with the view buttons and a names switch in a bar along the top.
 export default function StagePlot3DModal({ open, onClose, scene, pageName }) {
   const containerRef = useRef(null);
   const handleRef = useRef({});
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const [view, setView] = useState('audience');
+  const [showNames, setShowNames] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -231,7 +246,8 @@ export default function StagePlot3DModal({ open, onClose, scene, pageName }) {
     const handle = handleRef.current;
     let cancelled = false;
     setError(''); setView('audience');
-    // The modal's own layout has to exist before the renderer measures it.
+    handle.showNames = showNamesRef.current;
+    // The layout has to exist before the renderer measures it.
     const timer = setTimeout(() => {
       if (cancelled || !containerRef.current) return;
       mountScene(containerRef.current, scene, handle).catch((err) => { if (!cancelled) setError(err?.message?.includes('WebGL') ? 'This browser could not start 3D graphics.' : 'The 3D view could not be drawn.'); });
@@ -239,17 +255,35 @@ export default function StagePlot3DModal({ open, onClose, scene, pageName }) {
     return () => { cancelled = true; clearTimeout(timer); handle.dispose?.(); handle.dispose = null; handle.render = null; };
   }, [open, scene]);
 
+  // Escape closes; the page behind does not scroll while the view is open.
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (event) => { if (event.key === 'Escape') onCloseRef.current?.(); };
+    document.addEventListener('keydown', onKey);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = previous; };
+  }, [open]);
+
+  const showNamesRef = useRef(true);
+  showNamesRef.current = showNames;
+
+  if (!open) return null;
   return (
-    <Modal open={open} onClose={onClose} title={`3D view${pageName ? ` — ${pageName}` : ''}`} widthClass="max-w-5xl" guardUnsaved={false}>
-      <div data-testid="stageplot-3d">
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          {VIEWS.map((item) => (
-            <button key={item.id} type="button" onClick={() => { setView(item.id); handleRef.current.setView?.(item.id); }} data-testid={`stageplot-3d-view-${item.id}`} className={`rounded-full border px-3 py-1 text-xs font-semibold ${view === item.id ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-600'}`}>{item.label}</button>
-          ))}
-          <span className="text-xs text-slate-400">Drag to turn, scroll or pinch to zoom. Heights are typical for each kind of gear.</span>
-        </div>
-        {error ? <p className="rounded-lg bg-slate-50 p-8 text-center text-sm text-slate-500" data-testid="stageplot-3d-error">{error}</p> : <div ref={containerRef} className="h-[60vh] min-h-[320px] w-full overflow-hidden rounded-lg border border-slate-200" />}
+    <div role="dialog" aria-modal="true" aria-label={`3D view${pageName ? ` — ${pageName}` : ''}`} data-testid="stageplot-3d" className="fixed inset-0 z-50 flex flex-col bg-slate-50">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-4 py-2">
+        <h3 className="mr-2 min-w-0 truncate text-base font-bold text-slate-800">3D view{pageName ? ` — ${pageName}` : ''}</h3>
+        {VIEWS.map((item) => (
+          <button key={item.id} type="button" onClick={() => { setView(item.id); handleRef.current.setView?.(item.id); }} data-testid={`stageplot-3d-view-${item.id}`} className={`rounded-full border px-3 py-1 text-xs font-semibold ${view === item.id ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-600'}`}>{item.label}</button>
+        ))}
+        <label className="ml-2 flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-600">
+          <input type="checkbox" checked={showNames} onChange={(e) => { setShowNames(e.target.checked); handleRef.current.setNames?.(e.target.checked); }} data-testid="stageplot-3d-names-toggle" />
+          Show names
+        </label>
+        <span className="hidden text-xs text-slate-400 lg:inline">Drag to turn, scroll or pinch to zoom. Heights are typical for each kind of gear.</span>
+        <button type="button" onClick={onClose} data-testid="modal-close-button" aria-label="Close 3D view" className="ml-auto min-h-9 rounded-lg border border-slate-300 px-3 py-1 text-sm font-semibold text-slate-600 hover:bg-slate-50">Close ✕</button>
       </div>
-    </Modal>
+      {error ? <p className="m-8 rounded-lg bg-white p-8 text-center text-sm text-slate-500" data-testid="stageplot-3d-error">{error}</p> : <div ref={containerRef} className="min-h-0 w-full flex-1 overflow-hidden" data-testid="stageplot-3d-container" />}
+    </div>
   );
 }

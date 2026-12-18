@@ -10,7 +10,7 @@ import { seatingLayout, seatingPitch } from './canvasEngine/seating.js';
 
 const FEET_PER = { ft: 1, m: 3.28084, in: 1 / 12 };
 const HEIGHT_FT = { Amps: 3, Basses: 3.5, 'Brass & Woodwind': 4, 'DJ & Electronic': 3, Drums: 3, Guitars: 3.5, Keys: 3, Lighting: 8, Mics: 5, 'PA & AV': 3.5, Percussion: 3, Seating: 2.5, Staging: 1, Strings: 3.5, Utility: 1 };
-const HEIGHT_BY_ID = [[/line-array/, 24], [/front-fill/, 1], [/wedge|monitor|fill/, 1.5], [/riser|deck|step|ramp/, 1], [/speaker|stack|sub/, 5], [/stand|boom/, 5], [/di-box|box|pedal/, 0.5]];
+const HEIGHT_BY_ID = [[/double-keyboard/, 4.6], [/line-array/, 24], [/front-fill/, 1], [/wedge|monitor|fill/, 1.5], [/riser|deck|step|ramp/, 1], [/speaker|stack|sub/, 5], [/stand|boom/, 5], [/di-box|box|pedal/, 0.5]];
 const DECK_FT = 3; // how high a standard stage deck is, for the 3D view
 
 // Base and top (above the deck) of each raised zone, in order: later zones stack on earlier ones they sit inside.
@@ -85,7 +85,7 @@ export function build3dModel(scene, icons = {}) {
     // Gear on the stage stands on the deck (and on any riser); gear beside or in front of it stands on the floor.
     const onStage = pointInStage(cx, cz);
     const onLevel = levelZones.reduce((top, zone, index) => (pointInZone(zone, cx, cz) ? Math.max(top, stacked[index].top) : top), 0);
-    return { id: element.id, iconId: element.iconId, name: (element.label || icon?.label || element.iconId || '').trim(), x: cx, z: cz, width, depth, height: (pa ? paLayout(pa).height : led ? led.heightTopFt : truss ? truss.height : itemHeightFt(icon, element.iconId)) * perFoot, pa: pa || null, led: led ? led.cfg : null, truss: truss ? truss.cfg : null, onStage, base: onStage && pa?.deployment !== 'flown' ? deck + onLevel : 0, rotation: element.rotation || 0, svg: icon?.svg || null };
+    return { id: element.id, iconId: element.iconId, name: (element.label || icon?.label || element.iconId || '').trim(), x: cx, z: cz, width, depth, height: (pa ? paLayout(pa).height : led ? led.heightTopFt : truss ? truss.height : itemHeightFt(icon, element.iconId)) * perFoot, pa: pa || null, led: led ? led.cfg : null, truss: truss ? truss.cfg : null, onStage, base: onStage && !(pa && paLayout(pa).flown) ? deck + onLevel : 0, rotation: element.rotation || 0, svg: icon?.svg || null };
   });
 
   const seating = (scene.seating || []).map((section) => {

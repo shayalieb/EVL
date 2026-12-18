@@ -267,6 +267,36 @@ const SHEET = {
     for (let i = 0; i < 10; i += 1) k.box(w * 0.04, 0.06, d * 0.2, C.ink, (i - 4.5) * w * 0.09, 2.72, d * 0.18);
     if (o.second) { k.box(w, 0.3, d, o.color || C.ink, 0, 3.0, -d * 0.5); k.box(w * 0.96, 0.05, d * 0.35, C.white, 0, 3.3, -d * 0.2); }
   },
+  // One keyboard: a body with a control strip at the back, and a bed of white and black keys along the front.
+  keyboardBody(k, w, y, z, color = C.ink) {
+    const d = 1.0;
+    k.box(w, 0.28, d, color, 0, y, z);
+    k.box(w * 0.98, 0.1, 0.3, C.black, 0, y + 0.28, z - d * 0.33);
+    for (let i = 0; i < 4; i += 1) k.cyl(0.05, 0.05, 0.05, C.chrome, -w * 0.3 + i * w * 0.12, y + 0.38, z - d * 0.33);
+    k.box(w * 0.94, 0.05, 0.62, C.white, 0, y + 0.28, z + d * 0.17);
+    const whites = 36; const step = (w * 0.94) / whites;
+    for (let i = 1; i < whites; i += 1) k.box(0.008, 0.055, 0.62, C.steel, -w * 0.47 + i * step, y + 0.285, z + d * 0.17);
+    for (let i = 0; i < whites - 1; i += 1) if ([0, 1, 3, 4, 5].includes(i % 7)) k.box(step * 0.55, 0.1, 0.38, C.ink, -w * 0.47 + (i + 1) * step, y + 0.33, z + d * 0.06);
+  },
+  // Two keyboards on a two-tier stand: uprights with a foot at each end, a cross tube and a pair of support arms under
+  // each keyboard, the upper keyboard higher and set back from the lower one.
+  doubleKeys(k, s) {
+    const w = Math.min(5.2, Math.max(3.6, s.w));
+    const x = w * 0.4;
+    const lowY = 2.5; const highY = 3.75; const lowZ = 0.45; const highZ = -0.5;
+    for (const side of [-1, 1]) {
+      k.box(0.07, 0.07, 1.9, C.black, side * x, 0, -0.05);
+      k.pole(side * x, -0.5, highY + 0.1, C.chrome, 0.045);
+      k.pole(side * x, 0.45, lowY, C.chrome, 0.045);
+      const brace = k.box(0.04, 0.04, 1.1, C.chrome, side * x, 1.1, -0.02); brace.rotation.x = 0.0;
+      for (const [y, z] of [[lowY, lowZ], [highY, highZ]]) k.box(0.07, 0.05, 1.1, C.chrome, side * x, y - 0.05, z);
+    }
+    k.box(w * 0.8, 0.05, 0.05, C.chrome, 0, lowY - 0.08, 0.45);
+    k.box(w * 0.8, 0.05, 0.05, C.chrome, 0, highY - 0.08, -0.5);
+    k.box(w * 0.8, 0.05, 0.05, C.chrome, 0, 0.9, -0.5);
+    SHEET.keyboardBody(k, w, lowY, lowZ);
+    SHEET.keyboardBody(k, w, highY, highZ);
+  },
   organ(k, s) { SHEET.keys(k, { ...s, w: Math.max(3, s.w) }, { second: true, color: C.walnut }); k.box(Math.max(3, s.w) * 0.9, 0.3, 0.8, C.walnut, 0, 0.6, 0.2); },
   piano(k, s) {
     const T = k.T; const f = k.f; const w = Math.max(4.5, s.w); const d = Math.max(5.5, s.d);
@@ -369,7 +399,7 @@ const matchers = [
   [/^led-wall$/, SHEET.led], [/^truss-structure$/, SHEET.trussStructure],
   [/^pa-(ground-stack|flown-array)$/, (k, s) => SHEET.pa(k, s)], [/^pa-front-fill$/, SHEET.frontFill],
   [/^(pa-speaker|side-fill)$/, (k, s) => SHEET.speaker(k, s, { rows: 2, horn: true })], [/^delay-speaker$/, (k, s) => SHEET.speaker(k, s, { rows: 1, horn: true })], [/^subwoofer$/, (k, s) => SHEET.speaker(k, { ...s, h: 2.6 }, { rows: 1 })], [/^speaker-stack$/, SHEET.stack], [/^line-array$/, SHEET.array],
-  [/^(keyboard|synthesizer)$/, SHEET.keys], [/^organ$/, SHEET.organ], [/^grand-piano$/, SHEET.piano], [/^accordion$/, (k, s) => SHEET.guitar(k, s, { color: C.red, scale: 0.9 })],
+  [/^(keyboard|synthesizer)$/, SHEET.keys], [/^double-keyboard-stand$/, SHEET.doubleKeys], [/^organ$/, SHEET.organ], [/^grand-piano$/, SHEET.piano], [/^accordion$/, (k, s) => SHEET.guitar(k, s, { color: C.red, scale: 0.9 })],
   [/^(electric-guitar|mandolin)$/, (k, s) => SHEET.guitar(k, s, { color: C.red, scale: 0.9 })], [/^acoustic-guitar$/, (k, s) => SHEET.guitar(k, s, { color: C.wood })], [/^bass-guitar$/, (k, s) => SHEET.guitar(k, s, { color: C.blue, scale: 1.15 })], [/^ukulele$/, (k, s) => SHEET.guitar(k, s, { color: C.wood, scale: 0.6 })],
   [/^upright-bass$/, SHEET.uprightBass], [/^cello$/, SHEET.cello], [/^(violin|viola)$/, (k, s) => SHEET.violin(k, s, { scale: 1 })], [/^harp$/, SHEET.harp], [/^banjo$/, SHEET.banjo], [/^pedal-steel$/, SHEET.pedalSteel],
   [/^(tuba|euphonium)$/, (k, s) => SHEET.wind(k, s, { coil: 0.8, bell: 0.7 })], [/^french-horn$/, (k, s) => SHEET.wind(k, s, { coil: 0.5, bell: 0.45 })], [/^saxophone$/, (k, s) => SHEET.wind(k, s, { length: 2.6, bell: 0.3, tilt: 0.25, brass: true })],

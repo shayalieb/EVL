@@ -21,6 +21,12 @@ export const PA_DEPLOYMENTS = [
   { id: 'ground', label: 'Ground stack', blurb: 'Subs on the floor or deck with the tops stacked on them.' },
   { id: 'pole', label: 'Tops on poles', blurb: 'Subs on the floor, each with a top on a pole above it.' },
   { id: 'flown', label: 'Flown / suspended', blurb: 'A hung array, optionally with subs hung beside it or stacked below.' },
+  { id: 'flownStack', label: 'Flown array + stacked subs', blurb: 'A hung line array with the subs stacked beside it, on the floor or up on the stage.' },
+];
+
+export const PA_SUB_SPOTS = [
+  { id: 'floor', label: 'On the floor, beside the stage' },
+  { id: 'stage', label: 'On the stage, at the downstage ends' },
 ];
 
 export const PA_SIDES = [
@@ -39,7 +45,7 @@ export const PA_LIMITS = { tops: [1, 12], subs: [0, 12], cabs: [2, 24], flyHeigh
 const MAX_STACK = 3;
 
 export const PA_DEFAULTS = {
-  deployment: 'ground', side: 'lr', topKind: 'lineCompact', tops: 3, subKind: 'sub18', subs: 2, subArrangement: 'stacked',
+  deployment: 'ground', side: 'lr', topKind: 'lineCompact', tops: 3, subKind: 'sub18', subs: 2, subArrangement: 'stacked', subSpot: 'floor',
   cabs: 8, flyHeight: 14, hungSubs: 0, groundSubs: 0, frontFills: 0, delays: false,
 };
 
@@ -56,6 +62,8 @@ export function normalizePa(raw, iconId = '') {
     subKind: PA_SUBS[base.subKind] ? base.subKind : PA_DEFAULTS.subKind,
     subs: clamp(base.subs, PA_LIMITS.subs, PA_DEFAULTS.subs),
     subArrangement: base.subArrangement === 'row' ? 'row' : 'stacked',
+    subSpot: base.subSpot === 'stage' ? 'stage' : 'floor',
+    subsOnly: !!base.subsOnly,
     cabs: clamp(base.cabs, PA_LIMITS.cabs, PA_DEFAULTS.cabs),
     flyHeight: clamp(base.flyHeight, PA_LIMITS.flyHeight, PA_DEFAULTS.flyHeight),
     hungSubs: clamp(base.hungSubs, PA_LIMITS.hungSubs, 0),
@@ -93,7 +101,15 @@ export function paLayout(config) {
     return level;
   };
 
-  if (cfg.deployment === 'flown') {
+  if (cfg.subsOnly) {
+    // Just the subwoofers (the stack that goes with a flown array): a column or row on the floor or deck.
+    const columns = cfg.subs === 0 ? [] : (cfg.subArrangement === 'row' ? Array(Math.min(cfg.subs, 12)).fill(1) : spread(cfg.subs, MAX_STACK));
+    let top = 0;
+    columns.forEach((count, c) => { top = Math.max(top, pushColumn('sub', sub, (c - (columns.length - 1) / 2) * sub.w, 0, 0, count)); });
+    return { cfg, boxes, poles, rigging, width: Math.max(columns.length * sub.w, sub.w), depth: sub.d, height: top, flown: false };
+  }
+
+  if (cfg.deployment === 'flown' || cfg.deployment === 'flownStack') {
     const columnTop = cfg.flyHeight + cfg.cabs * top.h;
     // The hung array: first box at the top, curving down toward the audience.
     for (let i = 0; i < cfg.cabs; i += 1) boxes.push({ kind: top.line ? 'line' : 'top', x: 0, y: columnTop - (i + 1) * top.h, z: 0, w: top.w, h: top.h, d: top.d, tilt: top.line ? 0.03 * i : 0 });
@@ -111,7 +127,7 @@ export function paLayout(config) {
     rigging.push({ x: 0, y: columnTop, z: -0.2, w: width * 1.05, h: 0.3, d: 1.2 });
     for (const dx of [-0.38, 0.38]) rigging.push({ x: dx * width, y: barTop, z: -0.2, w: 0.06, h: 24 - barTop > 2 ? 24 - barTop : 4, d: 0.06 });
     let groundTop = 0;
-    if (cfg.groundSubs > 0) {
+    if (cfg.groundSubs > 0 && cfg.deployment === 'flown') {
       const columns = cfg.subArrangement === 'row' ? Array(Math.min(cfg.groundSubs, 8)).fill(1) : spread(cfg.groundSubs, MAX_STACK);
       columns.forEach((count, c) => { const x = (c - (columns.length - 1) / 2) * sub.w; groundTop = Math.max(groundTop, pushColumn('sub', sub, x, 0, 0, count)); });
       width = Math.max(width, columns.length * sub.w); depth = Math.max(depth, sub.d);
@@ -156,8 +172,8 @@ export function paLayout(config) {
 
 export function paCounts(config) {
   const cfg = normalizePa(config);
-  const subs = cfg.deployment === 'flown' ? cfg.hungSubs + cfg.groundSubs : cfg.subs;
-  const tops = cfg.deployment === 'flown' ? cfg.cabs : cfg.tops;
+  const subs = cfg.deployment === 'flown' ? cfg.hungSubs + cfg.groundSubs : cfg.deployment === 'flownStack' ? cfg.hungSubs + cfg.subs : cfg.subs;
+  const tops = cfg.subsOnly ? 0 : cfg.deployment === 'flown' || cfg.deployment === 'flownStack' ? cfg.cabs : cfg.tops;
   const sides = cfg.side === 'lr' ? 2 : 1;
   return { tops, subs, perSide: tops + subs, total: (tops + subs) * sides, sides };
 }
@@ -166,17 +182,19 @@ export function paDescribe(config) {
   const cfg = normalizePa(config);
   const top = PA_TOPS[cfg.topKind]; const sub = PA_SUBS[cfg.subKind];
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-  const subCount = cfg.deployment === 'flown' ? cfg.hungSubs + cfg.groundSubs : cfg.subs;
+  const stackedFly = cfg.deployment === 'flownStack';
+  const subCount = cfg.deployment === 'flown' ? cfg.hungSubs + cfg.groundSubs : stackedFly ? cfg.hungSubs + cfg.subs : cfg.subs;
   const parts = [];
-  if (cfg.deployment === 'flown') parts.push(`${plural(cfg.cabs, top.line ? 'box' : 'top')} (${top.short}) flown at ${cfg.flyHeight} ft`);
+  if (cfg.subsOnly) return `${plural(cfg.subs, sub.short)} stacked ${cfg.subSpot === 'stage' ? 'on the stage' : 'on the floor'}`;
+  if (cfg.deployment === 'flown' || stackedFly) parts.push(`${plural(cfg.cabs, top.line ? 'box' : 'top')} (${top.short}) flown at ${cfg.flyHeight} ft`);
   else parts.push(plural(cfg.tops, top.short));
-  if (subCount) parts.push(plural(subCount, sub.short) + (cfg.deployment === 'flown' && cfg.hungSubs && cfg.groundSubs ? ` (${cfg.hungSubs} hung, ${cfg.groundSubs} ground)` : cfg.deployment === 'flown' && cfg.hungSubs ? ' hung' : ''));
+  if (subCount) parts.push(plural(subCount, sub.short) + (cfg.deployment === 'flown' && cfg.hungSubs && cfg.groundSubs ? ` (${cfg.hungSubs} hung, ${cfg.groundSubs} ground)` : stackedFly ? `${cfg.hungSubs ? ` (${cfg.hungSubs} hung, ${cfg.subs} stacked` : ' (stacked'} ${cfg.subSpot === 'stage' ? 'on the stage' : 'on the floor'})` : cfg.deployment === 'flown' && cfg.hungSubs ? ' hung' : ''));
   return parts.join(' + ');
 }
 
 export function paLabel(config, sideWord = '') {
   const cfg = normalizePa(config);
-  const kind = { ground: 'Ground stack', pole: 'Pole-mounted tops', flown: 'Flown PA' }[cfg.deployment];
+  const kind = cfg.subsOnly ? 'Subs' : { ground: 'Ground stack', pole: 'Pole-mounted tops', flown: 'Flown PA', flownStack: 'Flown PA' }[cfg.deployment];
   return cfg.label || `${kind}${sideWord ? ` ${sideWord}` : ''}`;
 }
 
@@ -214,11 +232,21 @@ export function paPlacement(config, { stage, unit = 'ft', layerId }) {
   const gap = toPx(1.5);
   for (const side of sides) {
     const a = side === 'l' ? -(toPx(footW) / 2 + gap) : side === 'r' ? A + toPx(footW) / 2 + gap : A / 2;
-    const flown = cfg.deployment === 'flown';
+    const flown = layout.flown;
     const b = flown ? B - toPx(footD) / 2 - toPx(1) : side === 'c' ? B + toPx(footD) / 2 + toPx(2) : B - toPx(footD) / 2;
     make(flown ? 'pa-flown-array' : 'pa-ground-stack', flown && side !== 'c' ? (side === 'l' ? toPx(1) : A - toPx(1)) : a, b, {
       label: paLabel(cfg, SIDE_WORD[side]), pa: { ...cfg, side }, realWidth: Math.round(footW * 100) / 100, realDepth: Math.round(footD * 100) / 100,
     });
+    if (cfg.deployment === 'flownStack' && cfg.subs > 0) {
+      // The stacked subs are their own item, on the floor beside the stage or on the deck at its downstage end.
+      const subCfg = { ...cfg, deployment: 'ground', subsOnly: true, side };
+      const subLayout = paLayout(subCfg);
+      const subW = Math.max(subLayout.width, 1.5) * perFoot; const subD = Math.max(subLayout.depth, 1.5) * perFoot;
+      const onStage = cfg.subSpot === 'stage';
+      const sa = onStage ? (side === 'l' ? toPx(subW) / 2 + toPx(2.5) : side === 'r' ? A - toPx(subW) / 2 - toPx(2.5) : A / 2) : a;
+      const sb = onStage ? B - toPx(subD) / 2 - toPx(0.5) : side === 'c' ? B + toPx(subD) / 2 + toPx(2) : B - toPx(subD) / 2;
+      make('pa-ground-stack', sa, sb, { label: paLabel(subCfg, SIDE_WORD[side]), pa: subCfg, realWidth: Math.round(subW * 100) / 100, realDepth: Math.round(subD * 100) / 100 });
+    }
   }
   if (cfg.frontFills > 0) {
     const wide = cfg.frontFills * 1.3 * perFoot;

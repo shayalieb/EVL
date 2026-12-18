@@ -1086,6 +1086,51 @@ test.describe('canvas fit', () => {
 });
 
 test.describe('PA systems', () => {
+  test('a flown array with stacked subs puts the array in the air and the subs on the floor or the stage, and the 3D view is full screen with names that can be hidden', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await page.getByTestId('stageplot-pa-button').click();
+    await page.getByTestId('pa-deployment-flownStack').click();
+    await page.getByTestId('pa-subs-input').fill('3');
+    await page.getByTestId('pa-sub-spot-select').selectOption('stage');
+    await expect(page.getByTestId('pa-summary')).toContainText('on the stage');
+    await page.getByTestId('pa-apply-button').click();
+    await expect.poll(async () => (await getPlot(page, eventId)).pages[0].scene.elements?.length ?? 0).toBe(4);
+    const scene = (await getPlot(page, eventId)).pages[0].scene;
+    const stacks = scene.elements.filter((e) => e.pa?.subsOnly);
+    expect(stacks).toHaveLength(2);
+    expect(scene.elements.filter((e) => e.pa?.deployment === 'flownStack')).toHaveLength(2);
+    for (const stack of stacks) { expect(stack.x).toBeGreaterThan(scene.stage.x); expect(stack.x).toBeLessThan(scene.stage.x + scene.stage.width * scene.scalePxPerUnit); }
+
+    await page.getByTestId('stageplot-3d-button').click();
+    await expect(page.getByTestId('stageplot-3d-canvas')).toBeVisible({ timeout: 15000 });
+    const size = await page.getByTestId('stageplot-3d-canvas').evaluate((el) => ({ w: el.clientWidth, h: el.clientHeight, vw: window.innerWidth, vh: window.innerHeight }));
+    expect(size.w).toBeGreaterThan(size.vw * 0.95);
+    expect(size.h).toBeGreaterThan(size.vh * 0.8);
+    const toggle = page.getByTestId('stageplot-3d-names-toggle');
+    await expect(toggle).toBeChecked();
+    await toggle.uncheck();
+    await expect(toggle).not.toBeChecked();
+    await toggle.check();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('stageplot-3d')).toBeHidden();
+  });
+
+  test('a double keyboard stand is placed at its real size and builds in 3D', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await page.getByTestId('stageplot-icon-double-keyboard-stand').click();
+    await page.locator('canvas').last().click({ position: { x: 300, y: 180 } });
+    await expect.poll(async () => (await getPlot(page, eventId)).pages[0].scene.elements?.length ?? 0).toBe(1);
+    const el = (await getPlot(page, eventId)).pages[0].scene.elements[0];
+    expect(el.iconId).toBe('double-keyboard-stand');
+    expect(el.realWidth).toBeGreaterThan(4);
+    await page.getByTestId('stageplot-3d-button').click();
+    await expect(page.getByTestId('stageplot-3d-canvas')).toBeVisible({ timeout: 15000 });
+  });
+
   test('a ground stack and a flown array are added from the PA dialog, placed beside the stage, and can be edited', async ({ page }) => {
     await signIn(page);
     const eventId = await createEvent(page);

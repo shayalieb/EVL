@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Modal from './ui/Modal';
 import {
-  PA_DEFAULTS, PA_DEPLOYMENTS, PA_LIMITS, PA_SIDES, PA_SUBS, PA_SUB_ARRANGEMENTS, PA_TOPS,
+  PA_DEFAULTS, PA_DEPLOYMENTS, PA_LIMITS, PA_SIDES, PA_SUBS, PA_SUB_ARRANGEMENTS, PA_SUB_SPOTS, PA_TOPS,
   normalizePa, paCounts, paDescribe, paLayout,
 } from '../lib/stagePlotPa';
 
@@ -12,6 +12,7 @@ const PRESETS = [
   { id: 'theatre', label: 'Band / theatre', blurb: 'Larger array stacked on two dual 18" subs', cfg: { deployment: 'ground', topKind: 'lineCompact', tops: 4, subKind: 'subDual18', subs: 2, subArrangement: 'stacked' } },
   { id: 'festival', label: 'Outdoor stage', blurb: 'Large-format array on a sub stack', cfg: { deployment: 'ground', topKind: 'lineLarge', tops: 3, subKind: 'subDual18', subs: 3, subArrangement: 'stacked' } },
   { id: 'flown-club', label: 'Flown, mid-size room', blurb: 'Six compact boxes flown, two subs stacked below', cfg: { deployment: 'flown', topKind: 'lineCompact', cabs: 6, flyHeight: 12, hungSubs: 0, groundSubs: 2, subKind: 'sub18' } },
+  { id: 'flown-stacked', label: 'Flown array, stacked subs', blurb: 'Eight large boxes flown, a column of dual 18" subs stacked on the floor beside the stage', cfg: { deployment: 'flownStack', topKind: 'lineLarge', cabs: 8, flyHeight: 14, subKind: 'subDual18', subs: 3, subArrangement: 'stacked', subSpot: 'floor' } },
   { id: 'flown-concert', label: 'Flown concert rig', blurb: 'Twelve large boxes with hung subs and a ground sub row', cfg: { deployment: 'flown', topKind: 'lineLarge', cabs: 12, flyHeight: 20, hungSubs: 4, groundSubs: 4, subKind: 'subDual18', subArrangement: 'row' } },
 ];
 
@@ -20,14 +21,21 @@ const labelClass = 'block text-xs font-semibold text-slate-500';
 
 // A front view of one side of the system, drawn from the same layout the plot and the 3D view use.
 function Preview({ config }) {
-  const layout = paLayout(config);
+  let layout = paLayout(config);
+  if (config.deployment === 'flownStack' && config.subs > 0) {
+    // The stacked subs stand beside the flown array (they are a separate item on the plot).
+    const subs = paLayout({ ...config, deployment: 'ground', subsOnly: true });
+    const shift = layout.width / 2 + subs.width / 2 + 0.6;
+    layout = { ...layout, boxes: [...layout.boxes, ...subs.boxes.map((b) => ({ ...b, x: b.x + shift }))], width: (layout.width + subs.width + 0.6), height: Math.max(layout.height, subs.height) };
+  }
   const pad = 1.5;
   const halfW = Math.max(layout.width / 2, 2) + pad;
+  const centreX = config.deployment === 'flownStack' && config.subs > 0 ? (layout.width / 2 - paLayout(config).width / 2) : 0;
   const topY = layout.flown ? layout.height + 2 : layout.height + pad;
   const w = halfW * 2;
   return (
-    <svg viewBox={`${-halfW} ${-topY} ${w} ${topY + 1}`} className="h-56 w-full rounded border border-slate-200 bg-slate-50" role="img" aria-label="Front view of the PA system" data-testid="pa-preview">
-      <rect x={-halfW} y="0" width={w} height="1" fill="#cbd5e1" />
+    <svg viewBox={`${centreX - halfW} ${-topY} ${w} ${topY + 1}`} className="h-56 w-full rounded border border-slate-200 bg-slate-50" role="img" aria-label="Front view of the PA system" data-testid="pa-preview">
+      <rect x={centreX - halfW} y="0" width={w} height="1" fill="#cbd5e1" />
       {layout.rigging.map((r, i) => <rect key={`r${i}`} x={r.x - r.w / 2} y={-(r.y + r.h)} width={r.w} height={r.h} fill="#94a3b8" />)}
       {layout.poles.map((p, i) => <rect key={`p${i}`} x={p.x - 0.06} y={-(p.y + p.h)} width="0.12" height={p.h} fill="#64748b" />)}
       {layout.boxes.map((b, i) => (
@@ -62,7 +70,8 @@ export default function StagePlotPaModal({ open, onClose, onApply, initial = nul
 
   const patch = (changes) => setCfg((current) => normalizePa({ ...current, ...changes }));
   const num = (key) => (value) => patch({ [key]: value === '' ? 0 : value });
-  const flown = cfg.deployment === 'flown';
+  const flown = cfg.deployment === 'flown' || cfg.deployment === 'flownStack';
+  const stacked = cfg.deployment === 'flownStack';
   const top = PA_TOPS[cfg.topKind];
   const counts = paCounts(cfg);
 
@@ -88,9 +97,9 @@ export default function StagePlotPaModal({ open, onClose, onApply, initial = nul
 
       <div className="mt-4 grid gap-5 md:grid-cols-[1fr_20rem]">
         <div className="space-y-4">
-          <div>
+          {!cfg.subsOnly && (<div>
             <div className={labelClass}>How it is deployed</div>
-            <div className="mt-1 grid gap-2 sm:grid-cols-3">
+            <div className="mt-1 grid gap-2 sm:grid-cols-2">
               {PA_DEPLOYMENTS.map((deployment) => (
                 <button key={deployment.id} type="button" onClick={() => patch({ deployment: deployment.id })} aria-pressed={cfg.deployment === deployment.id} data-testid={`pa-deployment-${deployment.id}`} className={`rounded-lg border p-2 text-left ${cfg.deployment === deployment.id ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 hover:border-slate-300'}`}>
                   <span className="block text-sm font-semibold text-slate-800">{deployment.label}</span>
@@ -98,7 +107,7 @@ export default function StagePlotPaModal({ open, onClose, onApply, initial = nul
                 </button>
               ))}
             </div>
-          </div>
+          </div>)}
 
           {!editing && (
             <label className={labelClass}>
@@ -109,7 +118,7 @@ export default function StagePlotPaModal({ open, onClose, onApply, initial = nul
             </label>
           )}
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          {!cfg.subsOnly && <div className="grid gap-3 sm:grid-cols-2">
             <label className={labelClass}>
               {flown ? 'Array boxes' : 'Tops'} — type
               <select value={cfg.topKind} onChange={(e) => patch({ topKind: e.target.value })} className={fieldClass} data-testid="pa-top-kind-select">
@@ -121,7 +130,7 @@ export default function StagePlotPaModal({ open, onClose, onApply, initial = nul
             ) : (
               <NumberField label={top.line ? 'Line-array boxes (per side)' : 'Tops (per side)'} value={cfg.tops} limits={PA_LIMITS.tops} onChange={num('tops')} testId="pa-tops-input" />
             )}
-          </div>
+          </div>}
 
           <div className="grid gap-3 sm:grid-cols-2">
             <label className={labelClass}>
@@ -130,7 +139,12 @@ export default function StagePlotPaModal({ open, onClose, onApply, initial = nul
                 {Object.entries(PA_SUBS).map(([id, spec]) => <option key={id} value={id}>{spec.label}</option>)}
               </select>
             </label>
-            {flown ? (
+            {stacked ? (
+              <>
+                <NumberField label="Subs stacked (per side)" value={cfg.subs} limits={PA_LIMITS.subs} onChange={num('subs')} testId="pa-subs-input" hint="Ground or stage stacked, beside the flown array" />
+                <NumberField label="Subs also hung with the array (per side)" value={cfg.hungSubs} limits={PA_LIMITS.hungSubs} onChange={num('hungSubs')} testId="pa-hung-subs-input" />
+              </>
+            ) : flown ? (
               <>
                 <NumberField label="Subs hung beside the array (per side)" value={cfg.hungSubs} limits={PA_LIMITS.hungSubs} onChange={num('hungSubs')} testId="pa-hung-subs-input" />
                 <NumberField label="Subs on the floor below (per side)" value={cfg.groundSubs} limits={PA_LIMITS.subs} onChange={num('groundSubs')} testId="pa-ground-subs-input" />
@@ -140,7 +154,16 @@ export default function StagePlotPaModal({ open, onClose, onApply, initial = nul
             )}
           </div>
 
-          {(cfg.deployment === 'ground' || (flown && cfg.groundSubs > 0)) && (
+          {stacked && !cfg.subsOnly && (
+            <label className={labelClass}>
+              Where the stacked subs go
+              <select value={cfg.subSpot} onChange={(e) => patch({ subSpot: e.target.value })} className={fieldClass} data-testid="pa-sub-spot-select">
+                {PA_SUB_SPOTS.map((spot) => <option key={spot.id} value={spot.id}>{spot.label}</option>)}
+              </select>
+            </label>
+          )}
+
+          {(cfg.deployment === 'ground' || stacked || (flown && cfg.groundSubs > 0)) && (
             <label className={labelClass}>
               Sub arrangement
               <select value={cfg.subArrangement} onChange={(e) => patch({ subArrangement: e.target.value })} className={fieldClass} data-testid="pa-sub-arrangement-select">
@@ -175,6 +198,7 @@ export default function StagePlotPaModal({ open, onClose, onApply, initial = nul
             <div className="font-semibold text-slate-700">Each side</div>
             <div>{paDescribe(cfg)}</div>
             <div className="mt-1 text-slate-500">{counts.tops} {flown || top.line ? 'array boxes' : 'tops'} + {counts.subs} subs = {counts.perSide} cabinets per side{counts.sides === 2 ? `, ${counts.total} in all` : ''}.</div>
+            {stacked && editing && !cfg.subsOnly && <div className="mt-1 text-slate-500">The stacked subs are their own item on the plot: select them to change their count or position.</div>}
             {flown && <div className="mt-1 text-slate-500">Flown systems need rigging points and a load calculation — confirm with the venue's rigger.</div>}
           </div>
         </div>
