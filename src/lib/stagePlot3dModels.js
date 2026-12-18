@@ -388,9 +388,22 @@ const matchers = [
   [/^stage-steps$/, SHEET.steps], [/^ramp$/, SHEET.ramp], [/^barricade$/, SHEET.barricade], [/^choir-riser$/, SHEET.tiers], [/^(catwalk|riser)$/, (k, s) => SHEET.slab(k, s, { h: 1.2, color: C.steel })], [/^drape$/, SHEET.drape], [/^truss$/, SHEET.truss], [/^cable-ramp$/, SHEET.cableRamp], [/^power-strip$/, SHEET.powerStrip], [/^power-drop$/, SHEET.drop],
 ];
 
+// Sheet icons without a model of their own borrow the nearest one.
+const ALIASES = [
+  [/^drum-kit-/, 'drum-kit'], [/^(cymbal-|hi-hat)/, 'cymbal-stand'], [/^(floor-tom|tom-pair)$/, 'tom-drum'], [/^(concert|field)-snare$/, 'snare-drum'],
+  [/^(synth-88|stage-piano|digital-piano|workstation|synth-module|keytar|rack-synth|midi-controller)/, 'keyboard'], [/^keyboard-(double|triple)/, 'double-keyboard-stand'],
+  [/^(grand-piano-lid|petite-grand)$/, 'grand-piano'], [/^(tone-wheel-organ|leslie-cabinet|harmonium|reed-organ)$/, 'organ'],
+  [/^guitar-(acoustic|classical|parlor|12|dread)/, 'acoustic-guitar'], [/^guitar-/, 'electric-guitar'], [/^bass-(guitar|short|hollow|fretless|double)/, 'bass-guitar'],
+  [/^(cab-4x10|bass-stack|bass-combo|amp-head-bass)/, 'bass-cabinet'], [/^(cab-|stack-|combo|amp-head|twin|dual|acoustic-amp|mini-amp|small-practice)/, 'guitar-amp'],
+  [/^sax-/, 'saxophone'], [/^(cornet|flugelhorn|bass-trombone)$/, 'trumpet'], [/^(mellophone)$/, 'french-horn'], [/^(sousaphone)$/, 'tuba'], [/^(english-horn)$/, 'oboe'],
+  [/^mic-stand-/, 'boom-mic-stand'], [/^mic-/, 'vocal-mic'], [/^(stool-|bench-)/, 'stool'], [/^(sub-box)$/, 'pa-speaker'], [/^(nearfield-monitor|speaker-on-stand)$/, 'pa-speaker'],
+  [/^(violin-bow|bass-bow)$/, 'violin'],
+];
+const sheetAlias = (id) => (ALIASES.find(([pattern]) => pattern.test(id)) || [null, id])[1];
+
 // Returns a THREE.Group for the item, or null when there is no model for it (the caller then draws a plain block).
 export function buildInstrumentModel(T, item, perFoot) {
-  const entry = matchers.find(([pattern]) => pattern.test(item.iconId || ''));
+  const entry = matchers.find(([pattern]) => pattern.test(item.iconId || '')) || matchers.find(([pattern]) => pattern.test(sheetAlias(item.iconId || '')));
   if (!entry) return null;
   const k = kit(T, perFoot);
   const toFeet = (value) => value / perFoot;

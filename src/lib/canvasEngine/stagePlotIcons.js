@@ -1,5 +1,6 @@
 import { icon, illustratedIcon, buildIconMap } from './iconRegistry.js';
 import { PA_SHEET_ICONS } from './paIcons.js';
+import { SHEET_ICONS, SHEET_CATEGORIES } from './sheetIcons.js';
 
 // A subset of icons below (anywhere using `illustratedIcon`) are adapted
 // from game-icons.net — real illustrated artwork traced by professional
@@ -847,6 +848,28 @@ const BASE_ICON_LIST = [
 ];
 
 // The line-array / subwoofer / stacking icons from the production icon sheet sit right after the other PA & AV icons.
-const afterPa = BASE_ICON_LIST.findIndex((entry) => entry.id === 'projector') + 1;
-export const STAGE_PLOT_ICON_LIST = [...BASE_ICON_LIST.slice(0, afterPa), ...PA_SHEET_ICONS, ...BASE_ICON_LIST.slice(afterPa)];
+// The instrument/gear icons from the production sheet (sections 1-10) replace the older pictures with the same id
+// (so saved plots keep working) and add the rest. Older icons the sheet does not cover move into the matching
+// sheet section so the palette has one group per section.
+const SHEET_BY_ID = Object.fromEntries(SHEET_ICONS.map((entry) => [entry.id, entry]));
+const MOVE_TO_SECTION = {
+  Drums: 'Drums & Kits', Percussion: 'Percussion & Mallets', Keys: 'Keyboards & Pianos', Amps: 'Guitar & Bass Amps', Guitars: 'Electric & Bass Guitars',
+  Basses: 'Electric & Bass Guitars', Strings: 'Acoustic & Strings', 'Brass & Woodwind': 'Woodwinds',
+};
+const restyled = BASE_ICON_LIST.map((entry) => {
+  const sheet = SHEET_BY_ID[entry.id];
+  if (sheet) return { ...entry, label: sheet.label, svg: sheet.svg, category: MOVE_TO_SECTION[entry.category] ? sheet.category : entry.category, defaultSizeFt: sheet.defaultSizeFt || entry.defaultSizeFt };
+  return MOVE_TO_SECTION[entry.category] ? { ...entry, category: MOVE_TO_SECTION[entry.category] } : entry;
+});
+const known = new Set(BASE_ICON_LIST.map((entry) => entry.id));
+const SHEET_NEW = SHEET_ICONS.filter((entry) => !known.has(entry.id));
+const afterPa = restyled.findIndex((entry) => entry.id === 'projector') + 1;
+const orderedSections = (list) => SHEET_CATEGORIES.flatMap((category) => list.filter((entry) => entry.category === category));
+const instrumentIds = new Set(restyled.filter((entry) => SHEET_CATEGORIES.includes(entry.category)).map((e) => e.id));
+const rest = restyled.filter((entry) => !instrumentIds.has(entry.id));
+export const STAGE_PLOT_ICON_LIST = [
+  ...orderedSections([...restyled.filter((entry) => instrumentIds.has(entry.id)), ...SHEET_NEW]),
+  ...rest.slice(0, rest.findIndex((entry) => entry.id === 'projector') + 1), ...PA_SHEET_ICONS, ...rest.slice(rest.findIndex((entry) => entry.id === 'projector') + 1),
+];
+void afterPa;
 export const STAGE_PLOT_ICONS = buildIconMap(STAGE_PLOT_ICON_LIST);
