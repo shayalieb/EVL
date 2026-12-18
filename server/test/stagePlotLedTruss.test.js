@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { ledSpec, normalizeLed, rowsForAspect, ledPlacement } from '../../src/lib/stagePlotLed.js';
+import { ledSpec, normalizeLed, rowsForAspect, ledPlacement, ledFitToWidth } from '../../src/lib/stagePlotLed.js';
 import { trussLayout, sectionsFor, normalizeTruss, trussPlacement } from '../../src/lib/stagePlotTruss.js';
 import { buildInstrumentModel } from '../../src/lib/stagePlot3dModels.js';
 import { build3dModel } from '../../src/lib/stagePlot3d.js';
@@ -90,4 +90,20 @@ test('small gear gets a real-world default size in the plot unit, and the 3D mod
   assert.ok(items.led.height > 5 && items.led.led.cols === 4);
   assert.ok(items.tr.height >= 12 && items.tr.truss.structure === 'goalpost');
   assert.ok(items.di.width < 1);
+});
+
+test('a fitted LED backdrop is as wide as the stage, flush with the back edge, and starts at the floor', () => {
+  assert.deepEqual([ledFitToWidth({ cabinet: '500x500' }, 40).cols, ledFitToWidth({ cabinet: '500x500' }, 40).gapFt < 1.64], [24, true]);
+  assert.equal(ledFitToWidth({ cabinet: '500x1000' }, 16.4042).gapFt < 0.01, true);
+  const stage = { x: 100, y: 100, widthPx: 800, depthPx: 480, scale: 20, audienceEdge: 'bottom' };
+  const [wall] = ledPlacement({ fit: 'stage', cabinet: '500x500', rows: 4, mount: 'ground', bottom: 0 }, { stage, unit: 'ft', layerId: 'L' });
+  assert.equal(wall.led.cols, 24);
+  assert.ok(wall.realWidth <= 40 && wall.realWidth > 38.3);
+  assert.equal(wall.x, stage.x + stage.widthPx / 2);
+  assert.ok(Math.abs(wall.y - (wall.realDepth * 20) / 2 - stage.y) < 0.01, 'back face on the upstage edge');
+  assert.equal(wall.led.bottom, 0);
+  const side = ledPlacement({ fit: 'stage', rows: 3 }, { stage: { ...stage, audienceEdge: 'left' }, unit: 'ft' })[0];
+  assert.equal(side.led.cols, 14); // fits the 24 ft side of the stage, 1.64 ft panels
+  assert.equal(side.rotation, 90);
+  assert.ok(Math.abs(side.x - (stage.x + stage.widthPx - (side.realDepth * 20) / 2)) < 0.01, 'flush with the right (upstage) edge');
 });

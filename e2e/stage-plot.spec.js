@@ -1130,6 +1130,8 @@ test.describe('LED screens, trusses and small gear', () => {
     await openEditor(page, eventId);
 
     await page.getByTestId('stageplot-led-button').click();
+    await page.getByTestId('led-fit-custom').click();
+    await page.getByTestId('led-mount-flown').click();
     await page.getByTestId('led-pitch-select').selectOption('2.6');
     await page.getByTestId('led-cols-input').fill('8');
     await page.getByTestId('led-rows-input').fill('5');
@@ -1160,6 +1162,26 @@ test.describe('LED screens, trusses and small gear', () => {
 
     await page.getByTestId('stageplot-3d-button').click();
     await expect(page.getByTestId('stageplot-3d-canvas')).toBeVisible({ timeout: 15000 });
+  });
+
+  test('a full-width LED backdrop is fitted to the stage, flush with the back edge and standing on the floor', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await page.getByTestId('stageplot-led-button').click();
+    await expect(page.getByTestId('led-fit-note')).toContainText('panels');
+    await page.getByTestId('led-rows-input').fill('5');
+    await page.getByTestId('led-apply-button').click();
+    await expect.poll(async () => (await getPlot(page, eventId)).pages[0].scene.elements?.length ?? 0).toBe(1);
+    const scene = (await getPlot(page, eventId)).pages[0].scene;
+    const led = scene.elements[0];
+    const stageFt = scene.stage.width;
+    expect(led.led).toMatchObject({ fit: 'stage', mount: 'ground', bottom: 0, rows: 5 });
+    expect(led.realWidth).toBeLessThanOrEqual(stageFt);
+    expect(led.realWidth).toBeGreaterThan(stageFt - 1.7); // less than one panel short of the stage width
+    expect(Math.abs(led.x - (scene.stage.x + (scene.stage.width * scene.scalePxPerUnit) / 2))).toBeLessThan(1);
+    // Flush with the back (upstage) edge: its back face is on the stage's top edge.
+    expect(Math.abs(led.y - led.realDepth * scene.scalePxPerUnit / 2 - scene.stage.y)).toBeLessThan(1);
   });
 
   test('a DI box is placed at about 8 inches, not at the default icon size', async ({ page }) => {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Modal from './ui/Modal';
 import {
   LED_CABINETS, LED_CONTENT, LED_DEFAULTS, LED_ENVIRONMENTS, LED_INPUTS, LED_LIMITS, LED_MOUNTS, LED_PITCHES, LED_POWER, LED_PROCESSORS,
-  ledDescribe, ledSpec, normalizeLed, rowsForAspect,
+  ledDescribe, ledFitToWidth, ledSpec, normalizeLed, rowsForAspect,
 } from '../lib/stagePlotLed';
 
 const PRESETS = [
@@ -55,7 +55,7 @@ function Preview({ spec }) {
 
 // Builds an LED video wall for the plot, or edits the one selected. It captures what a video tech needs: cabinets,
 // pitch, wall size, mounting, curve, and the resulting resolution, processing, power, weight and rigging.
-export default function StagePlotLedModal({ open, onClose, onApply, initial = null, editing = false }) {
+export default function StagePlotLedModal({ open, onClose, onApply, initial = null, editing = false, stageAlongFt = 0 }) {
   const [cfg, setCfg] = useState(() => normalizeLed(initial));
   // Reset the form each time the dialog opens (not on every parent render, which would wipe edits in progress).
   const initialRef = useRef(initial);
@@ -63,7 +63,10 @@ export default function StagePlotLedModal({ open, onClose, onApply, initial = nu
   useEffect(() => { if (open) setCfg(normalizeLed(initialRef.current)); }, [open]);
   const patch = (changes) => setCfg((current) => normalizeLed({ ...current, ...changes }));
   const num = (key) => (value) => patch({ [key]: value === '' ? 0 : value });
-  const spec = ledSpec(cfg);
+  const fitted = cfg.fit === 'stage' && stageAlongFt > 0 ? ledFitToWidth(cfg, stageAlongFt) : null;
+  // A backdrop takes its width from the stage, so the panel count is worked out rather than typed.
+  const effective = fitted ? normalizeLed({ ...cfg, cols: fitted.cols }) : cfg;
+  const spec = ledSpec(effective);
   const flown = cfg.mount === 'flown';
 
   return (
@@ -81,6 +84,26 @@ export default function StagePlotLedModal({ open, onClose, onApply, initial = nu
 
       <div className="mt-4 grid gap-5 md:grid-cols-[1fr_22rem]">
         <div className="space-y-4">
+          {stageAlongFt > 0 && (
+            <div>
+              <div className={labelClass}>Size</div>
+              <div className="mt-1 grid gap-2 sm:grid-cols-2">
+                <button type="button" onClick={() => patch({ fit: 'stage', mount: 'ground', bottom: 0 })} aria-pressed={cfg.fit === 'stage'} data-testid="led-fit-stage" className={`rounded-lg border p-2 text-left ${cfg.fit === 'stage' ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 hover:border-slate-300'}`}>
+                  <span className="block text-sm font-semibold text-slate-800">Stage backdrop — full width</span>
+                  <span className="block text-[11px] text-slate-500">As wide as the stage, flush with its back edge, standing on the stage floor. You set the height.</span>
+                </button>
+                <button type="button" onClick={() => patch({ fit: '' })} aria-pressed={cfg.fit !== 'stage'} data-testid="led-fit-custom" className={`rounded-lg border p-2 text-left ${cfg.fit !== 'stage' ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 hover:border-slate-300'}`}>
+                  <span className="block text-sm font-semibold text-slate-800">Custom wall</span>
+                  <span className="block text-[11px] text-slate-500">Any size: a banner, IMAG screen or feature wall. Choose the panels and where it goes.</span>
+                </button>
+              </div>
+              {fitted && (
+                <p className="mt-1 text-[11px] text-slate-500" data-testid="led-fit-note">
+                  Stage is {stageAlongFt.toFixed(1)} ft across: {fitted.cols} panels = {fitted.wallFt.toFixed(2)} ft{fitted.gapFt > 0.05 ? `, leaving ${fitted.gapFt.toFixed(2)} ft (${Math.round(fitted.gapFt * 12)} in) — add a filler or a narrower panel if it must be exactly flush` : ', exactly flush'}.
+                </p>
+              )}
+            </div>
+          )}
           <div className="grid gap-3 sm:grid-cols-3">
             <label className={labelClass}>
               Pixel pitch
@@ -103,7 +126,7 @@ export default function StagePlotLedModal({ open, onClose, onApply, initial = nu
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">
-            <NumberField label="Panels wide" value={cfg.cols} limits={LED_LIMITS.cols} onChange={num('cols')} testId="led-cols-input" />
+            <NumberField label={fitted ? 'Panels wide (set by the stage)' : 'Panels wide'} value={effective.cols} limits={LED_LIMITS.cols} onChange={fitted ? () => {} : num('cols')} testId="led-cols-input" />
             <NumberField label="Panels high" value={cfg.rows} limits={LED_LIMITS.rows} onChange={num('rows')} testId="led-rows-input" />
             <NumberField label="Curve (° across the wall)" value={cfg.curve} limits={LED_LIMITS.curve} onChange={num('curve')} testId="led-curve-input" hint="0 = flat" />
           </div>
@@ -170,7 +193,7 @@ export default function StagePlotLedModal({ open, onClose, onApply, initial = nu
         <div className="space-y-3">
           <Preview spec={spec} />
           <div className="rounded-lg bg-slate-50 p-3" data-testid="led-summary">
-            <div className="mb-1 text-xs font-semibold text-slate-700">{ledDescribe(cfg)}</div>
+            <div className="mb-1 text-xs font-semibold text-slate-700">{ledDescribe(effective)}</div>
             <Spec label="Size" value={`${(spec.widthMm / 1000).toFixed(2)} × ${(spec.heightMm / 1000).toFixed(2)} m (${spec.widthFt.toFixed(1)} × ${spec.heightFt.toFixed(1)} ft)`} testId="led-spec-size" />
             <Spec label="Resolution" value={`${spec.pixelsW} × ${spec.pixelsH} px · ${spec.aspect}${spec.meets1080 ? ' · ≥ 1080p' : ''}`} testId="led-spec-resolution" />
             <Spec label="Per panel" value={`${spec.cabPxW} × ${spec.cabPxH} px`} />
@@ -189,7 +212,7 @@ export default function StagePlotLedModal({ open, onClose, onApply, initial = nu
 
       <div className="mt-5 flex justify-end gap-2">
         <button type="button" onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600">Cancel</button>
-        <button type="button" onClick={() => { onApply(normalizeLed(cfg)); onClose(); }} data-testid="led-apply-button" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
+        <button type="button" onClick={() => { onApply(normalizeLed(effective)); onClose(); }} data-testid="led-apply-button" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
           {editing ? 'Update LED screen' : 'Add to plot'}
         </button>
       </div>

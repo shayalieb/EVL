@@ -47,7 +47,7 @@ export const LED_LIMITS = { cols: [1, 40], rows: [1, 24], curve: [0, 120], botto
 
 export const LED_DEFAULTS = {
   pitch: 2.9, cabinet: '500x500', environment: 'indoor', cols: 8, rows: 4, curve: 0, mount: 'flown', bottom: 10,
-  processor: 'novastar', input: 'HDMI', power: 'us120', content: 'show', contentText: '', label: '',
+  processor: 'novastar', input: 'HDMI', power: 'us120', content: 'show', contentText: '', label: '', fit: '',
 };
 
 const clampInt = (value, [min, max], fallback) => { const n = Math.round(Number(value)); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback; };
@@ -71,6 +71,8 @@ export function normalizeLed(raw) {
     content: LED_CONTENT.some((c) => c.id === base.content) ? base.content : 'show',
     contentText: typeof base.contentText === 'string' ? base.contentText.slice(0, 40) : '',
     label: typeof base.label === 'string' ? base.label.slice(0, 60) : '',
+    // 'stage' = a backdrop as wide as the stage, flush with its back edge and starting at the floor.
+    fit: base.fit === 'stage' ? 'stage' : '',
   };
 }
 
@@ -114,6 +116,14 @@ export function ledSpec(config) {
   };
 }
 
+// How many panels fit across a stage `widthFt` wide without overhanging it, and how much is left over (ft).
+export function ledFitToWidth(config, widthFt) {
+  const cab = LED_CABINETS[normalizeLed(config).cabinet];
+  const panelFt = cab.w * MM_TO_FT;
+  const cols = clampInt(Math.floor(widthFt / panelFt + 1e-6), LED_LIMITS.cols, 1);
+  return { cols, wallFt: cols * panelFt, gapFt: Math.max(0, widthFt - cols * panelFt), panelFt };
+}
+
 // The number of rows that keeps a wall of `cols` cabinets closest to a target aspect ratio.
 export function rowsForAspect(config, ratio, cols = null) {
   const cfg = normalizeLed(config);
@@ -132,20 +142,27 @@ export function ledDescribe(config) {
   return `${spec.cfg.cols} × ${spec.cfg.rows} panels (${spec.panels}), P${spec.cfg.pitch} ${spec.cfg.environment}, ${spec.pixelsW} × ${spec.pixelsH} px`;
 }
 
-// An element for the scene: upstage centre, facing the audience.
+// An element for the scene, facing the audience. A fitted backdrop is as wide as the stage, flush with the back edge and
+// starting at the floor; any other wall goes upstage centre.
 export function ledPlacement(config, { stage, unit = 'ft', layerId }) {
-  const spec = ledSpec(config);
   const perFoot = unit === 'm' ? 1 / 3.28084 : unit === 'in' ? 12 : 1;
   const edge = stage.audienceEdge || 'bottom';
   const alongEdge = edge === 'left' || edge === 'right';
   const A = alongEdge ? stage.depthPx : stage.widthPx; const B = alongEdge ? stage.widthPx : stage.depthPx;
-  const a = A / 2; const b = Math.min(B * 0.12, 2 * perFoot * stage.scale) + (spec.depthFt * perFoot * stage.scale) / 2;
+  let cfg = normalizeLed(config);
+  if (cfg.fit === 'stage') {
+    const fitted = ledFitToWidth(cfg, A / stage.scale / perFoot);
+    cfg = normalizeLed({ ...cfg, cols: fitted.cols, bottom: Math.min(cfg.bottom, cfg.mount === 'flown' ? LED_LIMITS.bottom[1] : 2) });
+  }
+  const spec = ledSpec(cfg);
+  const depthPx = spec.depthFt * perFoot * stage.scale;
+  const a = A / 2;
+  const b = cfg.fit === 'stage' ? depthPx / 2 : Math.min(B * 0.12, 2 * perFoot * stage.scale) + depthPx / 2;
   const point = edge === 'top' ? [A - a, B - b] : edge === 'left' ? [B - b, a] : edge === 'right' ? [b, A - a] : [a, b];
-  // The wall's own "front" is toward the audience, so upstage means b near 0 in the audience-at-bottom frame.
   const rotation = { bottom: 0, top: 180, left: 90, right: -90 }[edge] ?? 0;
   return [{
     id: `el_${Date.now().toString(36)}_led`, layerId, iconId: 'led-wall', x: stage.x + point[0], y: stage.y + point[1], rotation, scaleX: 1, scaleY: 1,
-    label: ledLabel(config), led: spec.cfg,
+    label: ledLabel(cfg), led: spec.cfg,
     realWidth: Math.round(spec.widthFt * perFoot * 100) / 100, realDepth: Math.round(spec.depthFt * perFoot * 100) / 100,
   }];
 }

@@ -393,7 +393,9 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
   function handleApplyLed(config) {
     if (ledEditId) {
       const spec = ledSpec(config);
-      apply((s) => ({ ...s, elements: s.elements.map((element) => (element.id === ledEditId ? { ...element, led: spec.cfg, label: ledLabel(config), realWidth: roundTo(spec.widthFt * unitFeet()), realDepth: roundTo(spec.depthFt * unitFeet()) } : element)) }));
+      // A full-width backdrop is re-fitted to the stage (position, size) each time it is edited.
+      const refit = config.fit === 'stage' ? ledPlacement(config, { stage: stagePixelGeometry(scene), unit: scene.unit, layerId: undefined })[0] : null;
+      apply((s) => ({ ...s, elements: s.elements.map((element) => (element.id === ledEditId ? { ...element, ...(refit ? { x: refit.x, y: refit.y, rotation: refit.rotation } : {}), led: refit ? refit.led : spec.cfg, label: ledLabel(refit ? refit.led : config), realWidth: roundTo((refit ? ledSpec(refit.led) : spec).widthFt * unitFeet()), realDepth: roundTo(spec.depthFt * unitFeet()) } : element)) }));
       return;
     }
     const layerId = scene.layers.find((l) => !l.locked)?.id || scene.layers[0]?.id;
@@ -802,7 +804,8 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
         onClose={() => setLedOpen(false)}
         onApply={handleApplyLed}
         editing={!!ledEditId}
-        initial={ledEditId ? normalizeLed(scene.elements.find((e) => e.id === ledEditId)?.led) : null}
+        initial={ledEditId ? normalizeLed(scene.elements.find((e) => e.id === ledEditId)?.led) : { fit: 'stage', mount: 'ground', bottom: 0, rows: 5 }}
+        stageAlongFt={(() => { const st = stageDefinition(scene); const along = st.audienceEdge === 'left' || st.audienceEdge === 'right' ? st.depth : st.width; return Math.round((along / unitFeet()) * 100) / 100; })()}
       />
       <StagePlotTrussModal
         open={trussOpen}
