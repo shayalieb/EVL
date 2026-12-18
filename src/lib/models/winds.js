@@ -100,7 +100,7 @@ const WOODS = {
 };
 export function woodwindModel(T, s, f = 1, kind = 'clarinet') {
   const M = MATS(T); const spec = WOODS[kind] || WOODS.clarinet; const root = new T.Group(); root.name = s.iconId || kind;
-  const y0 = 1.05; const g = new T.Group(); g.name = 'BODY_wind'; g.position.y = y0;
+  const y0 = spec.double ? .38 : .32; const g = new T.Group(); g.name = 'BODY_wind'; g.position.y = y0;
   const body = new T.Mesh(lathe(T, [[spec.r * 0.9, 0], [spec.r * 0.9, spec.len * 0.05], [spec.r, spec.len * 0.4], [spec.r * 0.9, spec.len * 0.85], [spec.r * 0.8, spec.len]], 20), M[spec.mat]); body.name = 'BODY_body';
   if (spec.double) {
     body.scale.y = 0.55; body.position.x = -0.07;
@@ -114,13 +114,13 @@ export function woodwindModel(T, s, f = 1, kind = 'clarinet') {
   const rods = new T.InstancedMesh(geo(T, 'wrod', () => new T.BoxGeometry(0.012, 0.16, 0.012)), M.silverPlate, nKeys); rods.name = 'HW_key_rods';
   const m = new T.Matrix4(); const q = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI / 2);
   for (let i = 0; i < nKeys; i += 1) {
-    const y = spec.len * 0.12 + (i / nKeys) * spec.len * 0.6; const x = (i % 2 ? 0.02 : -0.02) + (spec.double ? -0.07 : 0);
+    const y = spec.len * 0.10 + (i / nKeys) * spec.len * (spec.double ? 0.42 : 0.73); const x = (i % 2 ? 0.02 : -0.02) + (spec.double ? -0.07 : 0);
     keys.setMatrixAt(i, m.compose(new T.Vector3(x, y, spec.r + 0.01), q, new T.Vector3(1, 1, 1)));
     rods.setMatrixAt(i, m.compose(new T.Vector3(x, y - 0.06, spec.r + 0.008), new T.Quaternion(), new T.Vector3(1, 1, 1)));
   }
   g.add(keys, rods);
-  if (spec.reed) g.add(mesh(T, geo(T, 'reed', () => new T.CylinderGeometry(0.02, 0.03, 0.22, 8)), M.woodPlain, spec.double ? 0.07 : 0, spec.len + 0.1, 0, 'BODY_reed'));
+  if (spec.reed) g.add(mesh(T, geo(T, 'reed', () => new T.CylinderGeometry(0.02, 0.03, 0.22, 8)), M.woodPlain, spec.double ? 0.07 : 0, spec.len * (spec.double ? .56 : 1) + 0.1, 0, 'BODY_reed'));
   root.add(g);
-  root.add(tripodBase(T, M, 0, 0, 0.55, 0.7), tube(T, M.chrome, V(0, 0.7, 0), V(0, y0 - 0.02, 0), 0.015), mesh(T, geo(T, 'wpeg', () => new T.CylinderGeometry(0.014, 0.014, 0.4, 8)), M.rubber, 0, y0 + 0.15, 0, 'RIG_peg'));
+  root.add(tripodBase(T, M, 0, 0, 0.55, 0.15), tube(T, M.chrome, V(0, 0.15, 0), V(0, y0 - 0.02, 0), 0.015), mesh(T, geo(T, 'wpeg', () => new T.CylinderGeometry(0.014, 0.014, 0.4, 8)), M.rubber, 0, y0 + 0.15, 0, 'RIG_peg'));
   return finishAsset(T, root, f, { footprint: { w: s.w, d: s.d, h: s.h } });
 }

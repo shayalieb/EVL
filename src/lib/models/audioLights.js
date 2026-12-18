@@ -11,8 +11,8 @@ const fin = (T, root, f, s) => finishAsset(T, root, f, { footprint: { w: s.w, d:
 
 // Microphone bodies, built with the capsule at the origin pointing +z-ish up the local y axis.
 const MICS = {
-  handheld: (T, M) => { const g = new T.Group(); g.add(mesh(T, lathe(T, [[0.025, 0], [0.032, 0.2], [0.04, 0.3]], 14), M.blackHardware, 0, 0, 0, 'MIC_body'), mesh(T, sph(T, 0.058), M.chrome, 0, 0.34, 0, 'MIC_grille'), mesh(T, cyl(T, 0.043, 0.043, 0.03), M.silverPlate, 0, 0.3, 0)); return g; },
-  large: (T, M) => { const g = new T.Group(); g.add(mesh(T, cyl(T, 0.07, 0.07, 0.34, 20), M.silverPlate, 0, 0.2, 0, 'MIC_body'), mesh(T, cyl(T, 0.085, 0.085, 0.16, 20), M.gold, 0, 0.45, 0, 'MIC_grille'), mesh(T, sph(T, 0.085), M.gold, 0, 0.53, 0)); g.add(rot(mesh(T, geo(T, 'shock', () => new T.TorusGeometry(0.13, 0.012, 8, 24)), M.blackHardware, 0, 0.3, 0, 'RIG_shockmount'), Math.PI / 2)); return g; },
+  handheld: (T, M) => { const g = new T.Group(); g.add(mesh(T, lathe(T, [[0.025, 0], [0.032, 0.2], [0.04, 0.3]], 14), M.blackHardware, 0, 0, 0, 'MIC_body'), mesh(T, sph(T, 0.058), M.micGrille, 0, 0.34, 0, 'MIC_grille'), mesh(T, cyl(T, 0.043, 0.043, 0.03), M.silverPlate, 0, 0.3, 0)); return g; },
+  large: (T, M) => { const g = new T.Group(); g.add(mesh(T, cyl(T, 0.07, 0.07, 0.34, 20), M.silverPlate, 0, 0.2, 0, 'MIC_body'), mesh(T, cyl(T, 0.085, 0.085, 0.16, 20), M.micGrille, 0, 0.45, 0, 'MIC_grille'), mesh(T, sph(T, 0.085), M.micGrille, 0, 0.53, 0)); g.add(rot(mesh(T, geo(T, 'shock', () => new T.TorusGeometry(0.13, 0.012, 8, 24)), M.blackHardware, 0, 0.3, 0, 'RIG_shockmount'), Math.PI / 2)); return g; },
   small: (T, M) => { const g = new T.Group(); g.add(mesh(T, cyl(T, 0.022, 0.022, 0.45, 12), M.silverPlate, 0, 0.25, 0, 'MIC_body'), mesh(T, sph(T, 0.025), M.chrome, 0, 0.49, 0, 'MIC_capsule')); return g; },
   stereo: (T, M) => { const g = new T.Group(); g.add(mesh(T, box(T, 1.0, 0.04, 0.06), M.blackHardware, 0, 0.1, 0, 'RIG_bar')); for (const x of [-0.45, 0.45]) { const m = MICS.small(T, M); m.position.set(x, 0.1, 0); m.rotation.z = -Math.sign(x) * 0.5; g.add(m); } return g; },
   shotgun: (T, M) => { const g = new T.Group(); g.add(rot(mesh(T, cyl(T, 0.03, 0.03, 1.3, 14), M.blackHardware, 0, 0.3, 0.55, 'MIC_body'), Math.PI / 2 - 0.2), rot(mesh(T, cyl(T, 0.045, 0.045, 0.2, 14), M.silverPlate, 0, 0.35, 0.0), Math.PI / 2 - 0.2)); return g; },
@@ -24,6 +24,7 @@ function micStand(T, M, { boom = false, h = 4.6, mic = 'handheld', short = false
   const m = MICS[mic](T, M);
   if (boom) { g.add(tube(T, M.chrome, V(0, top, 0.35), V(0, top + 0.4, -1.3), 0.018, 10, 'RIG_boom'), mesh(T, cyl(T, 0.1, 0.1, 0.2, 14), M.blackHardware, 0, top - 0.1, 0.38, 'RIG_counterweight')); m.position.set(0, top + 0.4, -1.3); m.rotation.x = -Math.PI / 2 + 0.5 + micTilt; }
   else { g.add(mesh(T, cyl(T, 0.045, 0.045, 0.12, 12), M.blackHardware, 0, top, 0, 'RIG_clip')); m.position.set(0, top + 0.05, -0.04); m.rotation.x = -0.15 + micTilt; }
+  g.add(tube(T, M.cable, V(0, 0.05, -.12), V(0, top-.1, -.04), .009, 8, 'CABLE_mic'));
   g.add(m, anchor(T, 'MIC_clip', m.position.x, m.position.y + 0.3, m.position.z, { type: 'mic' }), anchor(T, 'CBL_OUT_xlr', 0, 0.05, -0.2, { kind: 'audio' }));
   return g;
 }

@@ -16,7 +16,11 @@ export function singleDrum(T, s, f = 1, kind = 'snare') {
     root.add(anchor(T, 'MIC_clip_snare', 0.5, 2.7, 0.5, { type: 'mic' }));
   } else if (kind === 'tom') {
     const d = shellDrum(T, M, { r: 0.55, depth: 0.55, lugs: 8, shell: M.wrapSparkle, name: 'tom' }); d.position.y = 2.6; d.rotation.x = -0.25;
-    root.add(d, tripodBase(T, M, 0, 0, 0.75, 1.5), tube(T, M.chrome, V(0, 1.5, 0), V(0, 2.3, 0), 0.025));
+    if (s.iconId === 'tom-pair') {
+      d.position.x=-.58; const second=d.clone();second.position.x=.58;root.add(second);
+      root.add(tube(T,M.chrome,V(-.58,2.32,0),V(.58,2.32,0),.035,12,'RIG_tom_crossbar'));
+    }
+    root.add(d, tripodBase(T, M, 0, 0, 0.75, 1.5), tube(T, M.chrome, V(0, 1.5, 0), V(0, 2.35, 0), 0.025));
   } else if (kind === 'floor') {
     const d = shellDrum(T, M, { r: 0.75, depth: 0.9, lugs: 10, shell: M.wrapSparkle, name: 'floor_tom' }); d.position.y = 1.5; root.add(d);
     for (let i = 0; i < 3; i += 1) { const a = (i / 3) * Math.PI * 2 + 0.5; root.add(tube(T, M.chrome, V(Math.cos(a) * 0.7, 1.4, Math.sin(a) * 0.7), V(Math.cos(a) * 0.72, 0.05, Math.sin(a) * 0.72), 0.02)); }
@@ -45,25 +49,27 @@ export function congaModel(T, s, f = 1, { pair = false } = {}) {
   };
   const fixRot = (grp) => grp;
   if (pair) {
-    root.add(fixRot(drum(-0.45, 0.42, 1.0, 'conga_high', M.wrapSparkle)), fixRot(drum(0.45, 0.46, 1.05, 'conga_low', M.wrapSparkle)));
+    root.add(fixRot(drum(-0.55, 0.46, 2.35, 'conga_high', M.wrapSparkle)), fixRot(drum(0.55, 0.51, 2.35, 'conga_low', M.wrapSparkle)));
     for (const x of [-0.9, 0, 0.9]) for (const z of [-0.4, 0.4]) root.add(tube(T, M.blackHardware, V(x, 1.2, z * 0.6), V(x * 1.1, 0.05, z), 0.02));
     root.add(tube(T, M.blackHardware, V(-0.9, 1.2, 0), V(0.9, 1.2, 0), 0.025));
   } else {
-    root.add(drum(-0.5, 0.4, 1.0, 'conga_1', M.wrapSparkle), drum(0.5, 0.45, 1.05, 'conga_2', M.wrapSparkle));
+    const goblet = mesh(T,lathe(T,[[.28,0],[.23,.4],[.22,.65],[.36,1.0],[.43,1.25]],40),M.silverPlate,0,0,0,'BODY_goblet');
+    root.add(goblet,tilt(mesh(T,new T.CircleGeometry(.43,40),M.drumHead,0,1.25,0,'HEAD_skin'),'x',-Math.PI/2));
   }
   return fin(T, root, f, s);
 }
 export function bongoModel(T, s, f = 1) {
   const M = MATS(T); const root = new T.Group(); root.name = s.iconId || 'bongos';
-  for (const [x, r, n] of [[-0.3, 0.28, 'small'], [0.3, 0.34, 'large']]) {
-    const g = new T.Group(); g.name = `bongo_${n}`; g.position.set(x, 1.7, 0);
-    g.add(mesh(T, lathe(T, [[r * 0.8, 0], [r * 0.9, 0.3], [r, 0.7]], 24), M.woodMaple, 0, -0.7, 0, 'BODY_shell'));
+  const timbales=s.iconId==='timbales';
+  for (const [x,r,n] of timbales ? [[-.55,.53,'small'],[.55,.58,'large']] : [[-.3,.28,'small'],[.3,.34,'large']]) {
+    const g = new T.Group(); g.name = `bongo_${n}`; g.position.set(x, timbales?3.1:2.8, 0);
+    g.add(mesh(T, lathe(T, [[r * 0.8, 0], [r * 0.9, 0.3], [r, 0.7]], 24), timbales?M.chrome:M.woodMaple, 0, -0.7, 0, 'BODY_shell'));
     g.add(tilt(mesh(T, geo(T, `bh${r}`, () => new T.CircleGeometry(r * 0.96, 24)), M.drumHead, 0, 0.005, 0, 'HEAD_skin'), -Math.PI / 2));
     g.add(tilt(mesh(T, geo(T, `br${r}`, () => new T.TorusGeometry(r, 0.02, 8, 28)), M.chrome, 0, 0.01, 0, 'HW_rim'), Math.PI / 2));
     root.add(g);
   }
-  root.add(mesh(T, box(T, 0.1, 0.1, 0.1), M.woodDark, 0, 1.5, 0, 'BODY_bridge'));
-  root.add(tripodBase(T, M, 0, 0, 0.8, 1.2), tube(T, M.chrome, V(0, 1.2, 0), V(0, 1.45, 0), 0.025));
+  root.add(mesh(T, box(T, 0.1, 0.1, 0.1), M.woodDark, 0, timbales?2.65:2.35, 0, 'BODY_bridge'));
+  root.add(tripodBase(T, M, 0, 0, 0.8, 1.2), tube(T, M.chrome, V(0, 1.2, 0), V(0, timbales?2.65:2.35, 0), 0.025));
   return fin(T, root, f, s);
 }
 export function timpaniModel(T, s, f = 1) {

@@ -58,21 +58,38 @@ export function ampModel(T, s, f = 1, kind = 'combo') {
   const M = MATS(T);
   const root = new T.Group(); root.name = s.iconId || 'amp';
   const tolex = /tweed/.test(s.iconId || '') ? M.tolexTweed : M.tolex;
+  const id = s.iconId || '';
   let nominalW = 2;
   if (kind === 'combo') {
-    const w = 2.0; const h = 1.65; const d = 0.95;
+    const [w,h,d] = /mini|practice/.test(id) ? [1.25,1.15,.65]
+      : /1x15/.test(id) ? [1.8,2.1,1.25]
+        : /2x12|twin|dual|tweed-large/.test(id) ? [2.4,1.85,.98]
+          : /bass-combo/.test(id) ? [1.9,1.9,1.2] : [2,1.65,.95];
+    nominalW = w;
     const g = cabinetShell(T, M, { w, h, d, name: 'combo', tolex });
     // control strip across the top front, grille below
     g.add(mesh(T, box(T, w - 0.1, 0.22, 0.02), M.aluminium, 0, h - 0.2, d / 2 + 0.01, 'BODY_panel'));
     const kn = new T.InstancedMesh(geo(T, 'amp_knob', () => new T.CylinderGeometry(0.04, 0.045, 0.06, 14)), M.knob, 7); kn.name = 'CTRL_knobs';
     const m = new T.Matrix4(); const q = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI / 2);
-    for (let i = 0; i < 7; i += 1) kn.setMatrixAt(i, m.compose(new T.Vector3(-0.7 + i * 0.23, h - 0.2, d / 2 + 0.05), q, new T.Vector3(1, 1, 1)));
-    g.add(kn, mesh(T, geo(T, 'jewel', () => new T.SphereGeometry(0.03, 10, 8)), M.jewel, 0.85, h - 0.2, d / 2 + 0.04, 'CTRL_jewel_lamp'));
+    for (let i = 0; i < 7; i += 1) kn.setMatrixAt(i, m.compose(new T.Vector3(-w*.36 + i * w*.115, h - 0.2, d / 2 + 0.05), q, new T.Vector3(1, 1, 1)));
+    g.add(kn, mesh(T, geo(T, 'jewel', () => new T.SphereGeometry(0.03, 10, 8)), M.jewel, w*.43, h - 0.2, d / 2 + 0.04, 'CTRL_jewel_lamp'));
     g.add(grille(T, M, { w: w - 0.2, h: h - 0.6, z: d / 2 + 0.012, y: (h - 0.45) / 2 }), logoPlate(T, M, 0, 0.18, d / 2 + 0.03));
     g.add(anchor(T, 'CBL_IN_instrument', -0.8, h - 0.2, d / 2 + 0.06, { kind: 'instrument' }), anchor(T, 'PWR_IN', 0.7, 0.3, -d / 2 - 0.02, { kind: 'power' }));
+    if (/combo-on-stand/.test(id)) {
+      g.position.y = .75;
+      g.rotation.x = -.12;
+      for (const x of [-w*.37,w*.37]) {
+        root.add(tube(T,M.blackHardware,[x,.05,-.65],[x,.72,.28],.035,12,'RIG_amp_stand'));
+        root.add(tube(T,M.blackHardware,[x,.05,.65],[x,.82,-.28],.035,12,'RIG_amp_stand'));
+        root.add(tube(T,M.rubber,[x,.72,.28],[x,.82,-.28],.035,12,'RIG_amp_cradle'));
+      }
+    }
     root.add(g);
   } else if (kind === 'cab4x12') {
-    nominalW = 2.5; root.add(speakerCab(T, M, { w: 2.5, h: 2.5, d: 1.2, name: 'cab_4x12', tolex }));
+    const [w,h,d] = /1x12/.test(id) ? [1.55,1.45,.95] : [2.5,2.5,1.2];
+    nominalW = w;
+    const rows = /quad/.test(id) ? 2 : 1;
+    for(let i=0;i<rows;i++) { const cab=speakerCab(T,M,{w,h,d,name:'cab_4x12',tolex});cab.position.y=i*h;root.add(cab); }
   } else if (kind === 'stack') {
     nominalW = 2.5;
     root.add(speakerCab(T, M, { w: 2.5, h: 2.5, d: 1.2, name: 'cab_4x12', tolex }));
@@ -82,9 +99,11 @@ export function ampModel(T, s, f = 1, kind = 'combo') {
   } else if (kind === 'bass') {
     nominalW = 1.9; root.add(speakerCab(T, M, { w: 1.9, h: 2.3, d: 1.4, name: 'cab_bass', tolex }));
   } else if (kind === 'bassCab2x10') {
-    nominalW = 2.0; root.add(speakerCab(T, M, { w: 2.0, h: 1.7, d: 1.2, name: 'cab_2x10', tolex }));
+    const h = /4x10/.test(id) ? 2.4 : 1.7;
+    nominalW = 2.0; root.add(speakerCab(T, M, { w: 2.0, h, d: 1.2, name: 'cab_bass', tolex }));
+    if (/pair/.test(id)) {const cab=speakerCab(T,M,{w:2,h,d:1.2,name:'cab_2x12_second',tolex});cab.position.y=h;root.add(cab);}
   }
-  const fit = Math.min(1.4, Math.max(0.7, (s.w || nominalW) / nominalW));
+  const fit = Math.min(1.1, Math.max(0.9, (s.w || nominalW) / nominalW));
   return finishAsset(T, root, f, { footprint: { w: s.w, d: s.d, h: s.h }, fit });
 }
 
@@ -125,9 +144,16 @@ export function boomStandModel(T, s, f = 1, { short = false } = {}) {
   const boomEnd = V(0, top + 0.55, -1.4);
   root.add(tube(T, M.chrome, V(0, top, 0.35), boomEnd, 0.018, 10, 'RIG_boom'));
   root.add(mesh(T, geo(T, 'weight', () => new T.CylinderGeometry(0.1, 0.1, 0.2, 14)), M.blackHardware, 0, top - 0.12, 0.38, 'RIG_counterweight'));
-  const mic = mesh(T, geo(T, 'micbody', () => new T.CylinderGeometry(0.055, 0.045, 0.45, 14)), M.blackHardware, 0, boomEnd[1] - 0.1, boomEnd[2] - 0.05, 'MIC_body'); mic.rotation.x = -Math.PI / 2 + 0.5; root.add(mic);
-  root.add(mesh(T, geo(T, 'micgrille', () => new T.SphereGeometry(0.07, 14, 10)), M.chrome, 0, boomEnd[1] - 0.2, boomEnd[2] - 0.22, 'MIC_grille'));
-  root.add(anchor(T, 'MIC_clip', 0, boomEnd[1] - 0.15, boomEnd[2] - 0.1, { type: 'mic' }), anchor(T, 'CBL_OUT_xlr', 0, 0.05, -0.2, { kind: 'audio' }));
+  const axis = new T.Vector3(0, .24, -.97);
+  const clip = new T.Vector3(...boomEnd);
+  const back = clip.clone().addScaledVector(axis,-.12);
+  const front = clip.clone().addScaledVector(axis,.27);
+  root.add(tube(T,M.blackHardware,back.toArray(),front.toArray(),.034,16,'MIC_body'));
+  root.add(mesh(T,geo(T,'micgrille',()=>new T.SphereGeometry(.059,24,16)),M.micGrille,...front.toArray(),'MIC_grille'));
+  root.add(mesh(T,geo(T,'boomClip',()=>new T.SphereGeometry(.047,12,8)),M.rubber,...clip.toArray(),'RIG_clip'));
+  root.add(tube(T,M.cable,[0,.05,-.04],[0,top,-.04],.009,8,'CABLE_mic'));
+  root.add(tube(T,M.cable,[0,top,-.04],back.toArray(),.009,8,'CABLE_boom'));
+  root.add(anchor(T,'MIC_clip',...clip.toArray(),{type:'mic'}),anchor(T,'CBL_OUT_xlr',0,.05,-.2,{kind:'audio'}));
   return finishAsset(T, root, f, { footprint: { w: s.w, d: s.d, h: s.h } });
 }
 

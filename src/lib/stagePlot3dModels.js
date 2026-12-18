@@ -9,6 +9,7 @@ import { trussLayout } from './stagePlotTruss.js';
 import { HANG_ITEMS } from './stagePlotHangs.js';
 import { micModel, consoleModel, djModel, laptopModel, lightModel, podiumModel, drapeModel, cableRampModel, powerModel } from './models/audioLights.js';
 import { propModel } from './models/props.js';
+import { catalogEquipment } from './models/catalogEquipment.js';
 import { riserModel, stepsModel, rampModel, barricadeModel, choirRiserModel, chairModel, stoolModel, benchModel, lecternModel, stageBoxModel } from './models/staging.js';
 import { singleDrum, hiHatModel, cymbalStandModel, throneModel, congaModel, bongoModel, timpaniModel, cajonModel, djembeModel, tambourineModel, malletModel } from './models/percussion.js';
 import { keyboardModel, pianoModel, organModel, accordionModel } from './models/keys.js';
@@ -378,8 +379,8 @@ const guitarType = (id = '') => {
   if (/mandolin/.test(id)) return 'mandolin';
   if (/ukulele/.test(id)) return 'uke';
   if (/classical/.test(id)) return 'classical';
-  if (/acoustic|dread|12-string|parlor|archtop/.test(id)) return 'acoustic';
   if (/bass/.test(id)) return 'bass';
+  if (/acoustic|dread|12-string|parlor|archtop/.test(id)) return 'acoustic';
   if (/lp|gold-top|sg|semi-hollow/.test(id)) return 'lp';
   if (/tele|offset|baritone/.test(id)) return 'tele';
   return 'strat';
@@ -396,7 +397,7 @@ const matchers = [
     k.box(0.6, 0.7, 0.2, C.ink, 0, 0, 0.6);
     k.box(0.65, 0.16, 0.5, C.ink, 1.55, 2.45, -0.4);
     k.group.add(throneModel(k.T, { w: 1.3, d: 1.3, h: 2 }, k.f));
-  }], [/^(snare-drum|concert-snare|field-snare)$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'snare'))], [/^(tom-drum|rack-tom|tom-pair)$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'tom'))], [/^floor-tom$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'floor'))], [/^(kick-drum|marching-bass-drum)$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'kick'))], [/^hi-hat$/, (k, s) => k.group.add(hiHatModel(k.T, s, k.f))], [/^(cymbal-stand|cymbal-.*|gong|tam-tam)$/, (k, s) => k.group.add(cymbalStandModel(k.T, s, k.f, { r: /ride/.test(s.iconId) ? 0.9 : 0.75 }))],
+  }], [/^(snare-drum|concert-snare|field-snare)$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'snare'))], [/^(tom-drum|rack-tom|tom-pair)$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'tom'))], [/^floor-tom$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'floor'))], [/^(kick-drum|marching-bass-drum)$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'kick'))], [/^hi-hat$/, (k, s) => k.group.add(hiHatModel(k.T, s, k.f))], [/^(cymbal-stand|cymbal-.*|gong|tam-tam)$/, (k, s) => k.group.add(cymbalStandModel(k.T, s, k.f, { r: /ride/.test(s.iconId) ? 0.9 : /splash/.test(s.iconId) ? 0.42 : 0.75 }))],
   [/^drum-throne$/, (k, s) => k.group.add(throneModel(k.T, s, k.f))], [/^(congas|darbuka|doumbek)$/, (k, s) => k.group.add(congaModel(k.T, s, k.f, { pair: s.iconId === 'congas' }))], [/^(bongos|timbales)$/, (k, s) => k.group.add(bongoModel(k.T, s, k.f))], [/^timpani$/, (k, s) => k.group.add(timpaniModel(k.T, s, k.f))], [/^(cajon|box-drum)$/, (k, s) => k.group.add(cajonModel(k.T, s, k.f))], [/^(djembe|barrel-drum|frame-drum|bodhran|handpan|steel-pan)$/, (k, s) => k.group.add(djembeModel(k.T, s, k.f))], [/^(percussion|tambourine|pandeiro)$/, (k, s) => k.group.add(tambourineModel(k.T, s, k.f))],
   [/^(vibraphone|marimba|marimba-bass|xylophone|glockenspiel|tubular-bells)$/, (k, s) => k.group.add(malletModel(k.T, s, k.f, { bars: /xylo|glock/.test(s.iconId) ? 24 : 30, w: /xylo|glock/.test(s.iconId) ? 3.6 : 4.6, wood: !/vibra|glock|tubular/.test(s.iconId), tubes: !/glock/.test(s.iconId) }))],
   [/^drum-fill$/, SHEET.wedge], [/^monitor-wedge$/, SHEET.wedge],
@@ -441,9 +442,12 @@ const productionModelIds = Object.fromEntries(PRODUCTION_ICONS.map(({ id, modelI
 export function buildInstrumentModel(T, item, perFoot) {
   const modelId = productionModelIds[item.iconId];
   if (modelId && modelId !== item.iconId) item = { ...item, iconId: modelId };
+  const dimensions = { iconId: item.iconId, w: item.width / perFoot, d: item.depth / perFoot, h: item.height / perFoot };
+  const catalogModel = catalogEquipment(T, dimensions, perFoot);
+  if (catalogModel) return catalogModel;
   const direct = matchers.find(([pattern]) => pattern.test(item.iconId || ''));
   if (!direct) {
-    const prop = propModel(T, { iconId: item.iconId, w: item.width / perFoot, d: item.depth / perFoot, h: item.height / perFoot }, perFoot);
+    const prop = propModel(T, dimensions, perFoot);
     if (prop) return prop;
   }
   const resolvedId = direct ? item.iconId : sheetAlias(item.iconId || '');

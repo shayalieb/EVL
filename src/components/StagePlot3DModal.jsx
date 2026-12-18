@@ -58,9 +58,10 @@ function fauxScreenTexture(THREE, { content, text, aspect }) {
 // An orbitable 3D view of one page: the stage deck and its shape, raised levels, every placed item as a small 3D model of the
 // instrument or gear, and the audience seating. It reads the saved scene, so it is always the plot as drawn.
 async function mountScene(container, scene, handle, isCancelled) {
-  const [THREE, { OrbitControls }] = await Promise.all([
+  const [THREE, { OrbitControls }, { RoomEnvironment }] = await Promise.all([
     import('three'),
     import('three/addons/controls/OrbitControls.js'),
+    import('three/addons/environments/RoomEnvironment.js'),
   ]);
   if (isCancelled() || !container.isConnected) return;
 
@@ -79,6 +80,14 @@ async function mountScene(container, scene, handle, isCancelled) {
 
   const world = new THREE.Scene();
   world.background = new THREE.Color('#f8fafc');
+  // A neutral studio environment gives metal, lacquer, cymbals and chrome realistic reflections.
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const room = new RoomEnvironment();
+  const environment = pmrem.fromScene(room, 0.04);
+  world.environment = environment.texture;
+  world.environmentIntensity = 0.8;
+  room.dispose();
+  pmrem.dispose();
   world.add(new THREE.HemisphereLight('#ffffff', '#a0a5b0', 1.2));
   const sun = new THREE.DirectionalLight('#ffffff', 1.4);
   sun.position.set(-model.width * 0.5, model.width * 1.3, model.depth * 1.5);
@@ -87,6 +96,9 @@ async function mountScene(container, scene, handle, isCancelled) {
   sun.shadow.normalBias = 0.035 * model.perFoot;
   sun.shadow.bias = -0.00005;
   world.add(sun, sun.target);
+  const fill = new THREE.DirectionalLight('#dce9ff', .5);
+  fill.position.set(model.width, model.width*.6, -model.depth);
+  world.add(fill);
 
   const stageBox = (w, d, h, x, z, base, color, opacity = 1) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, transparent: opacity < 1, opacity, roughness: 0.8 }));
@@ -273,6 +285,7 @@ async function mountScene(container, scene, handle, isCancelled) {
     window.removeEventListener('resize', onResize);
     observer?.disconnect();
     controls.dispose();
+    environment.dispose();
     textures.forEach((texture) => texture.dispose());
     world.traverse((object) => { object.geometry?.dispose?.(); const material = object.material; if (Array.isArray(material)) material.forEach((m) => m.dispose?.()); else material?.dispose?.(); });
     renderer.dispose();
