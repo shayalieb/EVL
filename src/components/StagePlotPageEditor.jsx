@@ -10,7 +10,11 @@ import StageDefinitionPanel from './StageDefinitionPanel';
 import StageSetupCard from './StageSetupCard';
 import StageLayoutsModal from './StageLayoutsModal';
 import StagePlotPaModal from './StagePlotPaModal';
+import StagePlotLedModal from './StagePlotLedModal';
+import StagePlotTrussModal from './StagePlotTrussModal';
 import { normalizePa, paLabel, paLayout, paPlacement } from '../lib/stagePlotPa';
+import { ledLabel, ledPlacement, ledSpec, normalizeLed } from '../lib/stagePlotLed';
+import { normalizeTruss, trussLabel, trussLayout, trussPlacement } from '../lib/stagePlotTruss';
 import { layoutForStage } from '../lib/stagePlotLayouts';
 import { useToast } from './ui/Toast';
 import { stagePixelGeometry, stageDefinition } from '../lib/canvasEngine/stageGeometry';
@@ -116,6 +120,10 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
   const [layoutsOpen, setLayoutsOpen] = useState(false);
   const [paOpen, setPaOpen] = useState(false);
   const [paEditId, setPaEditId] = useState(null);
+  const [ledOpen, setLedOpen] = useState(false);
+  const [ledEditId, setLedEditId] = useState(null);
+  const [trussOpen, setTrussOpen] = useState(false);
+  const [trussEditId, setTrussEditId] = useState(null);
   const [focusCanvasHeight, setFocusCanvasHeight] = useState(STAGE_HEIGHT);
   const [fitCanvasHeight, setFitCanvasHeight] = useState(STAGE_HEIGHT);
   const focusModeRef = useRef(false);
@@ -379,8 +387,33 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
     setTimeout(() => canvasApiRef.current?.fitToContent?.(), 150);
   }
 
+  const unitFeet = () => (scene.unit === 'm' ? 1 / 3.28084 : scene.unit === 'in' ? 12 : 1);
+  const roundTo = (value) => Math.round(value * 100) / 100;
+
+  function handleApplyLed(config) {
+    if (ledEditId) {
+      const spec = ledSpec(config);
+      apply((s) => ({ ...s, elements: s.elements.map((element) => (element.id === ledEditId ? { ...element, led: spec.cfg, label: ledLabel(config), realWidth: roundTo(spec.widthFt * unitFeet()), realDepth: roundTo(spec.depthFt * unitFeet()) } : element)) }));
+      return;
+    }
+    const layerId = scene.layers.find((l) => !l.locked)?.id || scene.layers[0]?.id;
+    const elements = ledPlacement(config, { stage: stagePixelGeometry(scene), unit: scene.unit, layerId });
+    apply((s) => ({ ...s, elements: [...s.elements, ...elements] }));
+  }
+
+  function handleApplyTruss(config) {
+    if (trussEditId) {
+      const layout = trussLayout(config);
+      apply((s) => ({ ...s, elements: s.elements.map((element) => (element.id === trussEditId ? { ...element, truss: layout.cfg, label: trussLabel(config), realWidth: roundTo(layout.width * unitFeet()), realDepth: roundTo(layout.depth * unitFeet()) } : element)) }));
+      return;
+    }
+    const layerId = scene.layers.find((l) => !l.locked)?.id || scene.layers[0]?.id;
+    const elements = trussPlacement(config, { stage: stagePixelGeometry(scene), unit: scene.unit, layerId });
+    apply((s) => ({ ...s, elements: [...s.elements, ...elements] }));
+  }
+
   function resizeSelected(rawSize) {
-    const size = Math.max(20, Math.min(600, Number(rawSize) || ICON_SIZE));
+    const size = Math.max(8, Math.min(600, Number(rawSize) || ICON_SIZE));
     const ids = multiSelectedIds.size > 0 ? multiSelectedIds : new Set(selectedElementId ? [selectedElementId] : []);
     if (!ids.size) return;
     apply((s) => ({
@@ -389,6 +422,11 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
         if (!ids.has(element.id)) return element;
         const isLinear = !!STAGE_PLOT_ICONS[element.iconId]?.linearKind;
         if (isLinear) return { ...element, width: size, scaleX: 1, scaleY: 1 };
+        if (element.realWidth) {
+          const ratio = (element.realDepth || element.realWidth) / element.realWidth;
+          const realWidth = Math.round((size / scene.scalePxPerUnit) * 1000) / 1000;
+          return { ...element, realWidth, realDepth: Math.round(realWidth * ratio * 1000) / 1000, width: size, height: size * ratio, scaleX: 1, scaleY: 1 };
+        }
         const currentWidth = Math.max(20, element.width || ICON_SIZE * (element.scaleX || 1));
         const currentHeight = Math.max(20, element.height || ICON_SIZE * (element.scaleY || 1));
         return { ...element, width: size, height: size * (currentHeight / currentWidth), scaleX: 1, scaleY: 1 };
@@ -607,6 +645,12 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
         <button type="button" onClick={() => { setPaEditId(null); setPaOpen(true); }} data-testid="stageplot-pa-button" title="Add a ground stack or flown PA system, with the boxes and subs you choose" className={`${toolbarButtonClass} font-semibold`}>
           PA system
         </button>
+        <button type="button" onClick={() => { setLedEditId(null); setLedOpen(true); }} data-testid="stageplot-led-button" title="Add an LED video wall: panels, pitch, size, mounting, resolution and power" className={`${toolbarButtonClass} font-semibold`}>
+          LED screen
+        </button>
+        <button type="button" onClick={() => { setTrussEditId(null); setTrussOpen(true); }} data-testid="stageplot-truss-button" title="Add a truss structure: span, goalpost, roof, frame, ladder or ring" className={`${toolbarButtonClass} font-semibold`}>
+          Truss
+        </button>
         <button
           type="button"
           onClick={() => setFocusMode((on) => !on)}
@@ -753,6 +797,21 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
         hasSystem={scene.elements.some((e) => e.iconId === 'pa-ground-stack' || e.iconId === 'pa-flown-array')}
       />
 
+      <StagePlotLedModal
+        open={ledOpen}
+        onClose={() => setLedOpen(false)}
+        onApply={handleApplyLed}
+        editing={!!ledEditId}
+        initial={ledEditId ? normalizeLed(scene.elements.find((e) => e.id === ledEditId)?.led) : null}
+      />
+      <StagePlotTrussModal
+        open={trussOpen}
+        onClose={() => setTrussOpen(false)}
+        onApply={handleApplyTruss}
+        editing={!!trussEditId}
+        initial={trussEditId ? normalizeTruss(scene.elements.find((e) => e.id === trussEditId)?.truss) : null}
+      />
+
       <StageLayoutsModal
         open={layoutsOpen}
         onClose={() => setLayoutsOpen(false)}
@@ -809,14 +868,24 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
                   Edit PA system…
                 </button>
               )}
+              {multiSelectedIds.size <= 1 && scene.elements.find((e) => e.id === selectedElementId)?.iconId === 'led-wall' && (
+                <button type="button" onClick={() => { setLedEditId(selectedElementId); setLedOpen(true); }} data-testid="stageplot-led-edit-button" className="mb-2 w-full rounded-lg border border-indigo-300 px-3 py-1.5 text-xs font-semibold text-indigo-600 hover:bg-indigo-50">
+                  Edit LED screen…
+                </button>
+              )}
+              {multiSelectedIds.size <= 1 && scene.elements.find((e) => e.id === selectedElementId)?.iconId === 'truss-structure' && (
+                <button type="button" onClick={() => { setTrussEditId(selectedElementId); setTrussOpen(true); }} data-testid="stageplot-truss-edit-button" className="mb-2 w-full rounded-lg border border-indigo-300 px-3 py-1.5 text-xs font-semibold text-indigo-600 hover:bg-indigo-50">
+                  Edit truss…
+                </button>
+              )}
               <label className="block text-[11px] text-slate-400 mb-1">
                 {selectedElementId && STAGE_PLOT_ICONS[scene.elements.find((e) => e.id === selectedElementId)?.iconId]?.linearKind ? 'Length' : 'Size'} (px)
               </label>
               <input
                 type="number"
-                min="20"
+                min="8"
                 max="600"
-                value={Math.round(scene.elements.find((e) => e.id === selectedElementId)?.width || ICON_SIZE * (scene.elements.find((e) => e.id === selectedElementId)?.scaleX || 1))}
+                value={Math.round((scene.elements.find((e) => e.id === selectedElementId)?.realWidth ? scene.elements.find((e) => e.id === selectedElementId).realWidth * scene.scalePxPerUnit : 0) || scene.elements.find((e) => e.id === selectedElementId)?.width || ICON_SIZE * (scene.elements.find((e) => e.id === selectedElementId)?.scaleX || 1))}
                 onChange={(e) => resizeSelected(e.target.value)}
                 data-testid="stageplot-selected-size-input"
                 className="w-full px-2 py-1 rounded border border-slate-300 text-sm"

@@ -4,6 +4,7 @@ import { gridLinePositions, snapPointToGrid } from './measurement';
 import { computeDragSnap, SNAP_THRESHOLD_PX } from './alignment';
 import { useSvgImage, useCanvasImage, preloadIconRegistry } from './useSvgImage';
 import { stagePlotNotesToPlainText } from '../stagePlotNotes';
+import { defaultRealSize } from './iconSizes';
 import { stagePixelGeometry, stageOutlinePoints, thrustRectPx } from './stageGeometry';
 import { zoneLocalOutline, zoneCentre } from './zoneShapes';
 import { seatingLayout, sectionCapacity } from './seating';
@@ -131,8 +132,8 @@ function ElementShape({ element, icon, number, isSelected, isMultiSelected, onSe
   // Older scenes stored size as Group scale factors. New edits store actual
   // dimensions so an icon is rendered at its final resolution instead of
   // stretching a fixed 56px bitmap (which made SVG strokes look heavier).
-  const renderedWidth = isLinear ? null : Math.max(20, element.realWidth ? element.realWidth * unitScale : element.width || ICON_SIZE * (element.scaleX || 1));
-  const renderedHeight = isLinear ? null : Math.max(20, element.realDepth ? element.realDepth * unitScale : element.height || ICON_SIZE * (element.scaleY || 1));
+  const renderedWidth = isLinear ? null : Math.max(element.realWidth ? 8 : 20, element.realWidth ? element.realWidth * unitScale : element.width || ICON_SIZE * (element.scaleX || 1));
+  const renderedHeight = isLinear ? null : Math.max(element.realDepth ? 8 : 20, element.realDepth ? element.realDepth * unitScale : element.height || ICON_SIZE * (element.scaleY || 1));
   const image = useSvgImage(icon?.svg, renderedWidth, renderedHeight);
   // Icon, label, and number badge all live inside one draggable/transformable
   // Group instead of as separate top-level siblings — Konva moves/transforms
@@ -723,6 +724,7 @@ const CanvasStage = forwardRef(function CanvasStage({
       layerId: scene.layers.find((l) => !l.locked)?.id || scene.layers[0]?.id,
       iconId, x, y, rotation: 0, scaleX: 1, scaleY: 1, label,
       ...(iconRegistry?.[iconId]?.linearKind ? { width: LINEAR_DEFAULT_WIDTH } : {}),
+      ...defaultRealSize(iconRegistry?.[iconId], scene.unit),
     };
     onMutate((s) => ({ ...s, elements: [...s.elements, element] }));
     onElementAdded?.(element);
@@ -828,6 +830,7 @@ const CanvasStage = forwardRef(function CanvasStage({
         layerId: scene.layers.find((l) => !l.locked)?.id || scene.layers[0]?.id,
         iconId: pendingIconId, x, y, rotation: 0, scaleX: 1, scaleY: 1, label,
         ...(iconRegistry?.[pendingIconId]?.linearKind ? { width: LINEAR_DEFAULT_WIDTH } : {}),
+        ...defaultRealSize(iconRegistry?.[pendingIconId], scene.unit),
       };
       onMutate((s) => ({ ...s, elements: [...s.elements, element] }));
       onElementAdded?.(element);
@@ -1278,10 +1281,11 @@ const CanvasStage = forwardRef(function CanvasStage({
                 }));
                 return;
               }
-              const baseWidth = Math.max(20, selectedElement?.width || ICON_SIZE * (selectedElement?.scaleX || 1));
-              const baseHeight = Math.max(20, selectedElement?.height || ICON_SIZE * (selectedElement?.scaleY || 1));
-              const nextWidth = Math.max(20, baseWidth * node.scaleX());
-              const nextHeight = Math.max(20, baseHeight * node.scaleY());
+              const minSize = selectedElement?.realWidth ? 8 : 20;
+              const baseWidth = Math.max(minSize, selectedElement?.realWidth ? selectedElement.realWidth * scene.scalePxPerUnit : selectedElement?.width || ICON_SIZE * (selectedElement?.scaleX || 1));
+              const baseHeight = Math.max(minSize, selectedElement?.realDepth ? selectedElement.realDepth * scene.scalePxPerUnit : selectedElement?.height || ICON_SIZE * (selectedElement?.scaleY || 1));
+              const nextWidth = Math.max(minSize, baseWidth * node.scaleX());
+              const nextHeight = Math.max(minSize, baseHeight * node.scaleY());
               node.scaleX(1);
               node.scaleY(1);
               onMutate((s) => ({
@@ -1289,7 +1293,7 @@ const CanvasStage = forwardRef(function CanvasStage({
                 elements: s.elements.map((e) => (e.id === selectedElementId
                   ? {
                     ...e, x: node.x(), y: node.y(), rotation: node.rotation(), width: nextWidth, height: nextHeight, scaleX: 1, scaleY: 1,
-                    ...(e.iconId === 'riser' ? { realWidth: nextWidth / scene.scalePxPerUnit, realDepth: nextHeight / scene.scalePxPerUnit } : {}),
+                    ...(e.iconId === 'riser' || e.realWidth ? { realWidth: nextWidth / scene.scalePxPerUnit, realDepth: nextHeight / scene.scalePxPerUnit } : {}),
                   }
                   : e)),
               }));

@@ -1123,6 +1123,58 @@ test.describe('PA systems', () => {
   });
 });
 
+test.describe('LED screens, trusses and small gear', () => {
+  test('an LED screen and a truss are built from their dialogs, with the real-world numbers worked out', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+
+    await page.getByTestId('stageplot-led-button').click();
+    await page.getByTestId('led-pitch-select').selectOption('2.6');
+    await page.getByTestId('led-cols-input').fill('8');
+    await page.getByTestId('led-rows-input').fill('5');
+    await expect(page.getByTestId('led-spec-resolution')).toContainText('1536 × 960');
+    await expect(page.getByTestId('led-spec-panels')).toContainText('40');
+    await expect(page.getByTestId('led-spec-hoists')).toBeVisible();
+    await page.getByTestId('led-mount-ground').click();
+    await expect(page.getByTestId('led-spec-hoists')).toHaveCount(0);
+    await page.getByTestId('led-content-text-input').fill('HEADLINER');
+    await page.getByTestId('led-apply-button').click();
+    await expect.poll(async () => (await getPlot(page, eventId)).pages[0].scene.elements?.length ?? 0).toBe(1);
+    const led = (await getPlot(page, eventId)).pages[0].scene.elements[0];
+    expect(led).toMatchObject({ iconId: 'led-wall', led: { pitch: 2.6, cols: 8, rows: 5, mount: 'ground', contentText: 'HEADLINER' } });
+    expect(led.realWidth).toBeGreaterThan(13);
+
+    await page.getByTestId('stageplot-truss-button').click();
+    await page.getByTestId('truss-preset-dj').click();
+    await expect(page.getByTestId('truss-bom-bases')).toHaveText('2');
+    await expect(page.getByTestId('truss-bom-corners')).toHaveText('2');
+    await page.getByTestId('truss-structure-roof').click();
+    await expect(page.getByTestId('truss-bom-bases')).toHaveText('4');
+    await page.getByTestId('truss-structure-span').click();
+    await expect(page.getByTestId('truss-bom-hoists')).toContainText('1-ton');
+    await page.getByTestId('truss-apply-button').click();
+    await expect.poll(async () => (await getPlot(page, eventId)).pages[0].scene.elements?.length ?? 0).toBe(2);
+    const truss = (await getPlot(page, eventId)).pages[0].scene.elements.find((e) => e.iconId === 'truss-structure');
+    expect(truss.truss).toMatchObject({ structure: 'span', trussType: 'tri12' });
+
+    await page.getByTestId('stageplot-3d-button').click();
+    await expect(page.getByTestId('stageplot-3d-canvas')).toBeVisible({ timeout: 15000 });
+  });
+
+  test('a DI box is placed at about 8 inches, not at the default icon size', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await page.getByTestId('stageplot-icon-di-box').click();
+    await page.locator('canvas').last().click({ position: { x: 300, y: 180 } });
+    await expect.poll(async () => (await getPlot(page, eventId)).pages[0].scene.elements?.[0]?.realWidth ?? 0).toBeGreaterThan(0);
+    const di = (await getPlot(page, eventId)).pages[0].scene.elements[0];
+    expect(di.realWidth).toBeLessThan(1);
+    expect(di.realDepth).toBeLessThan(0.6);
+  });
+});
+
 test.describe('3D view', () => {
   test('opens an orbitable 3D view of the saved page and switches camera views', async ({ page }) => {
     await signIn(page);

@@ -20,8 +20,8 @@ test('every icon with a model builds meshes of a sane size', () => {
     const box = new THREE.Box3().setFromObject(group);
     const size = box.getSize(new THREE.Vector3());
     assert.ok(Number.isFinite(size.x + size.y + size.z), `${id} finite`);
-    assert.ok(size.y > 0.05 && size.y < (id === 'line-array' ? 24 : 12), `${id} height ${size.y}`);
-    assert.ok(size.x < 14 && size.z < 14, `${id} footprint ${size.x}x${size.z}`);
+    assert.ok(size.y > 0.05 && size.y < (['line-array', 'led-wall', 'truss-structure'].includes(id) ? 30 : 12), `${id} height ${size.y}`);
+    assert.ok((size.x < 14 || ['led-wall', 'truss-structure'].includes(id)) && size.z < 14, `${id} footprint ${size.x}x${size.z}`);
   }
   assert.deepEqual(missing, [], `icons without a 3D model: ${missing.join(', ')}`);
 });

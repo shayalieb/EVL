@@ -1,0 +1,124 @@
+import { useEffect, useRef, useState } from 'react';
+import Modal from './ui/Modal';
+import { TRUSS_DEFAULTS, TRUSS_LIMITS, TRUSS_STRUCTURES, TRUSS_TYPES, normalizeTruss, sectionsText, trussLayout } from '../lib/stagePlotTruss';
+
+const FIELD_LABELS = { length: 'Length (ft)', width: 'Width (ft)', depth: 'Depth (ft)', diameter: 'Diameter (ft)', height: 'Height (ft)' };
+const HEIGHT_HINT = { span: 'Bottom of the truss above the floor', goalpost: 'Top of the header above the floor', roof: 'Top of the roof truss above the floor', frame: 'Bottom of the frame above the floor', ladder: 'Bottom of the ladder above the floor', circle: 'Bottom of the ring above the floor', totem: 'Height of the tower' };
+
+const PRESETS = [
+  { id: 'dj', label: 'DJ goalpost', cfg: { structure: 'goalpost', trussType: 'tri12', width: 12, height: 10, fixtures: 4 } },
+  { id: 'band', label: 'Band lighting span', cfg: { structure: 'span', trussType: 'box12', length: 30, height: 16, fixtures: 8 } },
+  { id: 'roof', label: 'Outdoor stage roof', cfg: { structure: 'roof', trussType: 'box20', width: 32, depth: 24, height: 20, fixtures: 0 } },
+  { id: 'ladder', label: 'Lighting ladder', cfg: { structure: 'ladder', trussType: 'box12', length: 30, depth: 6, height: 16, fixtures: 10 } },
+  { id: 'ring', label: 'Feature ring', cfg: { structure: 'circle', trussType: 'box12', diameter: 20, height: 14, fixtures: 0 } },
+];
+
+const fieldClass = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-700';
+const labelClass = 'block text-xs font-semibold text-slate-500';
+
+function Preview({ layout }) {
+  const pad = 2;
+  const xs = layout.runs.flatMap((r) => [r.a[0], r.b[0]]); const ys = layout.runs.flatMap((r) => [r.a[1], r.b[1]]);
+  const minX = Math.min(...xs) - pad; const maxX = Math.max(...xs) + pad; const maxY = Math.max(...ys) + pad;
+  return (
+    <svg viewBox={`${minX} ${-maxY} ${maxX - minX} ${maxY + 1}`} className="h-48 w-full rounded border border-slate-200 bg-slate-50" role="img" aria-label="Front view of the truss structure" data-testid="truss-preview">
+      <rect x={minX} y="0" width={maxX - minX} height="1" fill="#cbd5e1" />
+      {layout.hoists.map((h, i) => <line key={`h${i}`} x1={h.x} y1={-h.y} x2={h.x} y2={-maxY} stroke="#94a3b8" strokeWidth="0.1" />)}
+      {layout.runs.map((r, i) => <line key={i} x1={r.a[0]} y1={-r.a[1]} x2={r.b[0]} y2={-r.b[1]} stroke={r.kind === 'tower' ? '#475569' : '#4f46e5'} strokeWidth={layout.type.h * 0.8} strokeLinecap="round" opacity="0.85" />)}
+      {layout.bases.map((b, i) => <rect key={`b${i}`} x={b.x - 1} y="-0.15" width="2" height="0.3" fill="#64748b" />)}
+    </svg>
+  );
+}
+
+// Builds a truss structure for the plot, or edits the one selected: type of truss, the shape of the build and its size,
+// with the bill of materials (sections, corners, base plates, hoists) and estimated weight worked out for you.
+export default function StagePlotTrussModal({ open, onClose, onApply, initial = null, editing = false }) {
+  const [cfg, setCfg] = useState(() => normalizeTruss(initial));
+  // Reset the form each time the dialog opens (not on every parent render, which would wipe edits in progress).
+  const initialRef = useRef(initial);
+  initialRef.current = initial;
+  useEffect(() => { if (open) setCfg(normalizeTruss(initialRef.current)); }, [open]);
+  const patch = (changes) => setCfg((current) => normalizeTruss({ ...current, ...changes }));
+  const structure = TRUSS_STRUCTURES.find((s) => s.id === cfg.structure);
+  const layout = trussLayout(cfg);
+  const { bom } = layout;
+
+  return (
+    <Modal open={open} onClose={onClose} guardUnsaved={false} title={editing ? 'Edit truss' : 'Add truss'} widthClass="max-w-4xl" testId="truss-modal">
+      <p className="text-sm text-slate-500">Choose what is being built. The plot shows its footprint to scale; the 3D view builds the truss, towers, base plates and hoists.</p>
+      {!editing && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {PRESETS.map((preset) => (
+            <button key={preset.id} type="button" onClick={() => setCfg(normalizeTruss({ ...TRUSS_DEFAULTS, ...preset.cfg }))} data-testid={`truss-preset-${preset.id}`} className="rounded-full border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-600 hover:border-indigo-400 hover:text-indigo-600">{preset.label}</button>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-4 grid gap-5 md:grid-cols-[1fr_20rem]">
+        <div className="space-y-4">
+          <div>
+            <div className={labelClass}>Structure</div>
+            <div className="mt-1 grid gap-2 sm:grid-cols-2">
+              {TRUSS_STRUCTURES.map((item) => (
+                <button key={item.id} type="button" onClick={() => patch({ structure: item.id })} aria-pressed={cfg.structure === item.id} data-testid={`truss-structure-${item.id}`} className={`rounded-lg border p-2 text-left ${cfg.structure === item.id ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 hover:border-slate-300'}`}>
+                  <span className="block text-sm font-semibold text-slate-800">{item.label}</span>
+                  <span className="block text-[11px] text-slate-500">{item.blurb}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <label className={labelClass}>
+            Truss type
+            <select value={cfg.trussType} onChange={(e) => patch({ trussType: e.target.value })} className={fieldClass} data-testid="truss-type-select">
+              {Object.entries(TRUSS_TYPES).map(([id, type]) => <option key={id} value={id}>{type.label}</option>)}
+            </select>
+          </label>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            {structure.fields.map((field) => (
+              <label key={field} className={labelClass}>
+                {FIELD_LABELS[field]}
+                <input type="number" min={TRUSS_LIMITS[field][0]} max={TRUSS_LIMITS[field][1]} step="0.5" value={cfg[field]} onChange={(e) => patch({ [field]: e.target.value })} className={fieldClass} data-testid={`truss-${field}-input`} />
+                {field === 'height' && <span className="mt-0.5 block text-[10px] font-normal text-slate-400">{HEIGHT_HINT[cfg.structure]}</span>}
+              </label>
+            ))}
+          </div>
+
+          {cfg.structure !== 'totem' && cfg.structure !== 'roof' && (
+            <label className={labelClass}>
+              Lights hung on the truss
+              <input type="number" min="0" max={TRUSS_LIMITS.fixtures[1]} value={cfg.fixtures} onChange={(e) => patch({ fixtures: e.target.value })} className={fieldClass} data-testid="truss-fixtures-input" />
+            </label>
+          )}
+
+          <label className={labelClass}>
+            Name on the plot (optional)
+            <input type="text" maxLength={60} value={cfg.label} onChange={(e) => setCfg((current) => ({ ...current, label: e.target.value }))} placeholder="e.g. Upstage goalpost" className={fieldClass} data-testid="truss-label-input" />
+          </label>
+        </div>
+
+        <div className="space-y-3">
+          <Preview layout={layout} />
+          <div className="rounded-lg bg-slate-50 p-3 text-xs" data-testid="truss-summary">
+            <div className="mb-1 font-semibold text-slate-700">Bill of materials</div>
+            <div className="flex justify-between border-b border-slate-100 py-1" data-testid="truss-bom-sections"><span className="text-slate-500">Straight sections</span><span className="text-right font-semibold text-slate-700">{sectionsText(bom.sections)}</span></div>
+            {bom.curvedSegments > 0 && <div className="flex justify-between border-b border-slate-100 py-1"><span className="text-slate-500">Curved segments</span><span className="font-semibold text-slate-700">{bom.curvedSegments} × {bom.curvedSegmentLength} ft arc</span></div>}
+            <div className="flex justify-between border-b border-slate-100 py-1"><span className="text-slate-500">Corner blocks / joints</span><span className="font-semibold text-slate-700" data-testid="truss-bom-corners">{bom.corners}</span></div>
+            <div className="flex justify-between border-b border-slate-100 py-1"><span className="text-slate-500">Base plates</span><span className="font-semibold text-slate-700" data-testid="truss-bom-bases">{bom.basePlates}</span></div>
+            <div className="flex justify-between border-b border-slate-100 py-1"><span className="text-slate-500">Chain hoists</span><span className="font-semibold text-slate-700" data-testid="truss-bom-hoists">{bom.hoists ? `${bom.hoists} × ${bom.hoistTon}-ton` : 'none (ground supported)'}</span></div>
+            <div className="flex justify-between py-1"><span className="text-slate-500">Truss total</span><span className="font-semibold text-slate-700" data-testid="truss-bom-weight">{bom.trussFeet} ft · ≈ {bom.weightLb} lb</span></div>
+          </div>
+          <p className="text-[11px] text-slate-400">Weights are estimates. Span, load and rigging must be checked against the truss maker&apos;s load tables by a qualified rigger.</p>
+        </div>
+      </div>
+
+      <div className="mt-5 flex justify-end gap-2">
+        <button type="button" onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600">Cancel</button>
+        <button type="button" onClick={() => { onApply(normalizeTruss(cfg)); onClose(); }} data-testid="truss-apply-button" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
+          {editing ? 'Update truss' : 'Add to plot'}
+        </button>
+      </div>
+    </Modal>
+  );
+}

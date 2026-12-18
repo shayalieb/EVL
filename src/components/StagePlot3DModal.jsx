@@ -25,6 +25,32 @@ function labelSprite(THREE, text, { size = 1, color = '#0f172a' } = {}) {
   return sprite;
 }
 
+// A stand-in picture for an LED wall's screens: a gradient show visual, colour bars, or a title card.
+function fauxScreenTexture(THREE, { content, text, aspect }) {
+  const width = 1024; const height = Math.max(128, Math.min(1024, Math.round(width / Math.max(aspect, 0.2))));
+  const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (content === 'bars') {
+    const colours = ['#ffffff', '#ffff00', '#00ffff', '#00ff00', '#ff00ff', '#ff0000', '#0000ff', '#000000'];
+    colours.forEach((colour, i) => { ctx.fillStyle = colour; ctx.fillRect((i * width) / colours.length, 0, width / colours.length + 1, height); });
+  } else if (content === 'logo') {
+    ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = '#e2e8f0'; ctx.font = `bold ${Math.round(height * 0.22)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text || 'LOGO', width / 2, height / 2);
+  } else {
+    const gradient = ctx.createLinearGradient(0, 0, width, height);
+    gradient.addColorStop(0, '#4f46e5'); gradient.addColorStop(0.5, '#db2777'); gradient.addColorStop(1, '#f59e0b');
+    ctx.fillStyle = gradient; ctx.fillRect(0, 0, width, height);
+    ctx.globalAlpha = 0.25; ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 6; i += 1) { ctx.beginPath(); ctx.arc(width * (0.1 + i * 0.17), height * (0.3 + 0.4 * ((i * 37) % 10) / 10), height * (0.12 + 0.05 * (i % 3)), 0, Math.PI * 2); ctx.fill(); }
+    ctx.globalAlpha = 1; ctx.fillStyle = '#ffffff'; ctx.font = `bold ${Math.round(height * 0.14)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text || 'SHOW', width / 2, height / 2);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
 // An orbitable 3D view of one page: the stage deck and its shape, raised levels, every placed item as a small 3D model of the
 // instrument or gear, and the audience seating. It reads the saved scene, so it is always the plot as drawn.
 async function mountScene(container, scene, handle) {
@@ -91,6 +117,19 @@ async function mountScene(container, scene, handle) {
     const gear = buildInstrumentModel(THREE, item, model.perFoot);
     if (gear) {
       group.add(gear);
+      const faces = [];
+      gear.traverse((node) => { if (node.userData?.ledColumn) faces.push(node); });
+      if (faces.length) {
+        const whole = fauxScreenTexture(THREE, faces[0].userData.ledColumn);
+        textures.push(whole);
+        for (const face of faces) {
+          const { index, cols } = face.userData.ledColumn;
+          const part = whole.clone();
+          part.repeat.set(1 / cols, 1); part.offset.set(index / cols, 0); part.needsUpdate = true;
+          textures.push(part);
+          face.material = new THREE.MeshBasicMaterial({ map: part });
+        }
+      }
     } else {
       const block = new THREE.Mesh(new THREE.BoxGeometry(item.width, item.height, item.depth), new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.7 }));
       block.position.y = item.height / 2;

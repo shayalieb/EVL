@@ -75,6 +75,7 @@ export const STAGE_PLOT_ICON_LIST = [
     id: 'di-box',
     label: 'DI Box',
     category: 'Mics',
+    defaultSizeFt: { w: 0.67, d: 0.42 }, // about 8 × 5 in: a DI box is small next to a stage
     svg: svgFor('Mics', '<rect x="20" y="25" width="24" height="14" rx="2"/><circle cx="27" cy="32" r="2"/><circle cx="37" cy="32" r="2"/>'),
   },
   {
@@ -133,6 +134,7 @@ export const STAGE_PLOT_ICON_LIST = [
     id: 'iem-pack',
     label: 'IEM Pack',
     category: 'Amps',
+    defaultSizeFt: { w: 0.5, d: 0.33 },
     svg: illustratedIcon('<path d="M256 51c-54.994 0-107.32 25.053-148.22 66.826l16.525 8.264C163.22 88.012 210.558 65 256 65c45.45 0 92.803 22.997 131.725 61.074l16.496-8.248C363.32 76.053 310.995 51 256 51zM95.178 131.652C54.13 180.022 27.215 246.514 25.195 321h14.022c2.225-70.647 30.325-133.29 69.992-178.906.695-.8 1.403-1.583 2.106-2.373l-16.138-8.068zm321.644 0l-16.107 8.055c.692.778 1.39 1.548 2.076 2.336C442.46 187.646 470.56 250.29 472.784 321h14.022c-2.02-74.486-28.935-140.978-69.983-189.348zM128.042 262.8c-3.485-.013-6.98 1.078-7.042 3.415V458c0 4 14 4 14 0V266c0-2.074-3.473-3.19-6.96-3.2zm255.917 0c-3.487.01-6.96 1.126-6.96 3.2v192c0 4 14 4 14 0V266.215c-.06-2.337-3.557-3.428-7.04-3.416zM103 275.73c-15.623 2.393-25.644 11.16-33.133 24.64C61.022 316.294 57 339 57 362s4.022 45.707 12.867 61.63c7.49 13.48 17.51 22.247 33.133 24.64V275.73zm306 0v172.54c15.623-2.393 25.644-11.16 33.133-24.64C450.978 407.706 455 385 455 362s-4.022-45.707-12.867-61.63c-7.49-13.48-17.51-22.247-33.133-24.64zM25 339v46h14v-46H25zm448 0v46h14v-46h-14z"/>', { fill: '#fb923c' }),
   },
   {
@@ -208,7 +210,7 @@ export const STAGE_PLOT_ICON_LIST = [
     id: 'led-wall',
     label: 'LED Wall / Video Screen',
     category: 'PA & AV',
-    svg: svgFor('PA & AV', '<rect x="6" y="12" width="52" height="34" rx="1"/><rect x="12" y="18" width="40" height="22" rx="1"/><line x1="6" y1="46" x2="10" y2="56"/><line x1="58" y1="46" x2="54" y2="56"/>'),
+    svg: svgFor('PA & AV', '<rect x="6" y="12" width="52" height="34" rx="1"/><rect x="12" y="18" width="40" height="22" rx="1"/><line x1="6" y1="46" x2="58" y2="46"/>'),
   },
   {
     id: 'projector',
@@ -592,6 +594,13 @@ export const STAGE_PLOT_ICON_LIST = [
     category: 'Staging',
     linearKind: 'truss',
     svg: svgFor('Staging', '<rect x="12" y="26" width="40" height="12" rx="1"/><line x1="12" y1="26" x2="52" y2="38"/><line x1="12" y1="38" x2="52" y2="26"/>'),
+  },
+  {
+    id: 'truss-structure',
+    label: 'Truss Structure',
+    category: 'Staging',
+    // A built-up truss rig (goalpost, roof, frame…) from the Truss dialog: a lattice frame seen from above.
+    svg: svgFor('Staging', '<rect x="8" y="14" width="48" height="36" rx="1"/><rect x="14" y="20" width="36" height="24" rx="1"/><line x1="8" y1="14" x2="14" y2="20"/><line x1="56" y1="14" x2="50" y2="20"/><line x1="8" y1="50" x2="14" y2="44"/><line x1="56" y1="50" x2="50" y2="44"/>'),
   },
   {
     id: 'chair',

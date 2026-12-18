@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Modal from './ui/Modal';
 import {
   PA_DEFAULTS, PA_DEPLOYMENTS, PA_LIMITS, PA_SIDES, PA_SUBS, PA_SUB_ARRANGEMENTS, PA_TOPS,
@@ -55,7 +55,10 @@ function NumberField({ label, value, limits, onChange, testId, hint }) {
 // floor beside the stage, flown arrays hang at its downstage ends, and the 3D view builds the actual cabinets.
 export default function StagePlotPaModal({ open, onClose, onApply, initial = null, editing = false, hasSystem = false }) {
   const [cfg, setCfg] = useState(() => normalizePa(initial));
-  useEffect(() => { if (open) setCfg(normalizePa(initial)); }, [open, initial]);
+  // Reset the form each time the dialog opens (not on every parent render, which would wipe edits in progress).
+  const initialRef = useRef(initial);
+  initialRef.current = initial;
+  useEffect(() => { if (open) setCfg(normalizePa(initialRef.current)); }, [open]);
 
   const patch = (changes) => setCfg((current) => normalizePa({ ...current, ...changes }));
   const num = (key) => (value) => patch({ [key]: value === '' ? 0 : value });

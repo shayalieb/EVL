@@ -3,6 +3,8 @@
 // audience). Sizes are written in feet and scaled by `f` (scene units per foot), so a plot in metres works too.
 
 import { paLayout, normalizePa } from './stagePlotPa.js';
+import { ledSpec } from './stagePlotLed.js';
+import { trussLayout } from './stagePlotTruss.js';
 
 const C = { black: '#1f2937', ink: '#111827', grille: '#4b5563', chrome: '#cbd5e1', steel: '#94a3b8', wood: '#a16207', walnut: '#78350f', red: '#b91c1c', blue: '#1d4ed8', brass: '#d4a017', white: '#f8fafc', cream: '#fef3c7', screen: '#1e3a8a', green: '#15803d' };
 
@@ -45,6 +47,94 @@ const SHEET = {
     }
     for (const pole of layout.poles) k.cyl(0.07, 0.07, pole.h, C.steel, pole.x, pole.y, pole.z, null, 10);
     for (const r of layout.rigging) k.box(r.w, r.h, r.d, C.steel, r.x, r.y, r.z);
+  },
+  // An LED video wall: cabinets on a flat or curved front, no stands. Each column is a black frame with a screen
+  // face; the 3D view paints a stand-in picture on the faces (see `userData.ledColumn`).
+  led(k, s) {
+    const T = k.T; const f = k.f;
+    const spec = ledSpec(s.led);
+    const { cfg } = spec;
+    const colW = spec.widthFt / cfg.cols; const height = spec.heightFt; const thick = 0.3;
+    const curveRad = (cfg.curve * Math.PI) / 180;
+    const step = cfg.cols > 1 ? curveRad / cfg.cols : 0;
+    const radius = step > 0.001 ? colW / (2 * Math.sin(step / 2)) : 0;
+    const bottom = cfg.bottom;
+    for (let i = 0; i < cfg.cols; i += 1) {
+      const offset = (i + 0.5 - cfg.cols / 2) * step;
+      const x = radius ? radius * Math.sin(offset) : (i + 0.5 - cfg.cols / 2) * colW;
+      const z = radius ? -(radius * Math.cos(offset)) + radius * Math.cos(curveRad / 2) - thick : 0;
+      const holder = new T.Group();
+      holder.position.set(x * f, (bottom + height / 2) * f, (z - spec.sagFt / 2 + 0) * f);
+      holder.rotation.y = -offset;
+      const frame = new T.Mesh(new T.BoxGeometry(colW * f, height * f, thick * f), k.mat(C.ink));
+      holder.add(frame);
+      const face = new T.Mesh(new T.PlaneGeometry(colW * 0.97 * f, height * 0.985 * f), new T.MeshBasicMaterial({ color: '#1e3a8a' }));
+      face.position.z = (thick / 2 + 0.01) * f;
+      face.userData.ledColumn = { index: i, cols: cfg.cols, aspect: spec.widthFt / spec.heightFt, content: cfg.content, text: cfg.contentText || `${spec.pixelsW}×${spec.pixelsH}` };
+      holder.add(face);
+      k.group.add(holder);
+    }
+    if (cfg.mount === 'flown') {
+      k.box(spec.widthFt * 0.96, 0.3, 0.9, C.steel, 0, bottom + height, -spec.sagFt / 2);
+      for (let i = 0; i < spec.hoists; i += 1) {
+        const x = (spec.hoists === 1 ? 0 : (i / (spec.hoists - 1) - 0.5)) * spec.widthFt * 0.9;
+        k.box(0.05, Math.max(2, 26 - (bottom + height)), 0.05, C.chrome, x, bottom + height + 0.3, -spec.sagFt / 2);
+      }
+    } else if (bottom > 0.2) {
+      k.box(spec.widthFt * 0.98, bottom, 0.9, C.ink, 0, 0, -spec.sagFt / 2);
+    }
+  },
+  // A truss structure: chords and zig-zag bracing along every run, base plates, hoists and chains, hung lights.
+  trussStructure(k, s) {
+    const T = k.T; const f = k.f;
+    const layout = trussLayout(s.truss);
+    const { type } = layout;
+    const barGeometry = new T.CylinderGeometry(1, 1, 1, 6);
+    const up = new T.Vector3(0, 1, 0);
+    const bar = (a, b, radius, color = C.chrome) => {
+      const from = new T.Vector3(...a).multiplyScalar(f); const to = new T.Vector3(...b).multiplyScalar(f);
+      const dir = to.clone().sub(from); const length = dir.length();
+      if (length < 1e-6) return;
+      const mesh = new T.Mesh(barGeometry, k.mat(color, { metalness: 0.4 }));
+      mesh.scale.set(radius * f, length, radius * f);
+      mesh.position.copy(from.clone().add(to).multiplyScalar(0.5));
+      mesh.quaternion.setFromUnitVectors(up, dir.normalize());
+      k.group.add(mesh);
+    };
+    const chordOffsets = type.chords === 3 ? [[-type.w / 2, -type.h / 2], [type.w / 2, -type.h / 2], [0, type.h / 2]] : [[-type.w / 2, -type.h / 2], [type.w / 2, -type.h / 2], [type.w / 2, type.h / 2], [-type.w / 2, type.h / 2]];
+    for (const r of layout.runs) {
+      const a = new T.Vector3(...r.a); const b = new T.Vector3(...r.b);
+      const dir = b.clone().sub(a); const length = dir.length();
+      if (length < 1e-6) continue;
+      dir.normalize();
+      const vertical = Math.abs(dir.y) > 0.9;
+      const side = vertical ? new T.Vector3(1, 0, 0) : new T.Vector3().crossVectors(dir, up).normalize();
+      const lift = vertical ? new T.Vector3(0, 0, 1) : up.clone();
+      const at = (point, [u, v]) => point.clone().add(side.clone().multiplyScalar(u)).add(lift.clone().multiplyScalar(v));
+      // Hung spans: the top chord is the frame's own centre line, so shift the section down half its height.
+      const chordPoints = chordOffsets.map((o) => [at(a, o).toArray(), at(b, o).toArray()]);
+      for (const [p, q] of chordPoints) bar(p, q, 0.045);
+      const count = Math.max(1, Math.round(length / Math.max(type.w, 1)));
+      for (let i = 0; i < count; i += 1) {
+        const t1 = i / count; const t2 = (i + 1) / count;
+        for (let c = 0; c < chordPoints.length; c += 1) {
+          const [p1, q1] = chordPoints[c]; const [p2, q2] = chordPoints[(c + 1) % chordPoints.length];
+          const lerp = (p, q, t) => p.map((value, idx) => value + (q[idx] - value) * t);
+          const from = i % 2 ? lerp(p1, q1, t2) : lerp(p1, q1, t1);
+          const to = i % 2 ? lerp(p2, q2, t1) : lerp(p2, q2, t2);
+          bar(from, to, 0.02);
+        }
+      }
+    }
+    for (const base of layout.bases) k.box(2, 0.12, 2, C.steel, base.x, 0, base.z);
+    for (const hoist of layout.hoists) {
+      k.box(0.5, 0.6, 0.5, C.red, hoist.x, hoist.y + type.h / 2 + 0.1, hoist.z);
+      bar([hoist.x, hoist.y + type.h / 2 + 0.7, hoist.z], [hoist.x, Math.max(hoist.y + 6, 26), hoist.z], 0.03, C.chrome);
+    }
+    for (const spot of layout.fixtureSpots) {
+      k.cyl(0.3, 0.38, 0.6, C.ink, spot.x, spot.y - 0.7, spot.z, [0, 0, 0], 14);
+      k.box(0.08, 0.2, 0.08, C.steel, spot.x, spot.y - 0.15, spot.z);
+    }
   },
   frontFill(k, s) {
     const count = Math.max(2, Math.round(s.w / 1.3));
@@ -170,7 +260,7 @@ const SHEET = {
     k.sphere(0.12, C.steel, 0, h + 0.15, 0); k.cyl(0.06, 0.05, 0.45, C.black, 0, h - 0.3, 0);
   },
   box(k, s, o = {}) {
-    const w = Math.max(0.5, s.w); const d = Math.max(0.5, s.d); const h = Math.max(0.3, o.h || s.h);
+    const w = Math.max(0.3, s.w); const d = Math.max(0.3, s.d); const h = Math.max(0.15, o.h || s.h);
     k.box(w, h, d, o.color || C.grille, 0, 0, 0);
     if (o.knobs) for (let i = 0; i < o.knobs; i += 1) k.cyl(0.05, 0.05, 0.05, C.chrome, (i - (o.knobs - 1) / 2) * (w / (o.knobs + 1)), h, d * 0.2, null, 12);
     if (o.ports) for (let i = 0; i < o.ports; i += 1) k.cyl(0.05, 0.05, 0.04, C.chrome, (i - (o.ports - 1) / 2) * (w / (o.ports + 1)), h * 0.5, d / 2 + 0.02, [Math.PI / 2, 0, 0], 10);
@@ -211,7 +301,6 @@ const SHEET = {
   followSpot(k) { k.tripod(0, 0, 1.4); k.pole(0, 0, 4.6, C.black, 0.05); k.cyl(0.5, 0.5, 2.0, C.ink, 0, 4.6, 0.4, [Math.PI / 2 - 0.5, 0, 0]); },
   ledBar(k, s) { const w = Math.max(2, s.w); k.tripod(0, 0, 1.0); k.pole(0, 0, 4.4, C.black, 0.03); k.box(w, 0.25, 0.3, C.ink, 0, 4.4, 0); for (let i = 0; i < 8; i += 1) k.box(w * 0.08, 0.06, 0.04, C.red, (i - 3.5) * w * 0.11, 4.52, 0.17); },
   haze(k, s) { const w = Math.max(1.2, s.w); k.box(w, 0.9, Math.max(1, s.d), C.ink, 0, 0, 0); k.cyl(0.08, 0.08, 0.3, C.steel, w * 0.3, 0.9, 0); },
-  ledWall(k, s) { const w = Math.max(3, s.w); k.box(w, 6, 0.3, C.ink, 0, 1, 0); k.box(w * 0.95, 5.6, 0.04, C.screen, 0, 1.2, 0.16); for (const x of [-w * 0.45, w * 0.45]) k.box(0.2, 1, 1.4, C.black, x, 0, 0); },
   projector(k) { k.tripod(0, 0, 1.0); k.pole(0, 0, 4.0, C.black, 0.04); k.box(1.2, 0.5, 1.0, C.white, 0, 4.0, 0); k.cyl(0.2, 0.2, 0.3, C.ink, 0, 4.1, 0.6, [Math.PI / 2, 0, 0]); },
   camera(k) { k.tripod(0, 0, 1.2); k.pole(0, 0, 4.5, C.black, 0.04); k.box(0.5, 0.45, 0.9, C.ink, 0, 4.5, 0); k.cyl(0.18, 0.18, 0.5, C.ink, 0, 4.6, 0.6, [Math.PI / 2, 0, 0]); },
   steps(k, s) { const w = Math.max(2, s.w); const d = Math.max(1.5, s.d); const n = 3; for (let i = 0; i < n; i += 1) k.box(w, (i + 1) * (Math.max(1, s.h) / n), d / n, C.steel, 0, 0, d / 2 - (i + 0.5) * (d / n)); },
@@ -231,6 +320,7 @@ const matchers = [
   [/^drum-throne$/, SHEET.throne], [/^congas$/, SHEET.conga], [/^bongos$/, SHEET.bongo], [/^timpani$/, SHEET.timpani], [/^cajon$/, SHEET.cajon], [/^(percussion|tambourine)$/, SHEET.percussion],
   [/^drum-fill$/, SHEET.wedge], [/^monitor-wedge$/, SHEET.wedge],
   [/^bass-cabinet$/, (k, s) => SHEET.amp(k, s, { cones: 2 })], [/^(guitar-amp|combo-amp)$/, (k, s) => SHEET.amp(k, s, { cones: 1 })], [/^(bass-amp)$/, (k, s) => SHEET.amp(k, s, { cones: 2 })], [/^keyboard-amp$/, (k, s) => SHEET.amp(k, s, { cones: 1 })], [/^amp-rack$/, SHEET.rack],
+  [/^led-wall$/, SHEET.led], [/^truss-structure$/, SHEET.trussStructure],
   [/^pa-(ground-stack|flown-array)$/, (k, s) => SHEET.pa(k, s)], [/^pa-front-fill$/, SHEET.frontFill],
   [/^(pa-speaker|side-fill)$/, (k, s) => SHEET.speaker(k, s, { rows: 2, horn: true })], [/^delay-speaker$/, (k, s) => SHEET.speaker(k, s, { rows: 1, horn: true })], [/^subwoofer$/, (k, s) => SHEET.speaker(k, { ...s, h: 2.6 }, { rows: 1 })], [/^speaker-stack$/, SHEET.stack], [/^line-array$/, SHEET.array],
   [/^(keyboard|synthesizer)$/, SHEET.keys], [/^organ$/, SHEET.organ], [/^grand-piano$/, SHEET.piano], [/^accordion$/, (k, s) => SHEET.guitar(k, s, { color: C.red, scale: 0.9 })],
@@ -240,11 +330,11 @@ const matchers = [
   [/^(trumpet|trombone)$/, (k, s) => SHEET.wind(k, s, { length: 2.2, bell: 0.25, brass: true })], [/^(clarinet|oboe|bassoon|bass-clarinet|flute|piccolo)$/, (k, s) => SHEET.wind(k, s, { length: 2.4, bell: 0.14, color: C.ink })],
   [/^(boom-mic-stand)$/, (k, s) => SHEET.micStand(k, s, { boom: true })], [/^(short-boom-stand)$/, (k, s) => SHEET.micStand(k, s, { boom: true, h: 2.4 })], [/^(straight-mic-stand)$/, (k, s) => SHEET.micStand(k, s, {})], [/^(condenser-mic)$/, (k, s) => SHEET.micStand(k, s, { condenser: true })],
   [/^(instrument-mic|clip-on-mic)$/, (k, s) => SHEET.micStand(k, s, { instrument: true, h: 2.2 })], [/^(vocal-mic|wireless-handheld-mic|headset-mic|lavalier-mic|talkback-mic)$/, (k, s) => SHEET.micStand(k, s, {})],
-  [/^di-box$/, (k, s) => SHEET.box(k, s, { h: 0.4, color: C.red, knobs: 2, ports: 2 })], [/^(stage-box|sub-snake)$/, (k, s) => SHEET.box(k, s, { h: 1.3, color: C.grille, ports: 6 })], [/^(power-distro|quad-box)$/, (k, s) => SHEET.box(k, s, { h: 1.0, color: C.red, ports: 4 })], [/^road-case$/, (k, s) => SHEET.box(k, s, { h: 2, color: C.black, edges: true })], [/^iem-pack$/, (k, s) => SHEET.box(k, s, { h: 0.3, color: C.ink, knobs: 2 })],
+  [/^di-box$/, (k, s) => SHEET.box(k, { ...s, w: 0.67, d: 0.42 }, { h: 0.2, color: C.red, knobs: 2, ports: 2 })], [/^(stage-box|sub-snake)$/, (k, s) => SHEET.box(k, s, { h: 1.3, color: C.grille, ports: 6 })], [/^(power-distro|quad-box)$/, (k, s) => SHEET.box(k, s, { h: 1.0, color: C.red, ports: 4 })], [/^road-case$/, (k, s) => SHEET.box(k, s, { h: 2, color: C.black, edges: true })], [/^iem-pack$/, (k, s) => SHEET.box(k, { ...s, w: 0.4, d: 0.28 }, { h: 0.12, color: C.ink, knobs: 2 })],
   [/^(mixing-board)$/, (k, s) => SHEET.console(k, s, { h: 1.0, lift: 2.4, cols: 16 })], [/^monitor-console$/, (k, s) => SHEET.console(k, s, { h: 1.0, lift: 2.4, cols: 16 })], [/^mixer$/, (k, s) => SHEET.console(k, s, { h: 0.7, cols: 8 })], [/^dj-controller$/, (k, s) => SHEET.deck(k, s, { laptop: false })],
   [/^turntable$/, SHEET.turntable], [/^cdj$/, SHEET.cdj], [/^laptop$/, SHEET.laptop],
   [/^(chair|chair-music-stand)$/, (k, s) => SHEET.chair(k, s, { stand: s.iconId === 'chair-music-stand' })], [/^(stool)$/, SHEET.stool], [/^(piano-bench|bench)$/, SHEET.bench], [/^music-stand$/, SHEET.musicStand], [/^conductor-podium$/, SHEET.podium], [/^lectern$/, SHEET.lectern],
-  [/^par-light$/, SHEET.par], [/^moving-head$/, SHEET.mover], [/^follow-spot$/, SHEET.followSpot], [/^led-bar$/, SHEET.ledBar], [/^haze-machine$/, SHEET.haze], [/^led-wall$/, SHEET.ledWall], [/^projector$/, SHEET.projector], [/^camera$/, SHEET.camera],
+  [/^par-light$/, SHEET.par], [/^moving-head$/, SHEET.mover], [/^follow-spot$/, SHEET.followSpot], [/^led-bar$/, SHEET.ledBar], [/^haze-machine$/, SHEET.haze], [/^projector$/, SHEET.projector], [/^camera$/, SHEET.camera],
   [/^stage-steps$/, SHEET.steps], [/^ramp$/, SHEET.ramp], [/^barricade$/, SHEET.barricade], [/^choir-riser$/, SHEET.tiers], [/^(catwalk|riser)$/, (k, s) => SHEET.slab(k, s, { h: 1.2, color: C.steel })], [/^drape$/, SHEET.drape], [/^truss$/, SHEET.truss], [/^cable-ramp$/, SHEET.cableRamp], [/^power-strip$/, SHEET.powerStrip], [/^power-drop$/, SHEET.drop],
 ];
 
@@ -254,6 +344,6 @@ export function buildInstrumentModel(T, item, perFoot) {
   if (!entry) return null;
   const k = kit(T, perFoot);
   const toFeet = (value) => value / perFoot;
-  entry[1](k, { w: toFeet(item.width), d: toFeet(item.depth), h: toFeet(item.height), iconId: item.iconId, pa: item.pa });
+  entry[1](k, { w: toFeet(item.width), d: toFeet(item.depth), h: toFeet(item.height), iconId: item.iconId, pa: item.pa, led: item.led, truss: item.truss });
   return k.group;
 }

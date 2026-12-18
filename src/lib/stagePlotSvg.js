@@ -121,8 +121,8 @@ export function buildStagePlotSvg(scene, { icons = {}, elementNumbers = {}, titl
   for (const element of (scene.elements || []).filter(isVisible)) {
     const icon = icons[element.iconId];
     const linear = !!icon?.linearKind;
-    const width = linear ? Math.max(40, element.width || LINEAR_DEFAULT_WIDTH) : Math.max(20, element.realWidth ? element.realWidth * g.scale : element.width || ICON_SIZE * (element.scaleX || 1));
-    const height = linear ? LINEAR_HEIGHT : Math.max(20, element.realDepth ? element.realDepth * g.scale : element.height || ICON_SIZE * (element.scaleY || 1));
+    const width = linear ? Math.max(40, element.width || LINEAR_DEFAULT_WIDTH) : Math.max(element.realWidth ? 8 : 20, element.realWidth ? element.realWidth * g.scale : element.width || ICON_SIZE * (element.scaleX || 1));
+    const height = linear ? LINEAR_HEIGHT : Math.max(element.realDepth ? 8 : 20, element.realDepth ? element.realDepth * g.scale : element.height || ICON_SIZE * (element.scaleY || 1));
     const label = element.label || icon?.label || element.iconId || '';
     const rotation = element.rotation || 0;
     const labelY = linear ? LINEAR_HEIGHT / 2 + 12 : height / 2 + 12;

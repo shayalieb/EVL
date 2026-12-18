@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { ledSpec, normalizeLed, rowsForAspect, ledPlacement } from '../../src/lib/stagePlotLed.js';
+import { trussLayout, sectionsFor, normalizeTruss, trussPlacement } from '../../src/lib/stagePlotTruss.js';
+import { buildInstrumentModel } from '../../src/lib/stagePlot3dModels.js';
+import { build3dModel } from '../../src/lib/stagePlot3d.js';
+import { defaultRealSize } from '../../src/lib/canvasEngine/iconSizes.js';
+
+test('LED wall arithmetic: pixels, size, weight, power, data and rigging', () => {
+  const spec = ledSpec({ pitch: 2.6, cabinet: '500x500', cols: 8, rows: 5, environment: 'indoor', mount: 'flown', power: 'us120' });
+  assert.equal(spec.cabPxW, 192); // 500 / 2.6
+  assert.equal(spec.pixelsW, 1536);
+  assert.equal(spec.pixelsH, 960);
+  assert.equal(spec.panels, 40);
+  assert.equal(spec.weightKg, 320);
+  assert.equal(spec.areaM2, 10);
+  assert.equal(spec.maxW, 6600);
+  assert.equal(spec.circuits, Math.ceil(6600 / (120 * 20 * 0.8)));
+  assert.equal(spec.dataPorts, Math.ceil(1536 * 960 / 650000));
+  assert.ok(spec.hoists >= 2);
+  assert.equal(spec.meets1080, false);
+  assert.equal(ledSpec({ pitch: 1.9, cols: 16, rows: 9, cabinet: '500x500' }).aspect, '16:9');
+  assert.equal(ledSpec({ pitch: 2.6, cols: 8, rows: 5, cabinet: '500x500', mount: 'ground' }).hoists, 0);
+});
+
+test('LED config is normalised and a curve adds depth', () => {
+  const cfg = normalizeLed({ cols: 999, rows: -3, pitch: 7, cabinet: 'x', environment: 'moon' });
+  assert.deepEqual([cfg.cols, cfg.rows, cfg.pitch, cfg.cabinet, cfg.environment], [40, 1, 2.9, '500x500', 'indoor']);
+  assert.ok(ledSpec({ cols: 12, curve: 60 }).sagFt > ledSpec({ cols: 12, curve: 0 }).sagFt);
+  assert.equal(rowsForAspect({ cabinet: '500x500', cols: 16 }, 16 / 9), 9);
+});
+
+test('truss: sections are built from standard lengths and each structure has the right parts', () => {
+  assert.deepEqual(sectionsFor(24), { 10: 2, 4: 1 });
+  assert.deepEqual(sectionsFor(7), { 5: 1, 2: 1 });
+  const goal = trussLayout({ structure: 'goalpost', width: 24, height: 14 });
+  assert.equal(goal.bases.length, 2); assert.equal(goal.bom.corners, 2); assert.equal(goal.bom.hoists, 0);
+  const roof = trussLayout({ structure: 'roof' });
+  assert.equal(roof.bases.length, 4); assert.equal(roof.runs.filter((r) => r.kind === 'span').length, 4);
+  const span = trussLayout({ structure: 'span', length: 40 });
+  assert.equal(span.bom.hoists, 3); assert.equal(span.bom.basePlates, 0);
+  assert.ok(trussLayout({ structure: 'span', length: 40, trussType: 'box20' }).bom.weightLb > span.bom.weightLb);
+  const ring = trussLayout({ structure: 'circle', diameter: 20 });
+  assert.ok(ring.bom.curvedSegments >= 4 && ring.bom.hoists === 4);
+  assert.equal(trussLayout({ structure: 'span', fixtures: 6 }).fixtureSpots.length, 6);
+  assert.equal(normalizeTruss({ structure: 'nope', height: 500 }).height, 50);
+});
+
+test('placement builds sized elements that face the audience', () => {
+  const stage = { x: 50, y: 50, widthPx: 400, depthPx: 300, scale: 10, audienceEdge: 'bottom' };
+  const [led] = ledPlacement({ cols: 8, rows: 4, cabinet: '500x500' }, { stage, unit: 'ft', layerId: 'L' });
+  assert.equal(led.iconId, 'led-wall'); assert.ok(Math.abs(led.realWidth - 13.12) < 0.05); assert.ok(led.y < stage.y + stage.depthPx / 2);
+  const [truss] = trussPlacement({ structure: 'roof' }, { stage: { ...stage, audienceEdge: 'left' }, unit: 'ft' });
+  assert.equal(truss.rotation, 90); assert.equal(truss.iconId, 'truss-structure');
+});
+
+test('3D: LED walls have no stands and carry screen faces; trusses build; DI boxes are small', () => {
+  const bounds = (group) => new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3());
+  const led = buildInstrumentModel(THREE, { iconId: 'led-wall', width: 13, depth: 1, height: 6, led: { cols: 8, rows: 4, mount: 'ground', bottom: 0 } }, 1);
+  const faces = []; led.traverse((n) => { if (n.userData?.ledColumn) faces.push(n); });
+  assert.equal(faces.length, 8);
+  const box = new THREE.Box3().setFromObject(led);
+  assert.ok(Math.abs(box.min.y) < 0.01, 'sits on the deck with no feet');
+  assert.ok(bounds(led).z < 1.2, 'thin, no stand legs reaching out');
+  const flown = new THREE.Box3().setFromObject(buildInstrumentModel(THREE, { iconId: 'led-wall', width: 13, depth: 1, height: 6, led: { cols: 8, rows: 4, mount: 'flown', bottom: 12 } }, 1));
+  assert.ok(flown.min.y >= 12 - 0.01);
+  for (const structure of ['span', 'goalpost', 'roof', 'frame', 'ladder', 'circle', 'totem']) {
+    const group = buildInstrumentModel(THREE, { iconId: 'truss-structure', width: 20, depth: 20, height: 14, truss: { structure, fixtures: 3 } }, 1);
+    let meshes = 0; group.traverse((n) => { if (n.isMesh) meshes += 1; });
+    assert.ok(meshes > 20, structure);
+  }
+  const di = bounds(buildInstrumentModel(THREE, { iconId: 'di-box', width: 2.8, depth: 2.8, height: 0.5 }, 1));
+  assert.ok(di.x < 0.9 && di.z < 0.6 && di.y < 0.4, `DI ${di.x} x ${di.z} x ${di.y}`);
+});
+
+test('small gear gets a real-world default size in the plot unit, and the 3D model reads LED and truss config', () => {
+  assert.deepEqual(defaultRealSize({ defaultSizeFt: { w: 0.67, d: 0.42 } }, 'ft'), { realWidth: 0.67, realDepth: 0.42 });
+  assert.equal(defaultRealSize({ defaultSizeFt: { w: 1, d: 1 } }, 'm').realWidth, 0.305);
+  assert.deepEqual(defaultRealSize({}, 'ft'), {});
+  const scene = {
+    unit: 'ft', scalePxPerUnit: 10, stage: { width: 24, depth: 16, x: 0, y: 0, shape: 'rectangle', audienceEdge: 'bottom', configured: true }, zones: [],
+    elements: [
+      { id: 'led', iconId: 'led-wall', x: 120, y: 20, led: { cols: 4, rows: 2, bottom: 5 } },
+      { id: 'tr', iconId: 'truss-structure', x: 120, y: 60, truss: { structure: 'goalpost', height: 12 } },
+      { id: 'di', iconId: 'di-box', x: 60, y: 60, realWidth: 0.67, realDepth: 0.42 },
+    ],
+  };
+  const items = Object.fromEntries(build3dModel(scene, {}).items.map((i) => [i.id, i]));
+  assert.ok(items.led.height > 5 && items.led.led.cols === 4);
+  assert.ok(items.tr.height >= 12 && items.tr.truss.structure === 'goalpost');
+  assert.ok(items.di.width < 1);
+});

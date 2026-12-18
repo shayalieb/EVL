@@ -1,6 +1,8 @@
 import { stagePixelGeometry, stageOutlinePoints, thrustSize } from './canvasEngine/stageGeometry.js';
 import { zoneLocalOutline, zoneCentre, pointInZone } from './canvasEngine/zoneShapes.js';
 import { paLayout, normalizePa } from './stagePlotPa.js';
+import { ledSpec } from './stagePlotLed.js';
+import { trussLayout } from './stagePlotTruss.js';
 import { seatingLayout, seatingPitch } from './canvasEngine/seating.js';
 
 // A plain description of a plot's scene for the 3D view, in the scene's own units: x across the stage, z toward
@@ -72,16 +74,18 @@ export function build3dModel(scene, icons = {}) {
 
   const items = (scene.elements || []).map((element) => {
     const icon = icons[element.iconId];
+    const led = element.iconId === 'led-wall' ? ledSpec(element.led) : null;
+    const truss = element.iconId === 'truss-structure' ? trussLayout(element.truss) : null;
     const pa = /^pa-(ground-stack|flown-array)$/.test(element.iconId) ? normalizePa(element.pa, element.iconId) : null;
     const linear = !!icon?.linearKind;
-    const width = linear ? Math.max(1, (element.width || 120) / scale) : Math.max(0.5, element.realWidth || (element.width || 56 * (element.scaleX || 1)) / scale);
-    const depth = linear ? 0.6 * perFoot + 0.3 : Math.max(0.5, element.realDepth || (element.height || 56 * (element.scaleY || 1)) / scale);
+    const width = linear ? Math.max(1, (element.width || 120) / scale) : Math.max(element.realWidth ? 0.2 : 0.5, element.realWidth || (element.width || 56 * (element.scaleX || 1)) / scale);
+    const depth = linear ? 0.6 * perFoot + 0.3 : Math.max(element.realDepth ? 0.2 : 0.5, element.realDepth || (element.height || 56 * (element.scaleY || 1)) / scale);
     const cx = toUnits(element.x - geometry.x); const cz = toUnits(element.y - geometry.y);
     // Standing on a riser lifts the item to the riser's top.
     // Gear on the stage stands on the deck (and on any riser); gear beside or in front of it stands on the floor.
     const onStage = pointInStage(cx, cz);
     const onLevel = levelZones.reduce((top, zone, index) => (pointInZone(zone, cx, cz) ? Math.max(top, stacked[index].top) : top), 0);
-    return { id: element.id, iconId: element.iconId, name: (element.label || icon?.label || element.iconId || '').trim(), x: cx, z: cz, width, depth, height: (pa ? paLayout(pa).height : itemHeightFt(icon, element.iconId)) * perFoot, pa: pa || null, onStage, base: onStage && pa?.deployment !== 'flown' ? deck + onLevel : 0, rotation: element.rotation || 0, svg: icon?.svg || null };
+    return { id: element.id, iconId: element.iconId, name: (element.label || icon?.label || element.iconId || '').trim(), x: cx, z: cz, width, depth, height: (pa ? paLayout(pa).height : led ? led.heightTopFt : truss ? truss.height : itemHeightFt(icon, element.iconId)) * perFoot, pa: pa || null, led: led ? led.cfg : null, truss: truss ? truss.cfg : null, onStage, base: onStage && pa?.deployment !== 'flown' ? deck + onLevel : 0, rotation: element.rotation || 0, svg: icon?.svg || null };
   });
 
   const seating = (scene.seating || []).map((section) => {
