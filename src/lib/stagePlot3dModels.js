@@ -6,6 +6,8 @@ import { paLayout, normalizePa } from './stagePlotPa.js';
 import { ledSpec } from './stagePlotLed.js';
 import { trussLayout } from './stagePlotTruss.js';
 import { HANG_ITEMS } from './stagePlotHangs.js';
+import { drumKit } from './models/drumKit.js';
+import { keyboardDoubleStack } from './models/keyboardDoubleStack.js';
 import { buildPaSheetModel, subCabinet, lineModule, topCabinet, ampCabinet, wedgeMonitor, windInstrument } from './stagePlotPaModels.js';
 
 const C = { black: '#1f2937', ink: '#111827', grille: '#4b5563', chrome: '#cbd5e1', steel: '#94a3b8', wood: '#a16207', walnut: '#78350f', red: '#b91c1c', blue: '#1d4ed8', brass: '#d4a017', white: '#f8fafc', cream: '#fef3c7', screen: '#1e3a8a', green: '#15803d' };
@@ -366,14 +368,14 @@ const SHEET = {
 };
 
 const matchers = [
-  [/^drum-kit$/, (k, s) => SHEET.drums(k, s)], [/^snare-drum$/, SHEET.snare], [/^tom-drum$/, SHEET.tom], [/^kick-drum$/, SHEET.kick], [/^hi-hat$/, SHEET.hihat], [/^cymbal-stand$/, SHEET.cymbalStand],
+  [/^drum-kit$/, (k, s) => k.group.add(drumKit(k.T, s, k.f))], [/^snare-drum$/, SHEET.snare], [/^tom-drum$/, SHEET.tom], [/^kick-drum$/, SHEET.kick], [/^hi-hat$/, SHEET.hihat], [/^cymbal-stand$/, SHEET.cymbalStand],
   [/^drum-throne$/, SHEET.throne], [/^congas$/, SHEET.conga], [/^bongos$/, SHEET.bongo], [/^timpani$/, SHEET.timpani], [/^cajon$/, SHEET.cajon], [/^(percussion|tambourine)$/, SHEET.percussion],
   [/^drum-fill$/, SHEET.wedge], [/^monitor-wedge$/, SHEET.wedge],
   [/^bass-cabinet$/, (k, s) => SHEET.amp(k, s, { cones: 2 })], [/^(guitar-amp|combo-amp)$/, (k, s) => SHEET.amp(k, s, { cones: 1 })], [/^(bass-amp)$/, (k, s) => SHEET.amp(k, s, { cones: 2 })], [/^keyboard-amp$/, (k, s) => SHEET.amp(k, s, { cones: 1 })], [/^amp-rack$/, SHEET.rack],
   [/^led-wall$/, SHEET.led], [/^truss-structure$/, SHEET.trussStructure],
   [/^pa-(ground-stack|flown-array)$/, (k, s) => SHEET.pa(k, s)], [/^pa-(large|compact|j-curve|flown|constant|line-array|column|horizontal|array|side-fill-line|delay-array|sub|stack|stacking|pole|dual-pole|front-fill-lip|stage-apron|drum-fill|side-fill-stack|ground-stack-line|delay-tower)/, SHEET.paSheet], [/^pa-front-fill$/, SHEET.frontFill],
   [/^(pa-speaker|side-fill)$/, (k, s) => SHEET.speaker(k, s, { rows: 2, horn: true })], [/^delay-speaker$/, (k, s) => SHEET.speaker(k, s, { rows: 1, horn: true })], [/^subwoofer$/, (k, s) => SHEET.speaker(k, { ...s, h: 2.6 }, { rows: 1, sub: true })], [/^speaker-stack$/, SHEET.stack], [/^line-array$/, SHEET.array],
-  [/^(keyboard|synthesizer)$/, SHEET.keys], [/^double-keyboard-stand$/, SHEET.doubleKeys], [/^organ$/, SHEET.organ], [/^grand-piano$/, SHEET.piano], [/^accordion$/, (k, s) => SHEET.guitar(k, s, { color: C.red, scale: 0.9 })],
+  [/^(keyboard|synthesizer)$/, SHEET.keys], [/^double-keyboard-stand$/, (k, s) => k.group.add(keyboardDoubleStack(k.T, s, k.f))], [/^organ$/, SHEET.organ], [/^grand-piano$/, SHEET.piano], [/^accordion$/, (k, s) => SHEET.guitar(k, s, { color: C.red, scale: 0.9 })],
   [/^(electric-guitar|mandolin)$/, (k, s) => SHEET.guitar(k, s, { color: C.red, scale: 0.9 })], [/^acoustic-guitar$/, (k, s) => SHEET.guitar(k, s, { color: C.wood })], [/^bass-guitar$/, (k, s) => SHEET.guitar(k, s, { color: C.blue, scale: 1.15 })], [/^ukulele$/, (k, s) => SHEET.guitar(k, s, { color: C.wood, scale: 0.6 })],
   [/^upright-bass$/, SHEET.uprightBass], [/^cello$/, SHEET.cello], [/^(violin|viola)$/, (k, s) => SHEET.violin(k, s, { scale: 1 })], [/^harp$/, SHEET.harp], [/^banjo$/, SHEET.banjo], [/^pedal-steel$/, SHEET.pedalSteel],
   [/^(tuba|euphonium)$/, (k, s) => SHEET.wind(k, s, { coil: 0.8, bell: 0.7 })], [/^french-horn$/, (k, s) => SHEET.wind(k, s, { coil: 0.5, bell: 0.45 })], [/^saxophone$/, (k, s) => SHEET.wind(k, s, { length: 2.6, bell: 0.3, tilt: 0.25, brass: true })],

@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { buildInstrumentModel } from '../../src/lib/stagePlot3dModels.js';
+
+const build = (iconId, w, d, h, f = 1) => buildInstrumentModel(THREE, { iconId, width: w * f, depth: d * f, height: h * f }, f);
+const names = (root) => { const out = []; root.traverse((n) => out.push(n.name)); return out; };
+const triangles = (root) => { let n = 0; root.traverse((m) => { if (m.isMesh) { const count = m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count; n += (count / 3) * (m.isInstancedMesh ? m.count : 1); } }); return n; };
+
+for (const [id, w, d, h] of [['drum-kit', 6, 6, 4], ['double-keyboard-stand', 4.4, 2, 4]]) {
+  test(`${id}: origin on the floor, footprint tagged, named parts and anchors`, () => {
+    const root = build(id, w, d, h);
+    const box = new THREE.Box3().setFromObject(root);
+    assert.ok(Math.abs(box.min.y) < 1e-6, `rests on the floor (min y ${box.min.y})`);
+    assert.ok(root.children.length > 0);
+    const group = root.children[0];
+    assert.deepEqual(group.userData.footprint, { w, d, h });
+    const all = names(root);
+    assert.ok(all.some((n) => n.startsWith('ANCHOR_')), 'has cable/mic anchors');
+    assert.ok(triangles(root) > 1500 && triangles(root) < 60000, `triangle count ${triangles(root)}`);
+  });
+}
+
+test('the drum kit has shells, hardware, cymbals, throne, pedals and mic anchors', () => {
+  const all = names(build('drum-kit', 6, 6, 4));
+  for (const part of ['BODY_kick_shell', 'BODY_snare_shell', 'HW_kick_pedal', 'HW_hihat', 'RIG_throne', 'MIC_clip_kick'.replace(/^/, 'ANCHOR_'), 'ANCHOR_MIC_clip_OH_L']) assert.ok(all.includes(part), `missing ${part}`);
+  assert.ok(all.filter((n) => n.startsWith('CYM_')).length >= 6);
+});
+
+test('the keyboard stack has two keyboards with real key counts, pedals, a stand and a cable loom', () => {
+  for (const [w, white] of [[4.4, 36], [5.2, 52]]) {
+    const root = build('double-keyboard-stand', w, 2, 4);
+    const whites = []; root.traverse((n) => { if (n.name === 'CTRL_keys_white') whites.push(n.count); });
+    assert.deepEqual(whites, [white, white], `white keys at width ${w}`);
+  }
+  const all = names(build('double-keyboard-stand', 4.4, 2, 4));
+  for (const part of ['RIG_stand', 'BODY_lower', 'BODY_upper', 'CTRL_pedals', 'HW_cable_loom', 'ANCHOR_CBL_out_L', 'ANCHOR_PWR_IN', 'ANCHOR_CBL_OUT_floor']) assert.ok(all.includes(part), `missing ${part}`);
+});
+
+test('assets scale with the plot unit (metres)', () => {
+  const ft = new THREE.Box3().setFromObject(build('drum-kit', 6, 6, 4, 1)).getSize(new THREE.Vector3());
+  const m = new THREE.Box3().setFromObject(build('drum-kit', 6, 6, 4, 0.3048)).getSize(new THREE.Vector3());
+  assert.ok(Math.abs(m.x / ft.x - 0.3048) < 0.01);
+});
