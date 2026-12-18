@@ -42,3 +42,15 @@ test('assets scale with the plot unit (metres)', () => {
   const m = new THREE.Box3().setFromObject(build('drum-kit', 6, 6, 4, 0.3048)).getSize(new THREE.Vector3());
   assert.ok(Math.abs(m.x / ft.x - 0.3048) < 0.01);
 });
+
+test('backline: amps, DI box, boom stand and music stand sit on the floor with named parts and anchors', () => {
+  const cases = [['guitar-amp', 2, 1, 1.7, 'CTRL_knobs'], ['stack-half', 2.5, 1.2, 3.5, 'BODY_grille'], ['bass-amp', 1.9, 1.4, 2.3, 'BODY_grille'], ['amp-head-tube', 2.3, 1, 1, 'CTRL_jewel_lamp'], ['di-box', 0.67, 0.42, 0.2, 'CTRL_xlr_in'], ['boom-mic-stand', 2, 2, 5, 'RIG_counterweight'], ['music-stand', 1.5, 1.5, 4, 'BODY_desk_plate']];
+  for (const [id, w, d, h, part] of cases) {
+    const root = build(id, w, d, h);
+    assert.ok(root.children.length, `${id} builds`);
+    const box = new THREE.Box3().setFromObject(root);
+    assert.ok(Math.abs(box.min.y) < 1e-6, `${id} rests on the floor`);
+    assert.ok(names(root).includes(part), `${id} has ${part}`);
+    assert.ok(triangles(root) > 100 && triangles(root) < 60000, `${id} triangles ${triangles(root)}`);
+  }
+});

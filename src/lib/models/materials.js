@@ -1,6 +1,25 @@
 // Shared PBR materials for the detailed stage assets. One instance per type (per three.js namespace) so the renderer
 // batches state changes; assets pick materials by key and never make ad-hoc colours.
 const cache = new WeakMap();
+const tex = new WeakMap();
+
+// Small procedural textures (only where a canvas exists, i.e. in the browser): tolex grain and basketweave cloth.
+function canvasTexture(T, key, size, paint, repeat) {
+  if (typeof document === 'undefined') return null;
+  let map = tex.get(T);
+  if (!map) { map = {}; tex.set(T, map); }
+  if (map[key]) return map[key];
+  const c = document.createElement('canvas'); c.width = size; c.height = size;
+  paint(c.getContext('2d'), size);
+  const t = new T.CanvasTexture(c); t.wrapS = T.RepeatWrapping; t.wrapT = T.RepeatWrapping; t.repeat.set(repeat, repeat);
+  map[key] = t; return t;
+}
+function bump(T) {
+  return canvasTexture(T, 'tolex', 64, (g, n) => { g.fillStyle = '#808080'; g.fillRect(0, 0, n, n); for (let i = 0; i < 700; i += 1) { const v = 90 + Math.floor(Math.random() * 110); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(Math.random() * n, Math.random() * n, 2, 2); } }, 6);
+}
+function weave(T) {
+  return canvasTexture(T, 'weave', 32, (g, n) => { g.fillStyle = '#777'; g.fillRect(0, 0, n, n); for (let y = 0; y < n; y += 4) for (let x = 0; x < n; x += 4) { g.fillStyle = ((x + y) / 4) % 2 ? '#aaa' : '#555'; g.fillRect(x, y, 4, 4); } }, 10);
+}
 
 export function MATS(T) {
   if (cache.has(T)) return cache.get(T);
@@ -29,6 +48,13 @@ export function MATS(T) {
     screen: new T.MeshBasicMaterial({ color: '#5fd0ff' }),
     ledRed: new T.MeshBasicMaterial({ color: '#ff3b30' }),
     cable: std('#0c0c0d', 0.9),
+    tolex: std('#16171a', 0.88, 0, { bumpMap: bump(T, 'tolex'), bumpScale: 0.6 }),
+    tolexTweed: std('#b89a5a', 0.9, 0, { bumpMap: bump(T, 'tolex'), bumpScale: 0.5 }),
+    grille: std('#2a2521', 0.95, 0, { map: weave(T), bumpMap: weave(T), bumpScale: 0.8 }),
+    grilleSilver: std('#b9b9b2', 0.9, 0, { map: weave(T) }),
+    aluminium: std('#c5c9cf', 0.35, 0.6),
+    jewel: new T.MeshBasicMaterial({ color: '#ff5a36' }),
+    xlrBlack: std('#0c0d0f', 0.4, 0.6),
     footplate: std('#8a929b', 0.4, 0.5),
   };
   cache.set(T, m);
