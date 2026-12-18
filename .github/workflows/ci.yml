@@ -76,6 +76,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          node scripts/seedLoadTestUser.js
           NODE_ENV=development PORT=4101 REQUEST_LOG_SAMPLE_RATE=0 node src/index.js > /tmp/evl-capacity-server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
