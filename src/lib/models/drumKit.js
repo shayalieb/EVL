@@ -7,7 +7,7 @@ const V = (x, y, z) => [x, y, z];
 const tilted = (m, x, y = 0, z = 0) => { m.rotation.set(x, y, z); return m; };
 
 // A shell drum (tom, snare, floor tom): shell, two heads, hoops, tension rods and lugs. Axis is Y; returns a group centred on its middle.
-function shellDrum(T, M, { r, depth, lugs = 8, shell, name, snare = false }) {
+export function shellDrum(T, M, { r, depth, lugs = 8, shell, name, snare = false }) {
   const g = new T.Group(); g.name = name;
   g.add(mesh(T, geo(T, `shell${r}${depth}`, () => new T.CylinderGeometry(r, r, depth, 40, 1, true)), shell, 0, 0, 0, `BODY_${name}_shell`));
   for (const side of [1, -1]) {
@@ -38,7 +38,7 @@ function shellDrum(T, M, { r, depth, lugs = 8, shell, name, snare = false }) {
 }
 
 // A cymbal from a lathed profile: bell, dome, flared bow. `r` is the radius in feet (a 16" crash is 0.67).
-function cymbal(T, M, r, name) {
+export function cymbal(T, M, r, name) {
   const g = new T.Group(); g.name = name;
   const profile = [[0.012, 0.075], [0.07 * r, 0.072], [0.17 * r, 0.05], [0.2 * r, 0.018], [0.3 * r, 0.012], [0.6 * r, -0.008], [0.9 * r, -0.03], [r, -0.04]].map(([x, y]) => new T.Vector2(x, y));
   g.add(mesh(T, geo(T, `cym${r}`, () => new T.LatheGeometry(profile, 40)), M.cymbal, 0, 0, 0, `CYM_${name}`));
@@ -46,7 +46,7 @@ function cymbal(T, M, r, name) {
   return g;
 }
 
-function tripod(T, M, x, z, spread = 0.9, top = 0.7, name = 'RIG_tripod') {
+export function tripod(T, M, x, z, spread = 0.9, top = 0.7, name = 'RIG_tripod') {
   const g = new T.Group(); g.name = name;
   for (let i = 0; i < 3; i += 1) {
     const a = (i / 3) * Math.PI * 2 + Math.PI / 6;
@@ -56,7 +56,7 @@ function tripod(T, M, x, z, spread = 0.9, top = 0.7, name = 'RIG_tripod') {
   return g;
 }
 
-function cymbalOnBoom(T, M, { x, z, h, r, tilt = 0.1, boom = 0, name }) {
+export function cymbalOnBoom(T, M, { x, z, h, r, tilt = 0.1, boom = 0, name }) {
   const g = new T.Group(); g.name = `HW_${name}`;
   g.add(tripod(T, M, x, z, 0.85, 0.75));
   const topY = h;
@@ -69,7 +69,7 @@ function cymbalOnBoom(T, M, { x, z, h, r, tilt = 0.1, boom = 0, name }) {
   return g;
 }
 
-function hiHat(T, M, { x, z }) {
+export function hiHat(T, M, { x, z }) {
   const g = new T.Group(); g.name = 'HW_hihat';
   g.add(tripod(T, M, x, z, 0.8, 0.7));
   g.add(tube(T, M.chrome, V(x, 0.7, z), V(x, 3.0, z), 0.02));
@@ -82,7 +82,7 @@ function hiHat(T, M, { x, z }) {
   return g;
 }
 
-function kickPedal(T, M, x, z) {
+export function kickPedal(T, M, x, z) {
   const g = new T.Group(); g.name = 'HW_kick_pedal';
   g.add(mesh(T, geo(T, 'kplate', () => new T.BoxGeometry(0.32, 0.03, 0.78)), M.footplate, x, 0.05, z));
   g.add(tube(T, M.chrome, V(x, 0.1, z - 0.35), V(x, 0.95, z - 0.62), 0.016));
@@ -91,7 +91,7 @@ function kickPedal(T, M, x, z) {
   return g;
 }
 
-function throne(T, M, x, z) {
+export function throne(T, M, x, z) {
   const g = new T.Group(); g.name = 'RIG_throne';
   g.add(tripod(T, M, x, z, 0.8, 0.8));
   g.add(tube(T, M.chrome, V(x, 0.8, z), V(x, 1.7, z), 0.03));

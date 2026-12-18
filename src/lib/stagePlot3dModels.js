@@ -6,6 +6,13 @@ import { paLayout, normalizePa } from './stagePlotPa.js';
 import { ledSpec } from './stagePlotLed.js';
 import { trussLayout } from './stagePlotTruss.js';
 import { HANG_ITEMS } from './stagePlotHangs.js';
+import { micModel, consoleModel, djModel, laptopModel, lightModel, podiumModel, drapeModel, cableRampModel, powerModel } from './models/audioLights.js';
+import { propModel } from './models/props.js';
+import { riserModel, stepsModel, rampModel, barricadeModel, choirRiserModel, chairModel, stoolModel, benchModel, lecternModel, stageBoxModel } from './models/staging.js';
+import { singleDrum, hiHatModel, cymbalStandModel, throneModel, congaModel, bongoModel, timpaniModel, cajonModel, djembeModel, tambourineModel, malletModel } from './models/percussion.js';
+import { keyboardModel, pianoModel, organModel, accordionModel } from './models/keys.js';
+import { trumpetModel, tromboneModel, tubaModel, frenchHornModel, saxModel, woodwindModel } from './models/winds.js';
+import { guitarModel, banjoModel, bowedModel, harpModel, pedalSteelModel } from './models/strings.js';
 import { drumKit } from './models/drumKit.js';
 import { ampModel, diBoxModel, boomStandModel, musicStandModel } from './models/backline.js';
 import { keyboardDoubleStack } from './models/keyboardDoubleStack.js';
@@ -368,27 +375,41 @@ const SHEET = {
   drop(k, s) { k.box(Math.max(0.8, s.w), 0.8, 0.5, C.red, 0, 0, 0); for (let i = 0; i < 3; i += 1) k.cyl(0.07, 0.07, 0.04, C.white, (i - 1) * 0.25, 0.5, 0.26, [Math.PI / 2, 0, 0], 10); },
 };
 
+const guitarType = (id = '') => {
+  if (/mandolin/.test(id)) return 'mandolin';
+  if (/ukulele/.test(id)) return 'uke';
+  if (/classical/.test(id)) return 'classical';
+  if (/acoustic|dread|12-string|parlor|archtop/.test(id)) return 'acoustic';
+  if (/bass/.test(id)) return 'bass';
+  if (/lp|gold-top|sg|semi-hollow/.test(id)) return 'lp';
+  if (/tele|offset|baritone/.test(id)) return 'tele';
+  return 'strat';
+};
 const matchers = [
-  [/^drum-kit$/, (k, s) => k.group.add(drumKit(k.T, s, k.f))], [/^snare-drum$/, SHEET.snare], [/^tom-drum$/, SHEET.tom], [/^kick-drum$/, SHEET.kick], [/^hi-hat$/, SHEET.hihat], [/^cymbal-stand$/, SHEET.cymbalStand],
-  [/^drum-throne$/, SHEET.throne], [/^congas$/, SHEET.conga], [/^bongos$/, SHEET.bongo], [/^timpani$/, SHEET.timpani], [/^cajon$/, SHEET.cajon], [/^(percussion|tambourine)$/, SHEET.percussion],
+  [/^drum-kit$/, (k, s) => k.group.add(drumKit(k.T, s, k.f))], [/^(snare-drum|concert-snare|field-snare)$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'snare'))], [/^(tom-drum|rack-tom|tom-pair)$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'tom'))], [/^floor-tom$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'floor'))], [/^(kick-drum|marching-bass-drum)$/, (k, s) => k.group.add(singleDrum(k.T, s, k.f, 'kick'))], [/^hi-hat$/, (k, s) => k.group.add(hiHatModel(k.T, s, k.f))], [/^(cymbal-stand|cymbal-.*|gong|tam-tam)$/, (k, s) => k.group.add(cymbalStandModel(k.T, s, k.f, { r: /ride/.test(s.iconId) ? 0.9 : 0.75 }))],
+  [/^drum-throne$/, (k, s) => k.group.add(throneModel(k.T, s, k.f))], [/^(congas|darbuka|doumbek)$/, (k, s) => k.group.add(congaModel(k.T, s, k.f, { pair: s.iconId === 'congas' }))], [/^(bongos|timbales)$/, (k, s) => k.group.add(bongoModel(k.T, s, k.f))], [/^timpani$/, (k, s) => k.group.add(timpaniModel(k.T, s, k.f))], [/^(cajon|box-drum)$/, (k, s) => k.group.add(cajonModel(k.T, s, k.f))], [/^(djembe|barrel-drum|frame-drum|bodhran|handpan|steel-pan)$/, (k, s) => k.group.add(djembeModel(k.T, s, k.f))], [/^(percussion|tambourine|pandeiro)$/, (k, s) => k.group.add(tambourineModel(k.T, s, k.f))],
+  [/^(vibraphone|marimba|marimba-bass|xylophone|glockenspiel|tubular-bells)$/, (k, s) => k.group.add(malletModel(k.T, s, k.f, { bars: /xylo|glock/.test(s.iconId) ? 24 : 30, w: /xylo|glock/.test(s.iconId) ? 3.6 : 4.6, wood: !/vibra|glock|tubular/.test(s.iconId), tubes: !/glock/.test(s.iconId) }))],
   [/^drum-fill$/, SHEET.wedge], [/^monitor-wedge$/, SHEET.wedge],
   [/^(bass-cabinet|cab-4x10.*|cab-2x12-pair)$/, (k, s) => k.group.add(ampModel(k.T, s, k.f, 'bassCab2x10'))], [/^(guitar-amp|combo-amp|keyboard-amp|combo-.*|twin-reverb|dual-combo|acoustic-amp|small-practice-amp|mini-amp|amp-instrument|bass-combo.*)$/, (k, s) => k.group.add(ampModel(k.T, s, k.f, 'combo'))], [/^bass-amp$/, (k, s) => k.group.add(ampModel(k.T, s, k.f, 'bass'))], [/^(cab-4x12|cab-1x12-open|cab-stack-quad|amp-stack)$/, (k, s) => k.group.add(ampModel(k.T, s, k.f, 'cab4x12'))], [/^(stack-half.*|bass-stack.*)$/, (k, s) => k.group.add(ampModel(k.T, s, k.f, 'stack'))], [/^amp-head.*$/, (k, s) => k.group.add(ampModel(k.T, s, k.f, 'head'))], [/^amp-rack$/, SHEET.rack],
   [/^led-wall$/, SHEET.led], [/^truss-structure$/, SHEET.trussStructure],
   [/^pa-(ground-stack|flown-array)$/, (k, s) => SHEET.pa(k, s)], [/^pa-(large|compact|j-curve|flown|constant|line-array|column|horizontal|array|side-fill-line|delay-array|sub|stack|stacking|pole|dual-pole|front-fill-lip|stage-apron|drum-fill|side-fill-stack|ground-stack-line|delay-tower)/, SHEET.paSheet], [/^pa-front-fill$/, SHEET.frontFill],
   [/^(pa-speaker|side-fill)$/, (k, s) => SHEET.speaker(k, s, { rows: 2, horn: true })], [/^delay-speaker$/, (k, s) => SHEET.speaker(k, s, { rows: 1, horn: true })], [/^subwoofer$/, (k, s) => SHEET.speaker(k, { ...s, h: 2.6 }, { rows: 1, sub: true })], [/^speaker-stack$/, SHEET.stack], [/^line-array$/, SHEET.array],
-  [/^(keyboard|synthesizer)$/, SHEET.keys], [/^double-keyboard-stand$/, (k, s) => k.group.add(keyboardDoubleStack(k.T, s, k.f))], [/^organ$/, SHEET.organ], [/^grand-piano$/, SHEET.piano], [/^accordion$/, (k, s) => SHEET.guitar(k, s, { color: C.red, scale: 0.9 })],
-  [/^(electric-guitar|mandolin)$/, (k, s) => SHEET.guitar(k, s, { color: C.red, scale: 0.9 })], [/^acoustic-guitar$/, (k, s) => SHEET.guitar(k, s, { color: C.wood })], [/^bass-guitar$/, (k, s) => SHEET.guitar(k, s, { color: C.blue, scale: 1.15 })], [/^ukulele$/, (k, s) => SHEET.guitar(k, s, { color: C.wood, scale: 0.6 })],
-  [/^upright-bass$/, SHEET.uprightBass], [/^cello$/, SHEET.cello], [/^(violin|viola)$/, (k, s) => SHEET.violin(k, s, { scale: 1 })], [/^harp$/, SHEET.harp], [/^banjo$/, SHEET.banjo], [/^pedal-steel$/, SHEET.pedalSteel],
-  [/^(tuba|euphonium)$/, (k, s) => SHEET.wind(k, s, { coil: 0.8, bell: 0.7 })], [/^french-horn$/, (k, s) => SHEET.wind(k, s, { coil: 0.5, bell: 0.45 })], [/^saxophone$/, (k, s) => SHEET.wind(k, s, { length: 2.6, bell: 0.3, tilt: 0.25, brass: true })],
-  [/^(trumpet|trombone)$/, (k, s) => SHEET.wind(k, s, { length: 2.2, bell: 0.25, brass: true })], [/^(clarinet|oboe|bassoon|bass-clarinet|flute|piccolo)$/, (k, s) => SHEET.wind(k, s, { length: 2.4, bell: 0.14, color: C.ink })],
-  [/^(boom-mic-stand)$/, (k, s) => k.group.add(boomStandModel(k.T, s, k.f))], [/^(short-boom-stand)$/, (k, s) => k.group.add(boomStandModel(k.T, s, k.f, { short: true }))], [/^(straight-mic-stand)$/, (k, s) => SHEET.micStand(k, s, {})], [/^(condenser-mic)$/, (k, s) => SHEET.micStand(k, s, { condenser: true })],
-  [/^(instrument-mic|clip-on-mic)$/, (k, s) => SHEET.micStand(k, s, { instrument: true, h: 2.2 })], [/^(vocal-mic|wireless-handheld-mic|headset-mic|lavalier-mic|talkback-mic)$/, (k, s) => SHEET.micStand(k, s, {})],
-  [/^di-box$/, (k, s) => k.group.add(diBoxModel(k.T, { ...s, w: 0.67, d: 0.42 }, k.f))], [/^(stage-box|sub-snake)$/, (k, s) => SHEET.box(k, s, { h: 1.3, color: C.grille, ports: 6 })], [/^(power-distro|quad-box)$/, (k, s) => SHEET.box(k, s, { h: 1.0, color: C.red, ports: 4 })], [/^road-case$/, (k, s) => SHEET.box(k, s, { h: 2, color: C.black, edges: true })], [/^iem-pack$/, (k, s) => SHEET.box(k, { ...s, w: 0.4, d: 0.28 }, { h: 0.12, color: C.ink, knobs: 2 })],
-  [/^(mixing-board)$/, (k, s) => SHEET.console(k, s, { h: 1.0, lift: 2.4, cols: 16 })], [/^monitor-console$/, (k, s) => SHEET.console(k, s, { h: 1.0, lift: 2.4, cols: 16 })], [/^mixer$/, (k, s) => SHEET.console(k, s, { h: 0.7, cols: 8 })], [/^dj-controller$/, (k, s) => SHEET.deck(k, s, { laptop: false })],
-  [/^turntable$/, SHEET.turntable], [/^cdj$/, SHEET.cdj], [/^laptop$/, SHEET.laptop],
-  [/^(chair|chair-music-stand)$/, (k, s) => SHEET.chair(k, s, { stand: s.iconId === 'chair-music-stand' })], [/^(stool)$/, SHEET.stool], [/^(piano-bench|bench)$/, SHEET.bench], [/^music-stand$/, (k, s) => k.group.add(musicStandModel(k.T, s, k.f))], [/^conductor-podium$/, SHEET.podium], [/^lectern$/, SHEET.lectern],
-  [/^par-light$/, SHEET.par], [/^moving-head$/, SHEET.mover], [/^follow-spot$/, SHEET.followSpot], [/^led-bar$/, SHEET.ledBar], [/^haze-machine$/, SHEET.haze], [/^projector$/, SHEET.projector], [/^camera$/, SHEET.camera],
-  [/^stage-steps$/, SHEET.steps], [/^ramp$/, SHEET.ramp], [/^barricade$/, SHEET.barricade], [/^choir-riser$/, SHEET.tiers], [/^(catwalk|riser)$/, (k, s) => SHEET.slab(k, s, { h: 1.2, color: C.steel })], [/^drape$/, SHEET.drape], [/^truss$/, SHEET.truss], [/^cable-ramp$/, SHEET.cableRamp], [/^power-strip$/, SHEET.powerStrip], [/^power-drop$/, SHEET.drop],
+  [/^(keyboard|synthesizer|synth-.*|stage-piano|digital-piano|workstation|midi-controller|keytar|rack-synth)$/, (k, s) => k.group.add(keyboardModel(k.T, s, k.f, { keys: /88/.test(s.iconId) || /digital|stage-piano/.test(s.iconId) ? 88 : 61 }))], [/^double-keyboard-stand$/, (k, s) => k.group.add(keyboardDoubleStack(k.T, s, k.f))], [/^(organ|tone-wheel-organ|harmonium|reed-organ|harpsichord)$/, (k, s) => k.group.add(organModel(k.T, s, k.f))], [/^(grand-piano|grand-piano-lid|petite-grand)$/, (k, s) => k.group.add(pianoModel(k.T, s, k.f, { baby: s.iconId !== 'grand-piano' }))], [/^(upright-piano|spinet-piano|toy-piano)$/, (k, s) => k.group.add(pianoModel(k.T, s, k.f, { upright: true }))], [/^(accordion|concertina)$/, (k, s) => k.group.add(accordionModel(k.T, s, k.f))],
+  [/^(lute|balalaika|dobro)$/, (k, s) => k.group.add(guitarModel(k.T, s, k.f, s.iconId === 'balalaika' ? 'mandolin' : 'acoustic'))], [/^(electric-guitar|mandolin|ukulele|acoustic-guitar|bass-guitar|guitar-(?!stand|rack|hanger|case)[a-z0-9-]*|bass-(guitar-5|short-scale|hollow|fretless|double-neck))$/, (k, s) => k.group.add(guitarModel(k.T, s, k.f, guitarType(s.iconId)))],
+  [/^banjo$/, (k, s) => k.group.add(banjoModel(k.T, s, k.f))], [/^(upright-bass|bass-bow)$/, (k, s) => k.group.add(bowedModel(k.T, s, k.f, 'bass'))], [/^cello$/, (k, s) => k.group.add(bowedModel(k.T, s, k.f, 'cello'))], [/^(violin|viola|violin-bow)$/, (k, s) => k.group.add(bowedModel(k.T, s, k.f, s.iconId === 'viola' ? 'viola' : 'violin'))],
+  [/^(harp|harp-lever)$/, (k, s) => k.group.add(harpModel(k.T, s, k.f))], [/^(pedal-steel|lap-steel)$/, (k, s) => k.group.add(pedalSteelModel(k.T, s, k.f))],
+  [/^(tuba|euphonium|sousaphone)$/, (k, s) => k.group.add(tubaModel(k.T, s, k.f, { small: s.iconId === 'euphonium' }))], [/^(french-horn|mellophone)$/, (k, s) => k.group.add(frenchHornModel(k.T, s, k.f))],
+  [/^(saxophone|sax-.*)$/, (k, s) => k.group.add(saxModel(k.T, s, k.f, { 'sax-soprano': 0.55, 'sax-tenor': 1.2, 'sax-baritone': 1.5 }[s.iconId] || 1))],
+  [/^(trumpet|cornet|flugelhorn)$/, (k, s) => k.group.add(trumpetModel(k.T, s, k.f, { wide: s.iconId === 'flugelhorn', short: s.iconId === 'cornet' }))], [/^(trombone|bass-trombone)$/, (k, s) => k.group.add(tromboneModel(k.T, s, k.f, { big: s.iconId === 'bass-trombone' }))],
+  [/^(clarinet|oboe|bassoon|bass-clarinet|flute|piccolo|english-horn)$/, (k, s) => k.group.add(woodwindModel(k.T, s, k.f, { 'bass-clarinet': 'bass', 'english-horn': 'oboe' }[s.iconId] || s.iconId))],
+  [/^(boom-mic-stand)$/, (k, s) => k.group.add(boomStandModel(k.T, s, k.f))], [/^(short-boom-stand)$/, (k, s) => k.group.add(boomStandModel(k.T, s, k.f, { short: true }))], [/^(straight-mic-stand|mic-stand-straight)$/, (k, s) => k.group.add(micModel(k.T, s, k.f))], [/^mic-stand-boom$/, (k, s) => k.group.add(boomStandModel(k.T, s, k.f))], [/^(condenser-mic|mic-.*)$/, (k, s) => k.group.add(micModel(k.T, s, k.f))],
+  [/^(instrument-mic|clip-on-mic)$/, (k, s) => k.group.add(micModel(k.T, s, k.f))], [/^(vocal-mic|wireless-handheld-mic|headset-mic|lavalier-mic|talkback-mic)$/, (k, s) => k.group.add(micModel(k.T, s, k.f))],
+  [/^di-box$/, (k, s) => k.group.add(diBoxModel(k.T, { ...s, w: 0.67, d: 0.42 }, k.f))], [/^(stage-box|sub-snake)$/, (k, s) => k.group.add(stageBoxModel(k.T, s, k.f))], [/^(power-distro|quad-box)$/, (k, s) => SHEET.box(k, s, { h: 1.0, color: C.red, ports: 4 })], [/^road-case$/, (k, s) => SHEET.box(k, s, { h: 2, color: C.black, edges: true })], [/^iem-pack$/, (k, s) => SHEET.box(k, { ...s, w: 0.4, d: 0.28 }, { h: 0.12, color: C.ink, knobs: 2 })],
+  [/^(mixing-board)$/, (k, s) => k.group.add(consoleModel(k.T, s, k.f, { channels: 24 }))], [/^monitor-console$/, (k, s) => k.group.add(consoleModel(k.T, s, k.f, { channels: 16 }))], [/^(mixer|mixer-small)$/, (k, s) => k.group.add(consoleModel(k.T, s, k.f, { channels: 8, small: true }))], [/^dj-controller$/, (k, s) => k.group.add(djModel(k.T, s, k.f, 'controller'))],
+  [/^turntable$/, (k, s) => k.group.add(djModel(k.T, s, k.f, 'turntable'))], [/^cdj$/, (k, s) => k.group.add(djModel(k.T, s, k.f, 'cdj'))], [/^laptop$/, (k, s) => k.group.add(laptopModel(k.T, s, k.f))],
+  [/^(chair|chair-music-stand)$/, (k, s) => k.group.add(chairModel(k.T, s, k.f, { stand: s.iconId === 'chair-music-stand' }))], [/^(stool|stool-wood|stool-swivel|stool-drum)$/, (k, s) => k.group.add(stoolModel(k.T, s, k.f))], [/^stool-bar$/, (k, s) => k.group.add(stoolModel(k.T, s, k.f, { bar: true }))], [/^(piano-bench|bench|bench-black)$/, (k, s) => k.group.add(benchModel(k.T, s, k.f))], [/^music-stand$/, (k, s) => k.group.add(musicStandModel(k.T, s, k.f))], [/^conductor-podium$/, (k, s) => k.group.add(podiumModel(k.T, s, k.f))], [/^lectern$/, (k, s) => k.group.add(lecternModel(k.T, s, k.f))],
+  [/^par-light$/, (k, s) => k.group.add(lightModel(k.T, s, k.f, 'par'))], [/^moving-head$/, (k, s) => k.group.add(lightModel(k.T, s, k.f, 'mover'))], [/^follow-spot$/, (k, s) => k.group.add(lightModel(k.T, s, k.f, 'follow'))], [/^led-bar$/, (k, s) => k.group.add(lightModel(k.T, s, k.f, 'ledbar'))], [/^haze-machine$/, (k, s) => k.group.add(lightModel(k.T, s, k.f, 'haze'))], [/^projector$/, (k, s) => k.group.add(lightModel(k.T, s, k.f, 'projector'))], [/^camera$/, (k, s) => k.group.add(propModel(k.T, { ...s, iconId: 'video-camera', w: s.w, d: s.d, h: s.h }, k.f))],
+  [/^(stage-steps|riser-step)$/, (k, s) => k.group.add(stepsModel(k.T, s, k.f))], [/^ramp$/, (k, s) => k.group.add(rampModel(k.T, s, k.f))], [/^barricade$/, (k, s) => k.group.add(barricadeModel(k.T, s, k.f))], [/^choir-riser$/, (k, s) => k.group.add(choirRiserModel(k.T, s, k.f))], [/^(catwalk|riser|drum-riser)$/, (k, s) => k.group.add(riserModel(k.T, s, k.f))], [/^drape$/, (k, s) => k.group.add(drapeModel(k.T, s, k.f))], [/^truss$/, SHEET.truss], [/^cable-ramp$/, (k, s) => k.group.add(cableRampModel(k.T, s, k.f))], [/^(power-strip|power-drop)$/, (k, s) => k.group.add(powerModel(k.T, s, k.f))], [/^power-drop$/, SHEET.drop],
 ];
 
 // Sheet icons without a model of their own borrow the nearest one.
@@ -400,13 +421,18 @@ const ALIASES = [
   [/^(cab-4x10|bass-stack|bass-combo|amp-head-bass)/, 'bass-cabinet'], [/^(cab-|stack-|combo|amp-head|twin|dual|acoustic-amp|mini-amp|small-practice)/, 'guitar-amp'],
   [/^sax-/, 'saxophone'], [/^(cornet|flugelhorn|bass-trombone)$/, 'trumpet'], [/^(mellophone)$/, 'french-horn'], [/^(sousaphone)$/, 'tuba'], [/^(english-horn)$/, 'oboe'],
   [/^mic-stand-/, 'boom-mic-stand'], [/^mic-/, 'vocal-mic'], [/^(stool-|bench-)/, 'stool'], [/^(sub-box)$/, 'pa-speaker'], [/^(nearfield-monitor|speaker-on-stand)$/, 'pa-speaker'],
-  [/^(violin-bow|bass-bow)$/, 'violin'],
+  [/^(violin-bow|bass-bow)$/, 'violin'], [/^bells-organ$/, 'organ'], [/^microphone-pad$/, 'vocal-mic'],
 ];
 const sheetAlias = (id) => (ALIASES.find(([pattern]) => pattern.test(id)) || [null, id])[1];
 
 // Returns a THREE.Group for the item, or null when there is no model for it (the caller then draws a plain block).
 export function buildInstrumentModel(T, item, perFoot) {
-  const entry = matchers.find(([pattern]) => pattern.test(item.iconId || '')) || matchers.find(([pattern]) => pattern.test(sheetAlias(item.iconId || '')));
+  const direct = matchers.find(([pattern]) => pattern.test(item.iconId || ''));
+  if (!direct) {
+    const prop = propModel(T, { iconId: item.iconId, w: item.width / perFoot, d: item.depth / perFoot, h: item.height / perFoot }, perFoot);
+    if (prop) return prop;
+  }
+  const entry = direct || matchers.find(([pattern]) => pattern.test(sheetAlias(item.iconId || '')));
   if (!entry) return null;
   const k = kit(T, perFoot);
   const toFeet = (value) => value / perFoot;

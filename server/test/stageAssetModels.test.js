@@ -54,3 +54,16 @@ test('backline: amps, DI box, boom stand and music stand sit on the floor with n
     assert.ok(triangles(root) > 100 && triangles(root) < 60000, `${id} triangles ${triangles(root)}`);
   }
 });
+
+test('every icon in the full registry (including the sheet icons with digits) has a 3D model of a sane size', async () => {
+  const { STAGE_PLOT_ICON_LIST } = await import('../../src/lib/canvasEngine/stagePlotIcons.js');
+  const bad = [];
+  for (const icon of STAGE_PLOT_ICON_LIST) {
+    const group = buildInstrumentModel(THREE, { iconId: icon.id, width: 3, depth: 3, height: 3 }, 1);
+    if (!group) { bad.push(`${icon.id}: no model`); continue; }
+    const size = new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3());
+    const tall = /line-array|led-wall|truss|drape|flown|tower|pa-sub-stack-flybar|delay-array|hang/.test(icon.id) ? 40 : 14;
+    if (!Number.isFinite(size.x + size.y + size.z) || size.y < 0.03 || size.y > tall || size.x > 40 || size.z > 40) bad.push(`${icon.id}: ${size.x.toFixed(1)}x${size.y.toFixed(1)}x${size.z.toFixed(1)}`);
+  }
+  assert.deepEqual(bad, []);
+});

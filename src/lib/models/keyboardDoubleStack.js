@@ -8,7 +8,7 @@ const V = (x, y, z) => [x, y, z];
 const BLACK = new Set([1, 3, 6, 8, 10]);
 
 // Piano keys as two InstancedMeshes (white, black). 61 keys start on C, 88 on A, as on real keyboards.
-function keybed(T, M, { keys, width, name }) {
+export function keybed(T, M, { keys, width, name }) {
   const first = keys === 88 ? 9 : 0;
   const whites = []; const blacks = [];
   let w = 0;
@@ -24,7 +24,7 @@ function keybed(T, M, { keys, width, name }) {
   return g;
 }
 
-function keyboardBody(T, M, { w, keys, name }) {
+export function keyboardBody(T, M, { w, keys, name }) {
   const g = new T.Group(); g.name = name;
   const bedW = keys === 88 ? Math.min(w - 0.5, 4.75) : Math.min(w - 0.4, 3.35);
   const caseW = bedW + 0.5;
@@ -57,7 +57,7 @@ function keyboardBody(T, M, { w, keys, name }) {
   return g;
 }
 
-function pedal(T, M, x, z, name, wide = false) {
+export function pedal(T, M, x, z, name, wide = false) {
   const g = new T.Group(); g.name = name;
   g.add(mesh(T, geo(T, 'ped_base', () => new T.BoxGeometry(0.3, 0.05, wide ? 0.55 : 0.45)), M.panelBlack, x, 0.025, z));
   const lever = mesh(T, geo(T, 'ped_lever', () => new T.BoxGeometry(0.26, 0.03, wide ? 0.5 : 0.4)), M.footplate, x, 0.1, z); lever.rotation.x = wide ? -0.35 : -0.15;
