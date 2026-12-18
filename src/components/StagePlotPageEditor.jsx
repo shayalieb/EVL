@@ -405,8 +405,10 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
 
   function handleApplyTruss(config) {
     if (trussEditId) {
-      const layout = trussLayout(config);
-      apply((s) => ({ ...s, elements: s.elements.map((element) => (element.id === trussEditId ? { ...element, truss: layout.cfg, label: trussLabel(config), realWidth: roundTo(layout.width * unitFeet()), realDepth: roundTo(layout.depth * unitFeet()) } : element)) }));
+      // A perimeter is re-fitted to the stage (size, position, facing) each time it is edited.
+      const refit = config.structure === 'perimeter' ? trussPlacement(config, { stage: stagePixelGeometry(scene), unit: scene.unit })[0] : null;
+      const layout = trussLayout(refit ? refit.truss : config);
+      apply((s) => ({ ...s, elements: s.elements.map((element) => (element.id === trussEditId ? { ...element, ...(refit ? { x: refit.x, y: refit.y, rotation: refit.rotation } : {}), truss: layout.cfg, label: trussLabel(layout.cfg), realWidth: roundTo(layout.width * unitFeet()), realDepth: roundTo(layout.depth * unitFeet()) } : element)) }));
       return;
     }
     const layerId = scene.layers.find((l) => !l.locked)?.id || scene.layers[0]?.id;
@@ -813,6 +815,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
         onApply={handleApplyTruss}
         editing={!!trussEditId}
         initial={trussEditId ? normalizeTruss(scene.elements.find((e) => e.id === trussEditId)?.truss) : null}
+        stageFit={(() => { const st = stageDefinition(scene); const side = st.audienceEdge === 'left' || st.audienceEdge === 'right'; return { A: Math.round(((side ? st.depth : st.width) / unitFeet()) * 100) / 100, B: Math.round(((side ? st.width : st.depth) / unitFeet()) * 100) / 100, shape: st.shape }; })()}
       />
 
       <StageLayoutsModal

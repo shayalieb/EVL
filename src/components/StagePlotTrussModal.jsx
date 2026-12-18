@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import Modal from './ui/Modal';
-import { TRUSS_DEFAULTS, TRUSS_LIMITS, TRUSS_STRUCTURES, TRUSS_TYPES, normalizeTruss, sectionsText, trussLayout } from '../lib/stagePlotTruss';
+import { PERIMETER_SIDES, PERIMETER_SUPPORT, TRUSS_DEFAULTS, TRUSS_LIMITS, TRUSS_STRUCTURES, TRUSS_TYPES, normalizeTruss, sectionsText, trussLayout } from '../lib/stagePlotTruss';
 
 const FIELD_LABELS = { length: 'Length (ft)', width: 'Width (ft)', depth: 'Depth (ft)', diameter: 'Diameter (ft)', height: 'Height (ft)' };
-const HEIGHT_HINT = { span: 'Bottom of the truss above the floor', goalpost: 'Top of the header above the floor', roof: 'Top of the roof truss above the floor', frame: 'Bottom of the frame above the floor', ladder: 'Bottom of the ladder above the floor', circle: 'Bottom of the ring above the floor', totem: 'Height of the tower' };
+const HEIGHT_HINT = { perimeter: 'Top of the truss above the stage floor (towers) or its bottom chord (flown)', span: 'Bottom of the truss above the floor', goalpost: 'Top of the header above the floor', roof: 'Top of the roof truss above the floor', frame: 'Bottom of the frame above the floor', ladder: 'Bottom of the ladder above the floor', circle: 'Bottom of the ring above the floor', totem: 'Height of the tower' };
 
 const PRESETS = [
+  { id: 'perimeter', label: 'Truss round the stage', cfg: { structure: 'perimeter', trussType: 'box12', height: 16, support: 'towers' } },
+  { id: 'upstage', label: 'Upstage truss only', cfg: { structure: 'perimeter', trussType: 'box12', height: 16, support: 'towers', sides: { up: true, down: false, left: false, right: false } } },
   { id: 'dj', label: 'DJ goalpost', cfg: { structure: 'goalpost', trussType: 'tri12', width: 12, height: 10, fixtures: 4 } },
   { id: 'band', label: 'Band lighting span', cfg: { structure: 'span', trussType: 'box12', length: 30, height: 16, fixtures: 8 } },
   { id: 'roof', label: 'Outdoor stage roof', cfg: { structure: 'roof', trussType: 'box20', width: 32, depth: 24, height: 20, fixtures: 0 } },
@@ -16,8 +18,22 @@ const PRESETS = [
 const fieldClass = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-700';
 const labelClass = 'block text-xs font-semibold text-slate-500';
 
-function Preview({ layout }) {
+function Preview({ layout, plan = false }) {
   const pad = 2;
+  if (plan) {
+    const rx = layout.runs.flatMap((r) => [r.a[0], r.b[0]]); const rz = layout.runs.flatMap((r) => [r.a[2], r.b[2]]);
+    const minX = Math.min(...rx) - 4; const maxX = Math.max(...rx) + 4; const minZ = Math.min(...rz) - 4; const maxZ = Math.max(...rz) + 4;
+    const half = [layout.cfg.stageA / 2, layout.cfg.stageB / 2];
+    return (
+      <svg viewBox={`${minX} ${minZ} ${maxX - minX} ${maxZ - minZ}`} className="h-48 w-full rounded border border-slate-200 bg-slate-50" role="img" aria-label="Plan view of the truss around the stage" data-testid="truss-preview">
+        {layout.cfg.stageShape === 'circle' ? <ellipse cx="0" cy="0" rx={half[0]} ry={half[1]} fill="#e0e7ff" /> : layout.cfg.stageShape === 'semicircle' ? <path d={`M ${half[0]} ${-half[1]} A ${half[0]} ${half[1] * 2} 0 0 1 ${-half[0]} ${-half[1]} Z`} fill="#e0e7ff" /> : <rect x={-half[0]} y={-half[1]} width={half[0] * 2} height={half[1] * 2} fill="#e0e7ff" />}
+        {layout.runs.filter((r) => r.kind !== 'tower').map((r, i) => <line key={i} x1={r.a[0]} y1={r.a[2]} x2={r.b[0]} y2={r.b[2]} stroke="#4f46e5" strokeWidth={layout.type.w} strokeLinecap="round" opacity="0.85" />)}
+        {layout.bases.map((b, i) => <rect key={`b${i}`} x={b.x - 1} y={b.z - 1} width="2" height="2" fill="#475569" />)}
+        {layout.hoists.map((h, i) => <circle key={`h${i}`} cx={h.x} cy={h.z} r="0.9" fill="#dc2626" />)}
+        <text x="0" y={maxZ - 1} textAnchor="middle" fontSize="2.6" fill="#6366f1">AUDIENCE</text>
+      </svg>
+    );
+  }
   const xs = layout.runs.flatMap((r) => [r.a[0], r.b[0]]); const ys = layout.runs.flatMap((r) => [r.a[1], r.b[1]]);
   const minX = Math.min(...xs) - pad; const maxX = Math.max(...xs) + pad; const maxY = Math.max(...ys) + pad;
   return (
@@ -32,7 +48,7 @@ function Preview({ layout }) {
 
 // Builds a truss structure for the plot, or edits the one selected: type of truss, the shape of the build and its size,
 // with the bill of materials (sections, corners, base plates, hoists) and estimated weight worked out for you.
-export default function StagePlotTrussModal({ open, onClose, onApply, initial = null, editing = false }) {
+export default function StagePlotTrussModal({ open, onClose, onApply, initial = null, editing = false, stageFit = null }) {
   const [cfg, setCfg] = useState(() => normalizeTruss(initial));
   // Reset the form each time the dialog opens (not on every parent render, which would wipe edits in progress).
   const initialRef = useRef(initial);
@@ -40,8 +56,11 @@ export default function StagePlotTrussModal({ open, onClose, onApply, initial = 
   useEffect(() => { if (open) setCfg(normalizeTruss(initialRef.current)); }, [open]);
   const patch = (changes) => setCfg((current) => normalizeTruss({ ...current, ...changes }));
   const structure = TRUSS_STRUCTURES.find((s) => s.id === cfg.structure);
-  const layout = trussLayout(cfg);
+  // A perimeter is sized from the stage it goes around.
+  const effective = cfg.structure === 'perimeter' && stageFit ? normalizeTruss({ ...cfg, stageA: stageFit.A, stageB: stageFit.B, stageShape: stageFit.shape }) : cfg;
+  const layout = trussLayout(effective);
   const { bom } = layout;
+  const setSides = (sides) => setCfg((current) => normalizeTruss({ ...current, sides }));
 
   return (
     <Modal open={open} onClose={onClose} guardUnsaved={false} title={editing ? 'Edit truss' : 'Add truss'} widthClass="max-w-4xl" testId="truss-modal">
@@ -67,6 +86,36 @@ export default function StagePlotTrussModal({ open, onClose, onApply, initial = 
               ))}
             </div>
           </div>
+
+          {cfg.structure === 'perimeter' && (
+            <div className="space-y-3 rounded-lg border border-slate-200 p-3" data-testid="truss-perimeter-options">
+              <p className="text-[11px] text-slate-500" data-testid="truss-perimeter-note">
+                Fitted to your stage: {effective.stageA} × {effective.stageB} ft, {effective.stageShape === 'rectangle' ? 'rectangular' : effective.stageShape === 'circle' ? 'round (built from curved segments)' : effective.stageShape === 'semicircle' ? 'semicircle (curved at the front, straight at the back)' : 'L-shaped'}. {stageFit && ['rounded', 'thrust'].includes(stageFit.shape) ? 'The truss follows the main stage block.' : ''}
+              </p>
+              <div>
+                <div className={labelClass}>Sides to build</div>
+                <div className="mt-1 flex flex-wrap gap-3">
+                  {PERIMETER_SIDES.map((side) => (
+                    <label key={side.id} className="flex items-center gap-1.5 text-sm text-slate-700">
+                      <input type="checkbox" checked={!!cfg.sides[side.id]} onChange={(e) => setSides({ ...cfg.sides, [side.id]: e.target.checked })} data-testid={`truss-side-${side.id}`} />
+                      {side.label}
+                    </label>
+                  ))}
+                </div>
+                <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                  <button type="button" onClick={() => setSides({ up: true, down: true, left: true, right: true })} data-testid="truss-sides-all" className="rounded-full border border-slate-300 px-2 py-0.5 font-semibold text-slate-600 hover:border-indigo-400">All sides</button>
+                  <button type="button" onClick={() => setSides({ up: true, down: false, left: true, right: true })} data-testid="truss-sides-three" className="rounded-full border border-slate-300 px-2 py-0.5 font-semibold text-slate-600 hover:border-indigo-400">Three sides (open front)</button>
+                  <button type="button" onClick={() => setSides({ up: true, down: false, left: false, right: false })} data-testid="truss-sides-back" className="rounded-full border border-slate-300 px-2 py-0.5 font-semibold text-slate-600 hover:border-indigo-400">Upstage only</button>
+                </div>
+              </div>
+              <label className={labelClass}>
+                Support
+                <select value={cfg.support} onChange={(e) => setCfg((current) => normalizeTruss({ ...current, support: e.target.value }))} className={fieldClass} data-testid="truss-support-select">
+                  {PERIMETER_SUPPORT.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                </select>
+              </label>
+            </div>
+          )}
 
           <label className={labelClass}>
             Truss type
@@ -99,11 +148,11 @@ export default function StagePlotTrussModal({ open, onClose, onApply, initial = 
         </div>
 
         <div className="space-y-3">
-          <Preview layout={layout} />
+          <Preview layout={layout} plan={cfg.structure === 'perimeter'} />
           <div className="rounded-lg bg-slate-50 p-3 text-xs" data-testid="truss-summary">
             <div className="mb-1 font-semibold text-slate-700">Bill of materials</div>
             <div className="flex justify-between border-b border-slate-100 py-1" data-testid="truss-bom-sections"><span className="text-slate-500">Straight sections</span><span className="text-right font-semibold text-slate-700">{sectionsText(bom.sections)}</span></div>
-            {bom.curvedSegments > 0 && <div className="flex justify-between border-b border-slate-100 py-1"><span className="text-slate-500">Curved segments</span><span className="font-semibold text-slate-700">{bom.curvedSegments} × {bom.curvedSegmentLength} ft arc</span></div>}
+            {bom.curvedSegments > 0 && <div className="flex justify-between border-b border-slate-100 py-1" data-testid="truss-bom-curved"><span className="text-slate-500">Curved segments</span><span className="font-semibold text-slate-700">{bom.curvedSegments} × ≈ {bom.curvedSegmentLength} ft arc{bom.curvedRadius ? `, ≈ ${bom.curvedRadius} ft radius` : ''}</span></div>}
             <div className="flex justify-between border-b border-slate-100 py-1"><span className="text-slate-500">Corner blocks / joints</span><span className="font-semibold text-slate-700" data-testid="truss-bom-corners">{bom.corners}</span></div>
             <div className="flex justify-between border-b border-slate-100 py-1"><span className="text-slate-500">Base plates</span><span className="font-semibold text-slate-700" data-testid="truss-bom-bases">{bom.basePlates}</span></div>
             <div className="flex justify-between border-b border-slate-100 py-1"><span className="text-slate-500">Chain hoists</span><span className="font-semibold text-slate-700" data-testid="truss-bom-hoists">{bom.hoists ? `${bom.hoists} × ${bom.hoistTon}-ton` : 'none (ground supported)'}</span></div>
@@ -115,7 +164,7 @@ export default function StagePlotTrussModal({ open, onClose, onApply, initial = 
 
       <div className="mt-5 flex justify-end gap-2">
         <button type="button" onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-600">Cancel</button>
-        <button type="button" onClick={() => { onApply(normalizeTruss(cfg)); onClose(); }} data-testid="truss-apply-button" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
+        <button type="button" onClick={() => { onApply(normalizeTruss(effective)); onClose(); }} data-testid="truss-apply-button" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
           {editing ? 'Update truss' : 'Add to plot'}
         </button>
       </div>

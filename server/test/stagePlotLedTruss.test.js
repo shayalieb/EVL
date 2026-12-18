@@ -107,3 +107,33 @@ test('a fitted LED backdrop is as wide as the stage, flush with the back edge, a
   assert.equal(side.rotation, 90);
   assert.ok(Math.abs(side.x - (stage.x + stage.widthPx - (side.realDepth * 20) / 2)) < 0.01, 'flush with the right (upstage) edge');
 });
+
+test('perimeter truss follows the stage outline, only on the chosen sides, with supports where needed', async () => {
+  const count = (layout, kind) => layout.runs.filter((r) => r.kind === kind).length;
+  const rect = trussLayout({ structure: 'perimeter', stageA: 40, stageB: 24, stageShape: 'rectangle', support: 'towers', height: 16 });
+  assert.equal(count(rect, 'span'), 4);
+  assert.equal(rect.bases.length, 6); // four corners + a tower mid-way along each 40 ft edge
+  assert.equal(rect.bom.corners, 4);
+  const inside = rect.runs.filter((r) => r.kind === 'span').every((r) => [r.a, r.b].every(([x, , z]) => Math.abs(x) <= 20 && Math.abs(z) <= 12));
+  assert.ok(inside, 'inside the stage edge, standing on the deck');
+  const back = trussLayout({ structure: 'perimeter', stageA: 40, stageB: 24, sides: { up: true, down: false, left: false, right: false } });
+  assert.equal(count(back, 'span'), 1);
+  assert.ok(back.runs.filter((r) => r.kind === 'span').every((r) => r.a[2] < 0 && r.b[2] < 0), 'upstage is toward -z');
+  const three = trussLayout({ structure: 'perimeter', stageA: 40, stageB: 24, sides: { up: true, down: false, left: true, right: true } });
+  assert.equal(count(three, 'span'), 3);
+  const flown = trussLayout({ structure: 'perimeter', stageA: 40, stageB: 24, support: 'hoists' });
+  assert.equal(flown.bases.length, 0); assert.ok(flown.hoists.length >= 4);
+  const round = trussLayout({ structure: 'perimeter', stageShape: 'circle', stageA: 30, stageB: 30 });
+  assert.ok(round.bom.curvedSegments >= 8 && round.bom.curvedRadius > 10 && round.bom.curvedRadius < 15);
+  const semi = trussLayout({ structure: 'perimeter', stageShape: 'semicircle', stageA: 40, stageB: 20 });
+  assert.ok(semi.bom.curvedSegments > 0 && count(semi, 'span') >= 1);
+  const stage = { x: 100, y: 100, widthPx: 800, depthPx: 480, scale: 20, audienceEdge: 'bottom', shape: 'circle' };
+  const [el] = trussPlacement({ structure: 'perimeter' }, { stage, unit: 'ft', layerId: 'L' });
+  assert.equal(el.x, 500); assert.equal(el.y, 340);
+  assert.equal(el.truss.stageA, 40); assert.equal(el.truss.stageShape, 'circle');
+  const left = trussPlacement({ structure: 'perimeter' }, { stage: { ...stage, audienceEdge: 'left', shape: 'rectangle' }, unit: 'ft' })[0];
+  assert.equal(left.rotation, 90); assert.equal(left.truss.stageA, 24); assert.equal(left.truss.stageB, 40);
+  const group = buildInstrumentModel(THREE, { iconId: 'truss-structure', width: 40, depth: 24, height: 16, truss: { structure: 'perimeter', stageShape: 'semicircle', fixtures: 4 } }, 1);
+  let meshes = 0; group.traverse((n) => { if (n.isMesh) meshes += 1; });
+  assert.ok(meshes > 100);
+});

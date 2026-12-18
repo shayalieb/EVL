@@ -1184,6 +1184,45 @@ test.describe('LED screens, trusses and small gear', () => {
     expect(Math.abs(led.y - led.realDepth * scene.scalePxPerUnit / 2 - scene.stage.y)).toBeLessThan(1);
   });
 
+  test('a perimeter truss is fitted to the stage, on the sides you choose, and follows a curved stage', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await page.getByTestId('stageplot-truss-button').click();
+    await page.getByTestId('truss-structure-perimeter').click();
+    await expect(page.getByTestId('truss-perimeter-note')).toContainText('rectangular');
+    await expect(page.getByTestId('truss-bom-bases')).toHaveText('6');
+    await page.getByTestId('truss-sides-back').click();
+    await expect(page.getByTestId('truss-bom-bases')).toHaveText('3');
+    await page.getByTestId('truss-sides-three').click();
+    await expect(page.getByTestId('truss-bom-bases')).toHaveText('5');
+    await page.getByTestId('truss-support-select').selectOption('hoists');
+    await expect(page.getByTestId('truss-bom-hoists')).toContainText('1-ton');
+    await page.getByTestId('truss-support-select').selectOption('towers');
+    await page.getByTestId('truss-apply-button').click();
+    await expect.poll(async () => (await getPlot(page, eventId)).pages[0].scene.elements?.length ?? 0).toBe(1);
+    let scene = (await getPlot(page, eventId)).pages[0].scene;
+    expect(scene.elements[0].truss).toMatchObject({ structure: 'perimeter', stageShape: 'rectangle', support: 'towers', sides: { up: true, down: false, left: true, right: true } });
+    expect(scene.elements[0].realWidth).toBe(scene.stage.width);
+    expect(Math.abs(scene.elements[0].x - (scene.stage.x + (scene.stage.width * scene.scalePxPerUnit) / 2))).toBeLessThan(1);
+
+    // On a round stage the same dialog builds curved truss.
+    await page.getByTestId('stageplot-stage-button').click();
+    await page.getByLabel('Stage shape').selectOption('circle');
+    await page.getByTestId('stageplot-stage-panel-close-button').click();
+    await page.getByTestId('stageplot-truss-edit-button').waitFor({ state: 'hidden' }).catch(() => {});
+    await page.getByTestId('stageplot-truss-button').click();
+    await page.getByTestId('truss-structure-perimeter').click();
+    await expect(page.getByTestId('truss-perimeter-note')).toContainText('round');
+    await expect(page.getByTestId('truss-bom-curved')).toContainText('radius');
+    await page.getByTestId('truss-apply-button').click();
+    await expect.poll(async () => (await getPlot(page, eventId)).pages[0].scene.elements?.length ?? 0).toBe(2);
+    scene = (await getPlot(page, eventId)).pages[0].scene;
+    expect(scene.elements[1].truss).toMatchObject({ structure: 'perimeter', stageShape: 'circle' });
+    await page.getByTestId('stageplot-3d-button').click();
+    await expect(page.getByTestId('stageplot-3d-canvas')).toBeVisible({ timeout: 15000 });
+  });
+
   test('a DI box is placed at about 8 inches, not at the default icon size', async ({ page }) => {
     await signIn(page);
     const eventId = await createEvent(page);
