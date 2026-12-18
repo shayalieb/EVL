@@ -9,6 +9,8 @@ import CanvasIconPalette from './CanvasIconPalette';
 import StageDefinitionPanel from './StageDefinitionPanel';
 import StageSetupCard from './StageSetupCard';
 import StageLayoutsModal from './StageLayoutsModal';
+import StagePlotPaModal from './StagePlotPaModal';
+import { normalizePa, paLabel, paLayout, paPlacement } from '../lib/stagePlotPa';
 import { layoutForStage } from '../lib/stagePlotLayouts';
 import { useToast } from './ui/Toast';
 import { stagePixelGeometry, stageDefinition } from '../lib/canvasEngine/stageGeometry';
@@ -112,6 +114,8 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
   const [gearHidden, setGearHidden] = useState(false);
   const [stagePanelOpen, setStagePanelOpen] = useState(false);
   const [layoutsOpen, setLayoutsOpen] = useState(false);
+  const [paOpen, setPaOpen] = useState(false);
+  const [paEditId, setPaEditId] = useState(null);
   const [focusCanvasHeight, setFocusCanvasHeight] = useState(STAGE_HEIGHT);
   const [fitCanvasHeight, setFitCanvasHeight] = useState(STAGE_HEIGHT);
   const focusModeRef = useRef(false);
@@ -356,6 +360,25 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
     }));
   }
 
+  // Adds a PA system (or updates the selected one) in a single undo step.
+  function handleApplyPa(config) {
+    const perFoot = scene.unit === 'm' ? 1 / 3.28084 : scene.unit === 'in' ? 12 : 1;
+    if (paEditId) {
+      const layout = paLayout(config);
+      apply((s) => ({
+        ...s,
+        elements: s.elements.map((element) => (element.id === paEditId ? {
+          ...element, pa: config, label: paLabel(config), realWidth: Math.round(Math.max(layout.width, 1.5) * perFoot * 100) / 100, realDepth: Math.round(Math.max(layout.depth, 1.5) * perFoot * 100) / 100,
+        } : element)),
+      }));
+      return;
+    }
+    const layerId = scene.layers.find((l) => !l.locked)?.id || scene.layers[0]?.id;
+    const elements = paPlacement(config, { stage: stagePixelGeometry(scene), unit: scene.unit, layerId });
+    apply((s) => ({ ...s, elements: [...s.elements, ...elements] }));
+    setTimeout(() => canvasApiRef.current?.fitToContent?.(), 150);
+  }
+
   function resizeSelected(rawSize) {
     const size = Math.max(20, Math.min(600, Number(rawSize) || ICON_SIZE));
     const ids = multiSelectedIds.size > 0 ? multiSelectedIds : new Set(selectedElementId ? [selectedElementId] : []);
@@ -581,6 +604,9 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
         <button type="button" onClick={() => setLayoutsOpen(true)} data-testid="stageplot-layouts-button" title="Drop a typical arrangement (rock band, jazz trio, strings…) onto the stage" className={`${toolbarButtonClass} font-semibold`}>
           Layouts
         </button>
+        <button type="button" onClick={() => { setPaEditId(null); setPaOpen(true); }} data-testid="stageplot-pa-button" title="Add a ground stack or flown PA system, with the boxes and subs you choose" className={`${toolbarButtonClass} font-semibold`}>
+          PA system
+        </button>
         <button
           type="button"
           onClick={() => setFocusMode((on) => !on)}
@@ -718,6 +744,15 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
         </span>
       </div>
 
+      <StagePlotPaModal
+        open={paOpen}
+        onClose={() => setPaOpen(false)}
+        onApply={handleApplyPa}
+        editing={!!paEditId}
+        initial={paEditId ? normalizePa(scene.elements.find((e) => e.id === paEditId)?.pa, scene.elements.find((e) => e.id === paEditId)?.iconId) : null}
+        hasSystem={scene.elements.some((e) => e.iconId === 'pa-ground-stack' || e.iconId === 'pa-flown-array')}
+      />
+
       <StageLayoutsModal
         open={layoutsOpen}
         onClose={() => setLayoutsOpen(false)}
@@ -769,6 +804,11 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
               <div className="text-xs font-semibold text-slate-500 mb-2">
                 {multiSelectedIds.size > 1 ? `${multiSelectedIds.size} icons selected` : 'Selected icon'}
               </div>
+              {multiSelectedIds.size <= 1 && /^pa-(ground-stack|flown-array)$/.test(scene.elements.find((e) => e.id === selectedElementId)?.iconId || '') && (
+                <button type="button" onClick={() => { setPaEditId(selectedElementId); setPaOpen(true); }} data-testid="stageplot-pa-edit-button" className="mb-2 w-full rounded-lg border border-indigo-300 px-3 py-1.5 text-xs font-semibold text-indigo-600 hover:bg-indigo-50">
+                  Edit PA system…
+                </button>
+              )}
               <label className="block text-[11px] text-slate-400 mb-1">
                 {selectedElementId && STAGE_PLOT_ICONS[scene.elements.find((e) => e.id === selectedElementId)?.iconId]?.linearKind ? 'Length' : 'Size'} (px)
               </label>

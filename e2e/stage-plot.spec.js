@@ -1085,6 +1085,44 @@ test.describe('canvas fit', () => {
   });
 });
 
+test.describe('PA systems', () => {
+  test('a ground stack and a flown array are added from the PA dialog, placed beside the stage, and can be edited', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await page.getByTestId('stageplot-pa-button').click();
+    await page.getByTestId('pa-deployment-ground').click();
+    await page.getByTestId('pa-tops-input').fill('3');
+    await page.getByTestId('pa-subs-input').fill('2');
+    await expect(page.getByTestId('pa-summary')).toContainText('3 compact line array');
+    await expect(page.getByTestId('pa-summary')).toContainText('2 18" sub');
+    await page.getByTestId('pa-front-fills-input').fill('4');
+    await page.getByTestId('pa-apply-button').click();
+    await expect.poll(async () => (await getPlot(page, eventId)).pages[0].scene.elements?.length ?? 0).toBe(3);
+    const scene = (await getPlot(page, eventId)).pages[0].scene;
+    const stacks = scene.elements.filter((e) => e.iconId === 'pa-ground-stack');
+    expect(stacks).toHaveLength(2);
+    expect(stacks[0].pa).toMatchObject({ deployment: 'ground', tops: 3, subs: 2, side: 'l' });
+    expect(stacks[0].x).toBeLessThan(scene.stage.x);
+    expect(stacks[1].x).toBeGreaterThan(scene.stage.x + scene.stage.width * scene.scalePxPerUnit);
+    expect(scene.elements.some((e) => e.iconId === 'pa-front-fill')).toBe(true);
+
+    await page.getByTestId('stageplot-pa-button').click();
+    await page.getByTestId('pa-preset-flown-concert').click();
+    await page.getByTestId('pa-side-select').selectOption('l');
+    await page.getByTestId('pa-apply-button').click();
+    await expect.poll(async () => (await getPlot(page, eventId)).pages[0].scene.elements?.filter((e) => e.iconId === 'pa-flown-array').length ?? 0).toBe(1);
+    const flown = (await getPlot(page, eventId)).pages[0].scene.elements.find((e) => e.iconId === 'pa-flown-array');
+    expect(flown.pa).toMatchObject({ deployment: 'flown', cabs: 12, flyHeight: 20, hungSubs: 4 });
+
+    await page.getByTestId('stageplot-pa-button').click();
+    await expect(page.getByTestId('pa-preview')).toBeVisible();
+    await page.getByTestId('pa-modal').getByRole('button', { name: 'Cancel' }).click();
+    await page.getByTestId('stageplot-3d-button').click();
+    await expect(page.getByTestId('stageplot-3d-canvas')).toBeVisible({ timeout: 15000 });
+  });
+});
+
 test.describe('3D view', () => {
   test('opens an orbitable 3D view of the saved page and switches camera views', async ({ page }) => {
     await signIn(page);

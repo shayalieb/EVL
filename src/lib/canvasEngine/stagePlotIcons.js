@@ -159,6 +159,27 @@ export const STAGE_PLOT_ICON_LIST = [
     svg: svgFor('PA & AV', '<line x1="32" y1="4" x2="32" y2="10" stroke-width="3"/><polygon points="20,10 44,10 42,20 22,20"/><polygon points="21,21 43,21 41,31 23,31"/><polygon points="22,32 42,32 40,42 24,42"/><polygon points="23,43 41,43 39,53 25,53"/>'),
   },
   {
+    id: 'pa-ground-stack',
+    label: 'Ground Stack PA',
+    category: 'PA & AV',
+    // Subs on the floor with tops stacked on them. Use the PA system dialog to choose the exact boxes.
+    svg: svgFor('PA & AV', '<rect x="8" y="38" width="48" height="18" rx="2"/><circle cx="22" cy="47" r="5"/><circle cx="42" cy="47" r="5"/><rect x="14" y="20" width="36" height="16" rx="2"/><circle cx="32" cy="28" r="5"/><rect x="18" y="6" width="28" height="12" rx="2"/><line x1="24" y1="12" x2="40" y2="12"/>'),
+  },
+  {
+    id: 'pa-flown-array',
+    label: 'Flown PA',
+    category: 'PA & AV',
+    // A suspended array: a bar and chains from the rigging point, boxes curving down. Use the PA system dialog for the detail.
+    svg: svgFor('PA & AV', '<line x1="20" y1="2" x2="26" y2="9" stroke-width="2"/><line x1="44" y1="2" x2="38" y2="9" stroke-width="2"/><rect x="18" y="9" width="28" height="4" rx="1"/><polygon points="19,14 45,14 44,23 20,23"/><polygon points="20,24 44,24 42,33 22,33"/><polygon points="22,34 42,34 39,43 25,43"/><polygon points="25,44 39,44 35,53 29,53"/>'),
+  },
+  {
+    id: 'pa-front-fill',
+    label: 'Front Fills',
+    category: 'PA & AV',
+    // A row of small boxes along the stage lip covering the first rows.
+    svg: svgFor('PA & AV', '<rect x="3" y="22" width="12" height="20" rx="2"/><rect x="18" y="22" width="12" height="20" rx="2"/><rect x="33" y="22" width="12" height="20" rx="2"/><rect x="48" y="22" width="12" height="20" rx="2"/><circle cx="9" cy="32" r="3"/><circle cx="24" cy="32" r="3"/><circle cx="39" cy="32" r="3"/><circle cx="54" cy="32" r="3"/>'),
+  },
+  {
     id: 'speaker-stack',
     label: 'Speaker Stack',
     category: 'PA & AV',

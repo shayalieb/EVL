@@ -2,6 +2,8 @@
 // Each builder returns a group centred on the item's footprint, sitting on y = 0, with its front toward +z (the
 // audience). Sizes are written in feet and scaled by `f` (scene units per foot), so a plot in metres works too.
 
+import { paLayout, normalizePa } from './stagePlotPa.js';
+
 const C = { black: '#1f2937', ink: '#111827', grille: '#4b5563', chrome: '#cbd5e1', steel: '#94a3b8', wood: '#a16207', walnut: '#78350f', red: '#b91c1c', blue: '#1d4ed8', brass: '#d4a017', white: '#f8fafc', cream: '#fef3c7', screen: '#1e3a8a', green: '#15803d' };
 
 function kit(T, f) {
@@ -20,6 +22,37 @@ function kit(T, f) {
 }
 
 const SHEET = {
+  // A PA system built from its configuration: sub and top cabinets, poles, and for a flown array the bar and chains.
+  pa(k, s) {
+    const layout = paLayout(normalizePa(s.pa, s.iconId));
+    const T = k.T; const f = k.f;
+    for (const b of layout.boxes) {
+      const cab = new T.Group();
+      cab.position.set(b.x * f, (b.y + b.h / 2) * f, b.z * f);
+      cab.rotation.x = b.tilt || 0;
+      const part = (w, h, d, color, x, y, z, rot) => { const m = new T.Mesh(new T.BoxGeometry(w * f, h * f, d * f), k.mat(color)); m.position.set(x * f, y * f, z * f); if (rot) m.rotation.set(...rot); cab.add(m); return m; };
+      const driver = (r, x, y) => { const m = new T.Mesh(new T.CylinderGeometry(r * f, r * f, 0.04 * f, 24), k.mat(C.grille)); m.rotation.x = Math.PI / 2; m.position.set(x * f, y * f, (b.d / 2 + 0.03) * f); cab.add(m); };
+      part(b.w, b.h, b.d, b.kind === 'sub' ? C.ink : C.black, 0, 0, 0);
+      if (b.kind === 'sub') {
+        const drivers = b.w > 3 ? 2 : 1;
+        for (let i = 0; i < drivers; i += 1) driver(Math.min(b.h * 0.4, b.w / drivers * 0.4), (i - (drivers - 1) / 2) * (b.w / drivers), 0);
+      } else if (b.kind === 'line') {
+        part(b.w * 0.92, b.h * 0.7, 0.05, C.grille, 0, 0, b.d / 2 + 0.02);
+      } else if (b.kind === 'top') {
+        driver(b.h * 0.2, 0, -b.h * 0.18); part(b.w * 0.5, b.h * 0.14, 0.15, C.steel, 0, b.h * 0.25, b.d / 2 + 0.05);
+      }
+      k.group.add(cab);
+    }
+    for (const pole of layout.poles) k.cyl(0.07, 0.07, pole.h, C.steel, pole.x, pole.y, pole.z, null, 10);
+    for (const r of layout.rigging) k.box(r.w, r.h, r.d, C.steel, r.x, r.y, r.z);
+  },
+  frontFill(k, s) {
+    const count = Math.max(2, Math.round(s.w / 1.3));
+    for (let i = 0; i < count; i += 1) {
+      const x = (i - (count - 1) / 2) * 1.3;
+      k.box(1.1, 1.0, 1.0, C.black, x, 0, 0); k.cyl(0.32, 0.32, 0.04, C.grille, x, 0.3, 0.52, [Math.PI / 2, 0, 0], 20);
+    }
+  },
   // Everything below uses the kit() helpers `k`, and the item's footprint/height in feet `s`.
   // The drummer sits at the back (-z) facing the audience (+z): kick head and cymbals toward the audience.
   drums(k) {
@@ -198,6 +231,7 @@ const matchers = [
   [/^drum-throne$/, SHEET.throne], [/^congas$/, SHEET.conga], [/^bongos$/, SHEET.bongo], [/^timpani$/, SHEET.timpani], [/^cajon$/, SHEET.cajon], [/^(percussion|tambourine)$/, SHEET.percussion],
   [/^drum-fill$/, SHEET.wedge], [/^monitor-wedge$/, SHEET.wedge],
   [/^bass-cabinet$/, (k, s) => SHEET.amp(k, s, { cones: 2 })], [/^(guitar-amp|combo-amp)$/, (k, s) => SHEET.amp(k, s, { cones: 1 })], [/^(bass-amp)$/, (k, s) => SHEET.amp(k, s, { cones: 2 })], [/^keyboard-amp$/, (k, s) => SHEET.amp(k, s, { cones: 1 })], [/^amp-rack$/, SHEET.rack],
+  [/^pa-(ground-stack|flown-array)$/, (k, s) => SHEET.pa(k, s)], [/^pa-front-fill$/, SHEET.frontFill],
   [/^(pa-speaker|side-fill)$/, (k, s) => SHEET.speaker(k, s, { rows: 2, horn: true })], [/^delay-speaker$/, (k, s) => SHEET.speaker(k, s, { rows: 1, horn: true })], [/^subwoofer$/, (k, s) => SHEET.speaker(k, { ...s, h: 2.6 }, { rows: 1 })], [/^speaker-stack$/, SHEET.stack], [/^line-array$/, SHEET.array],
   [/^(keyboard|synthesizer)$/, SHEET.keys], [/^organ$/, SHEET.organ], [/^grand-piano$/, SHEET.piano], [/^accordion$/, (k, s) => SHEET.guitar(k, s, { color: C.red, scale: 0.9 })],
   [/^(electric-guitar|mandolin)$/, (k, s) => SHEET.guitar(k, s, { color: C.red, scale: 0.9 })], [/^acoustic-guitar$/, (k, s) => SHEET.guitar(k, s, { color: C.wood })], [/^bass-guitar$/, (k, s) => SHEET.guitar(k, s, { color: C.blue, scale: 1.15 })], [/^ukulele$/, (k, s) => SHEET.guitar(k, s, { color: C.wood, scale: 0.6 })],
@@ -220,6 +254,6 @@ export function buildInstrumentModel(T, item, perFoot) {
   if (!entry) return null;
   const k = kit(T, perFoot);
   const toFeet = (value) => value / perFoot;
-  entry[1](k, { w: toFeet(item.width), d: toFeet(item.depth), h: toFeet(item.height), iconId: item.iconId });
+  entry[1](k, { w: toFeet(item.width), d: toFeet(item.depth), h: toFeet(item.height), iconId: item.iconId, pa: item.pa });
   return k.group;
 }

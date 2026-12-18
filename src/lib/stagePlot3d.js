@@ -1,5 +1,6 @@
 import { stagePixelGeometry, stageOutlinePoints, thrustSize } from './canvasEngine/stageGeometry.js';
 import { zoneLocalOutline, zoneCentre, pointInZone } from './canvasEngine/zoneShapes.js';
+import { paLayout, normalizePa } from './stagePlotPa.js';
 import { seatingLayout, seatingPitch } from './canvasEngine/seating.js';
 
 // A plain description of a plot's scene for the 3D view, in the scene's own units: x across the stage, z toward
@@ -7,7 +8,7 @@ import { seatingLayout, seatingPitch } from './canvasEngine/seating.js';
 
 const FEET_PER = { ft: 1, m: 3.28084, in: 1 / 12 };
 const HEIGHT_FT = { Amps: 3, Basses: 3.5, 'Brass & Woodwind': 4, 'DJ & Electronic': 3, Drums: 3, Guitars: 3.5, Keys: 3, Lighting: 8, Mics: 5, 'PA & AV': 3.5, Percussion: 3, Seating: 2.5, Staging: 1, Strings: 3.5, Utility: 1 };
-const HEIGHT_BY_ID = [[/line-array/, 24], [/wedge|monitor|fill/, 1.5], [/riser|deck|step|ramp/, 1], [/speaker|stack|sub/, 5], [/stand|boom/, 5], [/di-box|box|pedal/, 0.5]];
+const HEIGHT_BY_ID = [[/line-array/, 24], [/front-fill/, 1], [/wedge|monitor|fill/, 1.5], [/riser|deck|step|ramp/, 1], [/speaker|stack|sub/, 5], [/stand|boom/, 5], [/di-box|box|pedal/, 0.5]];
 const DECK_FT = 3; // how high a standard stage deck is, for the 3D view
 
 // Base and top (above the deck) of each raised zone, in order: later zones stack on earlier ones they sit inside.
@@ -48,6 +49,19 @@ export function build3dModel(scene, icons = {}) {
   }
   const deck = DECK_FT * perFoot;
 
+  const pointInStage = (x, z) => {
+    if (outline) {
+      let inside = false;
+      for (let i = 0, j = outline.length - 1; i < outline.length; j = i, i += 1) {
+        const [xi, zi] = outline[i]; const [xj, zj] = outline[j];
+        if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+      }
+      return inside;
+    }
+    const inRect = (r) => x >= r.x && x <= r.x + r.width && z >= r.z && z <= r.z + r.depth;
+    return inRect({ x: 0, z: 0, width: stageWidth, depth: stageDepth }) || (thrust ? inRect(thrust) : false);
+  };
+
   const levelZones = (scene.zones || []).filter((zone) => zone.height > 0);
   // A riser whose centre is inside an earlier riser stands on it, so its height adds to that riser's top.
   const stacked = levelStack(levelZones);
@@ -58,13 +72,16 @@ export function build3dModel(scene, icons = {}) {
 
   const items = (scene.elements || []).map((element) => {
     const icon = icons[element.iconId];
+    const pa = /^pa-(ground-stack|flown-array)$/.test(element.iconId) ? normalizePa(element.pa, element.iconId) : null;
     const linear = !!icon?.linearKind;
     const width = linear ? Math.max(1, (element.width || 120) / scale) : Math.max(0.5, element.realWidth || (element.width || 56 * (element.scaleX || 1)) / scale);
     const depth = linear ? 0.6 * perFoot + 0.3 : Math.max(0.5, element.realDepth || (element.height || 56 * (element.scaleY || 1)) / scale);
     const cx = toUnits(element.x - geometry.x); const cz = toUnits(element.y - geometry.y);
     // Standing on a riser lifts the item to the riser's top.
+    // Gear on the stage stands on the deck (and on any riser); gear beside or in front of it stands on the floor.
+    const onStage = pointInStage(cx, cz);
     const onLevel = levelZones.reduce((top, zone, index) => (pointInZone(zone, cx, cz) ? Math.max(top, stacked[index].top) : top), 0);
-    return { id: element.id, iconId: element.iconId, name: (element.label || icon?.label || element.iconId || '').trim(), x: cx, z: cz, width, depth, height: itemHeightFt(icon, element.iconId) * perFoot, base: deck + onLevel, rotation: element.rotation || 0, svg: icon?.svg || null };
+    return { id: element.id, iconId: element.iconId, name: (element.label || icon?.label || element.iconId || '').trim(), x: cx, z: cz, width, depth, height: (pa ? paLayout(pa).height : itemHeightFt(icon, element.iconId)) * perFoot, pa: pa || null, onStage, base: onStage && pa?.deployment !== 'flown' ? deck + onLevel : 0, rotation: element.rotation || 0, svg: icon?.svg || null };
   });
 
   const seating = (scene.seating || []).map((section) => {

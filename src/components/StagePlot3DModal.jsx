@@ -131,23 +131,31 @@ async function mountScene(container, scene, handle) {
   audienceTag.position.set(model.width / 2 + model.audience.x * (model.width / 2 + 3), 0.5, model.depth / 2 + model.audience.z * (model.depth / 2 + 3));
   world.add(audienceTag);
 
-  const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, span * 40);
+  const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, span * 40 + 2000);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.set(model.width / 2, 1, model.depth / 2);
   controls.enableDamping = false;
   controls.maxPolarAngle = Math.PI / 2 - 0.02;
 
-  const centre = { x: model.width / 2, z: model.depth / 2 };
+  // Frame everything: the stage, gear off to the sides (ground stacks) and tall gear (flown arrays).
+  let minX = 0; let maxX = model.width; let minZ = 0; let maxZ = model.depth; let maxY = model.deck * 2;
+  for (const item of model.items) {
+    minX = Math.min(minX, item.x - item.width / 2); maxX = Math.max(maxX, item.x + item.width / 2);
+    minZ = Math.min(minZ, item.z - item.depth / 2); maxZ = Math.max(maxZ, item.z + item.depth / 2);
+    maxY = Math.max(maxY, item.base + item.height);
+  }
+  const centre = { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 };
+  const frame = Math.max(maxX - minX, maxZ - minZ, maxY * 1.6);
   const place = (distance, elevation, rotateBy = 0) => {
     const a = model.audience;
     const base = Math.atan2(a.x, a.z) + rotateBy;
     camera.position.set(centre.x + Math.sin(base) * distance * Math.cos(elevation), distance * Math.sin(elevation), centre.z + Math.cos(base) * distance * Math.cos(elevation));
-    controls.target.set(centre.x, 1, centre.z);
+    controls.target.set(centre.x, Math.min(maxY, span) * 0.25, centre.z);
     camera.lookAt(controls.target);
     controls.update();
   };
   handle.setView = (view) => {
-    const reach = span * 1.35;
+    const reach = Math.max(span, frame) * 1.35;
     if (view === 'top') place(reach * 1.5, Math.PI / 2 - 0.05);
     else if (view === 'side') place(reach * 1.2, 0.12, Math.PI / 2);
     else if (view === 'angle') place(reach * 1.3, 0.6, Math.PI / 5);

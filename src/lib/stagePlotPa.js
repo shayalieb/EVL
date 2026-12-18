@@ -1,0 +1,231 @@
+// PA systems for the stage plot: what the cabinets are, how a ground stack or a flown array is built from them, and
+// where it goes on the plot. Pure functions (no 3D library, no React) so the dialog, the plot, the 3D view and the
+// tests all agree. Sizes are in feet; a plot in metres is scaled by the caller.
+
+// Full-range / top cabinets. `line` ones are line-array boxes (curved column); `point` ones are two-way boxes.
+export const PA_TOPS = {
+  point12: { label: '12" two-way point source', short: '12" top', w: 1.5, h: 2.1, d: 1.2, line: false },
+  point15: { label: '15" two-way point source', short: '15" top', w: 1.8, h: 2.6, d: 1.4, line: false },
+  lineCompact: { label: 'Compact line array (dual 6"–8")', short: 'compact line array', w: 1.9, h: 0.65, d: 1.1, line: true },
+  lineLarge: { label: 'Large-format line array (dual 10"–12")', short: 'large line array', w: 2.3, h: 0.95, d: 1.6, line: true },
+};
+
+export const PA_SUBS = {
+  sub15: { label: '15" subwoofer', short: '15" sub', w: 1.8, h: 1.8, d: 2.0 },
+  sub18: { label: '18" subwoofer', short: '18" sub', w: 2.1, h: 2.0, d: 2.4 },
+  subDual18: { label: 'Dual 18" subwoofer', short: 'dual 18" sub', w: 4.2, h: 2.0, d: 2.5 },
+  subCardioid: { label: 'Cardioid dual 18" subwoofer', short: 'cardioid sub', w: 4.2, h: 2.0, d: 3.4 },
+};
+
+export const PA_DEPLOYMENTS = [
+  { id: 'ground', label: 'Ground stack', blurb: 'Subs on the floor or deck with the tops stacked on them.' },
+  { id: 'pole', label: 'Tops on poles', blurb: 'Subs on the floor, each with a top on a pole above it.' },
+  { id: 'flown', label: 'Flown / suspended', blurb: 'A hung array, optionally with subs hung beside it or stacked below.' },
+];
+
+export const PA_SIDES = [
+  { id: 'lr', label: 'Left + right (stereo pair)' },
+  { id: 'l', label: 'Left only' },
+  { id: 'r', label: 'Right only' },
+  { id: 'c', label: 'Centre (mono)' },
+];
+
+export const PA_SUB_ARRANGEMENTS = [
+  { id: 'stacked', label: 'Stacked in a column (up to 3 high)' },
+  { id: 'row', label: 'Side by side in a row' },
+];
+
+export const PA_LIMITS = { tops: [1, 12], subs: [0, 12], cabs: [2, 24], flyHeight: [6, 40], hungSubs: [0, 8] };
+const MAX_STACK = 3;
+
+export const PA_DEFAULTS = {
+  deployment: 'ground', side: 'lr', topKind: 'lineCompact', tops: 3, subKind: 'sub18', subs: 2, subArrangement: 'stacked',
+  cabs: 8, flyHeight: 14, hungSubs: 0, groundSubs: 0, frontFills: 0, delays: false,
+};
+
+const clamp = (value, [min, max], fallback) => { const n = Math.round(Number(value)); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback; };
+
+// A usable config from whatever is stored (or nothing); the palette icons imply a deployment.
+export function normalizePa(raw, iconId = '') {
+  const base = { ...PA_DEFAULTS, ...(iconId === 'pa-flown-array' ? { deployment: 'flown', topKind: 'lineLarge', side: 'lr' } : {}), ...(raw || {}) };
+  return {
+    deployment: PA_DEPLOYMENTS.some((d) => d.id === base.deployment) ? base.deployment : 'ground',
+    side: PA_SIDES.some((s) => s.id === base.side) ? base.side : 'lr',
+    topKind: PA_TOPS[base.topKind] ? base.topKind : PA_DEFAULTS.topKind,
+    tops: clamp(base.tops, PA_LIMITS.tops, PA_DEFAULTS.tops),
+    subKind: PA_SUBS[base.subKind] ? base.subKind : PA_DEFAULTS.subKind,
+    subs: clamp(base.subs, PA_LIMITS.subs, PA_DEFAULTS.subs),
+    subArrangement: base.subArrangement === 'row' ? 'row' : 'stacked',
+    cabs: clamp(base.cabs, PA_LIMITS.cabs, PA_DEFAULTS.cabs),
+    flyHeight: clamp(base.flyHeight, PA_LIMITS.flyHeight, PA_DEFAULTS.flyHeight),
+    hungSubs: clamp(base.hungSubs, PA_LIMITS.hungSubs, 0),
+    groundSubs: clamp(base.groundSubs, PA_LIMITS.subs, 0),
+    frontFills: clamp(base.frontFills, [0, 12], 0),
+    delays: !!base.delays,
+    label: typeof base.label === 'string' ? base.label.slice(0, 60) : '',
+  };
+}
+
+function spread(count, perColumn) {
+  const columns = [];
+  let left = count;
+  while (left > 0) { columns.push(Math.min(perColumn, left)); left -= perColumn; }
+  return columns;
+}
+
+// Even split of `count` over `columns`, the extra ones going to the middle.
+function distribute(count, columns) {
+  const result = Array(columns).fill(Math.floor(count / columns));
+  let extra = count % columns;
+  const order = [...Array(columns).keys()].sort((a, b) => Math.abs(a - (columns - 1) / 2) - Math.abs(b - (columns - 1) / 2));
+  for (const index of order) { if (extra <= 0) break; result[index] += 1; extra -= 1; }
+  return result;
+}
+
+// Every cabinet as a box (feet, relative to the footprint's centre, y from the ground), plus poles and rigging.
+export function paLayout(config) {
+  const cfg = normalizePa(config);
+  const top = PA_TOPS[cfg.topKind]; const sub = PA_SUBS[cfg.subKind];
+  const boxes = []; const poles = []; const rigging = [];
+  const pushColumn = (kind, spec, x, y, z, count, tiltStep = 0) => {
+    let level = y;
+    for (let i = 0; i < count; i += 1) { boxes.push({ kind, x, y: level, z, w: spec.w, h: spec.h, d: spec.d, tilt: tiltStep * i }); level += spec.h; }
+    return level;
+  };
+
+  if (cfg.deployment === 'flown') {
+    const columnTop = cfg.flyHeight + cfg.cabs * top.h;
+    // The hung array: first box at the top, curving down toward the audience.
+    for (let i = 0; i < cfg.cabs; i += 1) boxes.push({ kind: top.line ? 'line' : 'top', x: 0, y: columnTop - (i + 1) * top.h, z: 0, w: top.w, h: top.h, d: top.d, tilt: top.line ? 0.03 * i : 0 });
+    const barTop = columnTop + 0.3;
+    let width = top.w; let depth = top.d;
+    if (cfg.hungSubs > 0) {
+      const columns = spread(cfg.hungSubs, MAX_STACK);
+      const z = -(top.d / 2 + sub.d / 2 + 0.4);
+      columns.forEach((count, c) => {
+        const x = (c - (columns.length - 1) / 2) * sub.w;
+        for (let i = 0; i < count; i += 1) boxes.push({ kind: 'sub', x, y: columnTop - (i + 1) * sub.h, z, w: sub.w, h: sub.h, d: sub.d, tilt: 0 });
+      });
+      width = Math.max(width, columns.length * sub.w); depth = top.d + sub.d + 0.4;
+    }
+    rigging.push({ x: 0, y: columnTop, z: -0.2, w: width * 1.05, h: 0.3, d: 1.2 });
+    for (const dx of [-0.38, 0.38]) rigging.push({ x: dx * width, y: barTop, z: -0.2, w: 0.06, h: 24 - barTop > 2 ? 24 - barTop : 4, d: 0.06 });
+    let groundTop = 0;
+    if (cfg.groundSubs > 0) {
+      const columns = cfg.subArrangement === 'row' ? Array(Math.min(cfg.groundSubs, 8)).fill(1) : spread(cfg.groundSubs, MAX_STACK);
+      columns.forEach((count, c) => { const x = (c - (columns.length - 1) / 2) * sub.w; groundTop = Math.max(groundTop, pushColumn('sub', sub, x, 0, 0, count)); });
+      width = Math.max(width, columns.length * sub.w); depth = Math.max(depth, sub.d);
+    }
+    return { cfg, boxes, poles, rigging, width, depth, height: Math.max(barTop + 1, groundTop), flown: true };
+  }
+
+  // Ground-based: subs form the base, tops go on them (stacked, or each on a pole).
+  const subColumns = cfg.subs === 0 ? [] : (cfg.subArrangement === 'row' || cfg.deployment === 'pole' ? Array(Math.min(cfg.subs, 12)).fill(1) : spread(cfg.subs, MAX_STACK));
+  const columnTops = [];
+  subColumns.forEach((count, c) => {
+    const x = (c - (subColumns.length - 1) / 2) * sub.w;
+    columnTops.push({ x, y: pushColumn('sub', sub, x, 0, 0, count) });
+  });
+  const tiltStep = top.line ? 0.035 : 0;
+  const kind = top.line ? 'line' : 'top';
+  if (cfg.deployment === 'pole' || (subColumns.length === 0 && !top.line)) {
+    // Each top on a pole: over a sub when there is one, on a stand otherwise.
+    const spots = subColumns.length ? columnTops : (() => { const standCount = Math.min(cfg.tops, 6); return Array.from({ length: standCount }, (_, i) => ({ x: (i - (standCount - 1) / 2) * (top.w + 0.4), y: 0 })); })();
+    const share = distribute(cfg.tops, spots.length);
+    spots.forEach((spot, i) => {
+      if (!share[i]) return;
+      const poleHeight = subColumns.length ? 3.2 : 5.2;
+      poles.push({ x: spot.x, z: 0, y: spot.y, h: poleHeight });
+      pushColumn(kind, top, spot.x, spot.y + poleHeight, 0, share[i], tiltStep);
+    });
+  } else if (subColumns.length) {
+    // Tops stacked in one column on the middle of the subs.
+    const near = columnTops.filter((column) => Math.abs(column.x) <= sub.w * 0.75);
+    const baseY = Math.max(...(near.length ? near : columnTops).map((column) => column.y));
+    pushColumn(kind, top, 0, baseY, 0, cfg.tops, tiltStep);
+  } else {
+    // A line array with no subs: a column on a low base plate.
+    boxes.push({ kind: 'plate', x: 0, y: 0, z: 0, w: top.w * 1.1, h: 0.3, d: top.d * 1.2, tilt: 0 });
+    pushColumn(kind, top, 0, 0.3, 0, cfg.tops, tiltStep);
+  }
+  const maxX = Math.max(...boxes.map((b) => Math.abs(b.x) + b.w / 2));
+  const maxZ = Math.max(...boxes.map((b) => Math.abs(b.z) + b.d / 2));
+  const height = Math.max(...boxes.map((b) => b.y + b.h), ...poles.map((p) => p.y + p.h));
+  return { cfg, boxes, poles, rigging, width: maxX * 2, depth: maxZ * 2, height, flown: false };
+}
+
+export function paCounts(config) {
+  const cfg = normalizePa(config);
+  const subs = cfg.deployment === 'flown' ? cfg.hungSubs + cfg.groundSubs : cfg.subs;
+  const tops = cfg.deployment === 'flown' ? cfg.cabs : cfg.tops;
+  const sides = cfg.side === 'lr' ? 2 : 1;
+  return { tops, subs, perSide: tops + subs, total: (tops + subs) * sides, sides };
+}
+
+export function paDescribe(config) {
+  const cfg = normalizePa(config);
+  const top = PA_TOPS[cfg.topKind]; const sub = PA_SUBS[cfg.subKind];
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const subCount = cfg.deployment === 'flown' ? cfg.hungSubs + cfg.groundSubs : cfg.subs;
+  const parts = [];
+  if (cfg.deployment === 'flown') parts.push(`${plural(cfg.cabs, top.line ? 'box' : 'top')} (${top.short}) flown at ${cfg.flyHeight} ft`);
+  else parts.push(plural(cfg.tops, top.short));
+  if (subCount) parts.push(plural(subCount, sub.short) + (cfg.deployment === 'flown' && cfg.hungSubs && cfg.groundSubs ? ` (${cfg.hungSubs} hung, ${cfg.groundSubs} ground)` : cfg.deployment === 'flown' && cfg.hungSubs ? ' hung' : ''));
+  return parts.join(' + ');
+}
+
+export function paLabel(config, sideWord = '') {
+  const cfg = normalizePa(config);
+  const kind = { ground: 'Ground stack', pole: 'Pole-mounted tops', flown: 'Flown PA' }[cfg.deployment];
+  return cfg.label || `${kind}${sideWord ? ` ${sideWord}` : ''}`;
+}
+
+const SIDE_WORD = { l: 'L', r: 'R', c: 'Centre' };
+
+// (a, b) in the audience-at-bottom frame (a along the audience edge from house left, b from upstage down) -> canvas px.
+function framePoint(a, b, A, B, edge) {
+  if (edge === 'top') return [A - a, B - b];
+  if (edge === 'left') return [B - b, a];
+  if (edge === 'right') return [b, A - a];
+  return [a, b];
+}
+const FACING = { bottom: 0, top: 180, left: 90, right: -90 };
+
+// The elements to add to a scene for a PA system: one per side, plus any front fills and delay speakers. Ground
+// stacks go on the floor just outside the stage ends; flown arrays hang at the downstage corners.
+export function paPlacement(config, { stage, unit = 'ft', layerId }) {
+  const cfg = normalizePa(config);
+  const scale = stage.scale; const perFoot = unit === 'm' ? 1 / 3.28084 : unit === 'in' ? 12 : 1;
+  const toPx = (feet) => feet * perFoot * scale;
+  const edge = stage.audienceEdge || 'bottom';
+  const alongEdge = edge === 'left' || edge === 'right';
+  const A = alongEdge ? stage.depthPx : stage.widthPx; const B = alongEdge ? stage.widthPx : stage.depthPx;
+  const layout = paLayout(cfg);
+  const footW = Math.max(layout.width, 1.5) * perFoot; const footD = Math.max(layout.depth, 1.5) * perFoot;
+  const stamp = Date.now().toString(36);
+  const elements = [];
+  let n = 0;
+  const make = (iconId, a, b, extra) => {
+    const [fx, fy] = framePoint(a, b, A, B, edge);
+    n += 1;
+    elements.push({ id: `el_${stamp}_pa${n}`, layerId, iconId, x: stage.x + fx, y: stage.y + fy, rotation: FACING[edge] ?? 0, scaleX: 1, scaleY: 1, ...extra });
+  };
+  const sides = cfg.side === 'lr' ? ['l', 'r'] : [cfg.side];
+  const gap = toPx(1.5);
+  for (const side of sides) {
+    const a = side === 'l' ? -(toPx(footW) / 2 + gap) : side === 'r' ? A + toPx(footW) / 2 + gap : A / 2;
+    const flown = cfg.deployment === 'flown';
+    const b = flown ? B - toPx(footD) / 2 - toPx(1) : side === 'c' ? B + toPx(footD) / 2 + toPx(2) : B - toPx(footD) / 2;
+    make(flown ? 'pa-flown-array' : 'pa-ground-stack', flown && side !== 'c' ? (side === 'l' ? toPx(1) : A - toPx(1)) : a, b, {
+      label: paLabel(cfg, SIDE_WORD[side]), pa: { ...cfg, side }, realWidth: Math.round(footW * 100) / 100, realDepth: Math.round(footD * 100) / 100,
+    });
+  }
+  if (cfg.frontFills > 0) {
+    const wide = cfg.frontFills * 1.3 * perFoot;
+    make('pa-front-fill', A / 2, B - toPx(0.7), { label: `Front fills ×${cfg.frontFills}`, realWidth: Math.round(wide * 100) / 100, realDepth: Math.round(1 * perFoot * 100) / 100 });
+  }
+  if (cfg.delays) {
+    for (const a of [A * 0.12, A * 0.88]) make('delay-speaker', a, B + toPx(40), { label: 'Delay' });
+  }
+  return elements;
+}
