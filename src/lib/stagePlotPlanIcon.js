@@ -75,9 +75,14 @@ function instrument(id, category) {
   return rect(8,10,48,44) + rect(15,17,34,30,'fill="none" stroke-dasharray="3 3"');
 }
 
+// Gear with a front (monitors, keyboards, pianos, drum kits, amps) gets a small chevron on its front edge, so the
+// heading set on the plot is visible and matches the way the 3D model faces. Stands, mics and flat items have none.
+const HAS_FRONT = /wedge|monitor|drum-fill|side-fill|keyboard|piano|synth|organ|workstation|harpsichord|drum-kit|amp|combo|cab-|cabinet|stack|speaker|subwoofer|sub-|pa-|line-array|dj-|mixer|console|turntable|cdj|controller/;
+const NO_FRONT = /stand|mic|cable|case|pedal|rug|riser|deck|rack-mount|head-|brick|preamp|multi/;
+
 export function stagePlotPlanIcon(icon, iconId) {
   if (!icon || icon.source === 'custom' || icon.linearKind || (!icon.modelId && !icon.category)) return icon?.svg;
   const id = icon.modelId || iconId || icon.id || '';
   const body = instrument(id, icon.category);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" preserveAspectRatio="none" fill="#f1f5f9" stroke="#334155" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" preserveAspectRatio="none" fill="#f1f5f9" stroke="#334155" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${body}${HAS_FRONT.test(id) && !NO_FRONT.test(id) ? '<path d="M25 59L32 53L39 59" fill="none" stroke="#334155" stroke-width="2.2"/>' : ''}</svg>`;
 }

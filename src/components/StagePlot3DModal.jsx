@@ -12,8 +12,8 @@ const VIEWS = [
 ];
 
 // Neutral dark stage: the deck and risers stay quiet so the gear, not the floor, carries the colour.
-const STAGE_DECK = '#3a3f47';
-const STAGE_RISER = '#4b515b';
+const STAGE_DECK = '#565d68';
+const STAGE_RISER = '#737b87';
 
 function labelSprite(THREE, text, { size = 1, color = '#e2e8f0' } = {}) {
   const canvas = document.createElement('canvas');
@@ -83,7 +83,7 @@ export async function mountScene(container, scene, handle, isCancelled) {
   renderer.domElement.setAttribute('data-testid', 'stageplot-3d-canvas');
 
   const world = new THREE.Scene();
-  world.background = new THREE.Color('#15181d');
+  world.background = new THREE.Color('#30353c');
   // A neutral studio environment gives metal, lacquer, cymbals and chrome realistic reflections.
   const pmrem = new THREE.PMREMGenerator(renderer);
   const room = new RoomEnvironment();
@@ -115,7 +115,7 @@ export async function mountScene(container, scene, handle, isCancelled) {
   const edges = (mesh) => { const line = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), new THREE.LineBasicMaterial({ color: '#6b7280' })); mesh.add(line); };
 
   const span = Math.max(model.width, model.depth);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(span * 6, span * 6), new THREE.MeshStandardMaterial({ color: '#1d2127', roughness: 1 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(span * 6, span * 6), new THREE.MeshStandardMaterial({ color: '#3f444c', roughness: 1 }));
   ground.rotation.x = -Math.PI / 2; ground.position.set(model.width / 2, -0.02, model.depth / 2);
   ground.receiveShadow = true;
   world.add(ground);
