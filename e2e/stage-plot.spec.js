@@ -1131,6 +1131,36 @@ test.describe('PA systems', () => {
     await expect(page.getByTestId('stageplot-3d-canvas')).toBeVisible({ timeout: 15000 });
   });
 
+  test('a selected icon centres in the riser or stage it is in, and a riser centres on the stage', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await page.getByTestId('stageplot-stage-button').click();
+    await page.getByTestId('stage-add-riser-button').click();
+    await page.getByLabel('Zone left position').fill('3');
+    await page.getByLabel('Zone upstage position').fill('2');
+    await page.getByTestId('stage-zone-center-button').click();
+    await expect(page.getByLabel('Zone left position')).not.toHaveValue('3');
+    await page.getByTestId('stageplot-stage-panel-close-button').click();
+    await waitForAutosave(page);
+    let scene = (await getPlot(page, eventId)).pages[0].scene;
+    const zone = scene.zones[0];
+    expect(Math.abs(zone.x + zone.width / 2 - scene.stage.width / 2)).toBeLessThan(0.02);
+    expect(Math.abs(zone.y + zone.depth / 2 - scene.stage.depth / 2)).toBeLessThan(0.02);
+
+    const canvas = await placeVocalMic(page);
+    await selectPlacedMic(page, canvas);
+    await page.getByTestId('stageplot-align-button').click();
+    await page.getByTestId('stageplot-center-area-button').click();
+    await expect(page.getByTestId('stageplot-center-note')).toContainText('Centred in');
+    await waitForAutosave(page);
+    scene = (await getPlot(page, eventId)).pages[0].scene;
+    const mic = scene.elements[0];
+    const target = (scene.zones[0].width * scene.zones[0].depth) > 0 && Math.hypot(((mic.x - scene.stage.x) / scene.scalePxPerUnit) - (zone.x + zone.width / 2), ((mic.y - scene.stage.y) / scene.scalePxPerUnit) - (zone.y + zone.depth / 2)) < 0.05;
+    const onStage = Math.hypot(((mic.x - scene.stage.x) / scene.scalePxPerUnit) - scene.stage.width / 2, ((mic.y - scene.stage.y) / scene.scalePxPerUnit) - scene.stage.depth / 2) < 0.05;
+    expect(target || onStage).toBe(true); // the riser and the stage share a centre here
+  });
+
   test('a ground stack and a flown array are added from the PA dialog, placed beside the stage, and can be edited', async ({ page }) => {
     await signIn(page);
     const eventId = await createEvent(page);

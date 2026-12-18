@@ -3,6 +3,7 @@ import CanvasStage, { ICON_SIZE } from '../lib/canvasEngine/CanvasStage';
 import { useUndoRedo } from '../lib/canvasEngine/history';
 import { createEmptyScene, deleteElement, deleteAnnotation, deleteStroke, addLayer, updateLayer } from '../lib/canvasEngine/sceneModel';
 import { scaleFromCalibration } from '../lib/canvasEngine/measurement';
+import { centerElementsInArea } from '../lib/canvasEngine/stageCentering';
 import { alignElementsCenter, distributeElements, centerElementsOnStage, autoAlignAll } from '../lib/canvasEngine/alignment';
 import { STAGE_PLOT_ICON_LIST, STAGE_PLOT_ICONS, ICON_CREDITS } from '../lib/canvasEngine/stagePlotIcons';
 import CanvasIconPalette from './CanvasIconPalette';
@@ -110,6 +111,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
   const [pendingIconId, setPendingIconId] = useState(null);
   const [saveStatus, setSaveStatus] = useState('saved');
   const [alignPopoverOpen, setAlignPopoverOpen] = useState(false);
+  const [centerNote, setCenterNote] = useState('');
   const [cleanCapture, setCleanCapture] = useState(false);
   const [stageWidth, setStageWidth] = useState(DEFAULT_STAGE_WIDTH);
   // Focus mode gives the drawing the whole window. It is the same element tree with different classes, so the
@@ -357,6 +359,13 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
     if (!ids.length) return;
     const stage = stagePixelGeometry(scene);
     const stageCenter = { x: stage.x + stage.widthPx / 2, y: stage.y + stage.depthPx / 2 };
+    if (action.startsWith('center-area')) {
+      const axis = action === 'center-area-x' ? 'x' : action === 'center-area-y' ? 'y' : 'both';
+      const result = centerElementsInArea(scene, ids, axis);
+      setCenterNote(result.area ? `Centred in ${result.area.name}` : '');
+      apply((s) => ({ ...s, elements: centerElementsInArea(s, ids, axis).elements }));
+      return;
+    }
     apply((s) => ({
       ...s,
       elements: action === 'align-center' ? alignElementsCenter(s.elements, ids, 'x')
@@ -707,7 +716,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
         <div className="relative">
           <button
             type="button"
-            onClick={() => setAlignPopoverOpen((v) => !v)}
+            onClick={() => { setCenterNote(''); setAlignPopoverOpen((v) => !v); }}
             disabled={!selectedElementId && multiSelectedIds.size === 0}
             data-testid="stageplot-align-button"
             className={toolbarButtonClass}
@@ -769,6 +778,15 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
                 >
                   Center on Stage
                 </button>
+                <div className="h-px bg-slate-100 my-1" />
+                <button type="button" onClick={() => handleAlign('center-area')} data-testid="stageplot-center-area-button" className={alignActionClass} title="Move the selection to the middle of the riser, level or zone it is in, or the stage if it is not in one">
+                  Center in Riser / Stage
+                </button>
+                <div className="flex gap-1">
+                  <button type="button" onClick={() => handleAlign('center-area-x')} data-testid="stageplot-center-area-x-button" className={`${alignActionClass} text-xs`} title="Center left to right only">Across only</button>
+                  <button type="button" onClick={() => handleAlign('center-area-y')} data-testid="stageplot-center-area-y-button" className={`${alignActionClass} text-xs`} title="Center front to back only">Depth only</button>
+                </div>
+                {centerNote && <div className="px-3 pb-1 text-[11px] text-indigo-600" data-testid="stageplot-center-note">{centerNote}</div>}
               </div>
             </>
           )}

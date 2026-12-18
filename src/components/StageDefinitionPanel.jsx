@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { applyStageToScene, describeStage, sameStage, stageFromScene } from '../lib/venueStage';
 import { ZONE_SHAPES } from '../lib/canvasEngine/zoneShapes';
+import { centerZoneInArea } from '../lib/canvasEngine/stageCentering';
 import { SEATING_KINDS, defaultSeatingPosition, sectionCapacity, sectionSize, seatingCapacity } from '../lib/canvasEngine/seating';
 import { STAGE_PRESETS, convertStageUnits, stageDefinition, thrustSize } from '../lib/canvasEngine/stageGeometry';
 
@@ -120,6 +121,11 @@ export default function StageDefinitionPanel({ scene, onChange, venue }) {
     onChange((current) => ({ ...current, zones: (current.zones || []).map((zone) => (zone.id === id ? { ...zone, ...patch } : zone)) }));
   }
 
+  // Centres a riser on the stage (or on the bigger riser it sits on); the icons standing on it move with it.
+  function centerZone(id, axis) {
+    onChange((current) => centerZoneInArea(current, id, axis).scene);
+  }
+
   function removeZone(id) {
     onChange((current) => ({ ...current, zones: (current.zones || []).filter((zone) => zone.id !== id) }));
   }
@@ -237,6 +243,12 @@ export default function StageDefinitionPanel({ scene, onChange, venue }) {
                 <label className="text-[10px] text-slate-400">Depth<input type="number" min="0.25" value={zone.depth} onChange={(e) => patchZone(zone.id, { depth: positive(e.target.value) })} className={fieldClass} aria-label="Zone depth" /></label>
                 <label className="text-[10px] text-slate-400">From left<input type="number" min="0" value={zone.x} onChange={(e) => patchZone(zone.id, { x: Number(e.target.value) || 0 })} className={fieldClass} aria-label="Zone left position" /></label>
                 <label className="text-[10px] text-slate-400">From upstage<input type="number" min="0" value={zone.y} onChange={(e) => patchZone(zone.id, { y: Number(e.target.value) || 0 })} className={fieldClass} aria-label="Zone upstage position" /></label>
+                <div className="col-span-2 flex flex-wrap items-center gap-1 text-[10px] text-slate-400">
+                  Centre on {zones.some((other) => other.id !== zone.id && other.width * other.depth > zone.width * zone.depth) ? 'the stage or the riser under it' : 'the stage'}:
+                  <button type="button" onClick={() => centerZone(zone.id, 'both')} data-testid="stage-zone-center-button" className="rounded border border-slate-300 px-2 py-0.5 font-semibold text-slate-600 hover:border-indigo-400">Centre</button>
+                  <button type="button" onClick={() => centerZone(zone.id, 'x')} data-testid="stage-zone-center-x-button" className="rounded border border-slate-300 px-2 py-0.5 font-semibold text-slate-600 hover:border-indigo-400">Across</button>
+                  <button type="button" onClick={() => centerZone(zone.id, 'y')} data-testid="stage-zone-center-y-button" className="rounded border border-slate-300 px-2 py-0.5 font-semibold text-slate-600 hover:border-indigo-400">Front to back</button>
+                </div>
                 <label className="col-span-2 text-[10px] text-slate-400">Height ({scene.unit}, above the stage floor, or above the riser it sits on; 0 = floor level)<input type="number" min="0" step="0.25" value={zone.height || 0} onChange={(e) => patchZone(zone.id, { height: Math.max(0, Number(e.target.value) || 0) })} className={fieldClass} aria-label="Zone height" data-testid="stage-zone-height-input" /></label>
               </div>
             </div>
