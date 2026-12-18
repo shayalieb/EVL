@@ -1087,6 +1087,33 @@ test.describe('canvas fit', () => {
 });
 
 test.describe('PA systems', () => {
+  test('an LED wall and a PA that cut into a truss are moved to the closest clear space, and the truss shows its joints', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await page.getByTestId('stageplot-truss-button').click();
+    await page.getByTestId('truss-structure-perimeter').click();
+    await expect(page.getByTestId('truss-bom-splices')).not.toHaveText('0');
+    await page.getByTestId('truss-apply-button').click();
+    await page.getByTestId('stageplot-led-button').click();
+    await page.getByTestId('led-apply-button').click();
+    await expect(page.getByTestId('stageplot-overlap-note')).toContainText('moved');
+    await page.getByTestId('stageplot-pa-button').click();
+    await page.getByTestId('pa-deployment-flown').click();
+    await page.getByTestId('pa-apply-button').click();
+    await expect.poll(async () => (await getPlot(page, eventId)).pages[0].scene.elements?.length ?? 0).toBe(4);
+    const scene = (await getPlot(page, eventId)).pages[0].scene;
+    const truss = scene.elements.find((e) => e.iconId === 'truss-structure');
+    const led = scene.elements.find((e) => e.iconId === 'led-wall');
+    const stageTop = scene.stage.y;
+    // The LED was fitted flush to the back edge; it is now just behind the truss's back run instead of cutting into it.
+    expect(led.y).toBeLessThan(stageTop + led.realDepth * scene.scalePxPerUnit);
+    expect(led.y).not.toBe(stageTop + (led.realDepth * scene.scalePxPerUnit) / 2);
+    expect(truss.y).toBeGreaterThan(stageTop);
+    await page.getByTestId('stageplot-3d-button').click();
+    await expect(page.getByTestId('stageplot-3d-canvas')).toBeVisible({ timeout: 15000 });
+  });
+
   test('with PA, LED and truss on the plot, the band can be shown alone or with the systems faded', async ({ page }) => {
     await signIn(page);
     const eventId = await createEvent(page);

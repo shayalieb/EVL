@@ -139,6 +139,47 @@ function perimeterRuns(cfg, type) {
   return { edges, chosen, moved, count };
 }
 
+// The joints a build needs, found from its runs: a corner block where runs meet at an angle (or a tower meets a span), a
+// tee where a tower is under a span, and a splice (coupler) at each place two straight sections join along a run.
+function trussJoints(runs) {
+  const joints = [];
+  const key = (p) => p.map((v) => String(Math.round(v * 10) / 10 + 0)).join(',');
+  const unit = (from, to) => { const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]]; const n = Math.hypot(...d) || 1; return d.map((v) => v / n); };
+  const ends = new Map();
+  for (const r of runs) {
+    for (const [point, other] of [[r.a, r.b], [r.b, r.a]]) {
+      const k = key(point);
+      if (!ends.has(k)) ends.set(k, { point, arms: [], towers: 0 });
+      const entry = ends.get(k);
+      entry.arms.push(unit(point, other));
+      if (r.kind === 'tower') entry.towers += 1;
+    }
+  }
+  for (const { point, arms, towers } of ends.values()) {
+    const [x, y, z] = point;
+    if (arms.length >= 2) {
+      // Two arms heading nearly opposite ways are a straight-through splice (as between curved segments).
+      const straight = arms.length === 2 && arms[0][0] * arms[1][0] + arms[0][1] * arms[1][1] + arms[0][2] * arms[1][2] < -0.85;
+      joints.push({ x, y, z, kind: straight ? 'splice' : 'corner', arms: arms.length });
+    } else if (towers && y > 0.5) {
+      joints.push({ x, y, z, kind: 'tee', arms: 1 });
+    }
+  }
+  for (const r of runs) {
+    if (r.kind === 'arc') continue;
+    const len = Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1], r.b[2] - r.a[2]);
+    const pieces = Object.entries(sectionsFor(len)).flatMap(([size, n]) => Array(n).fill(Number(size))).sort((a, b) => b - a);
+    const total = pieces.reduce((sum, size) => sum + size, 0) || 1;
+    let at = 0;
+    pieces.slice(0, -1).forEach((size) => {
+      at += size;
+      const t = at / total;
+      joints.push({ x: r.a[0] + (r.b[0] - r.a[0]) * t, y: r.a[1] + (r.b[1] - r.a[1]) * t, z: r.a[2] + (r.b[2] - r.a[2]) * t, kind: 'splice', arms: 2 });
+    });
+  }
+  return joints;
+}
+
 // Geometry in feet, centred on the footprint (x across, z toward the audience, y up). A run is a straight truss
 // between two points; `towerBases` are base plates, `hoists` are chain motors.
 export function trussLayout(config) {
@@ -278,6 +319,7 @@ export function trussLayout(config) {
     if (r.kind === 'arc') continue;
     addSections(sections, sectionsFor(len));
   }
+  const joints = trussJoints(runs);
   const arcRuns = runs.filter((r) => r.kind === 'arc');
   const arcLen = (r) => Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1], r.b[2] - r.a[2]);
   const arcLength = ring ? (Math.PI * 2 * ring.radius) / ring.segments : (arcRuns.length ? arcRuns.reduce((sum, r) => sum + arcLen(r), 0) / arcRuns.length : 0);
@@ -286,7 +328,7 @@ export function trussLayout(config) {
   const bom = {
     sections, curvedSegments: ring ? ring.segments : arcRuns.length, curvedSegmentLength: Math.round(arcLength * 10) / 10,
     curvedRadius: ring ? Math.round(ring.radius * 10) / 10 : (cfg.structure === 'perimeter' && arcRuns.length ? Math.round(((cfg.stageShape === 'semicircle' ? cfg.stageA / 2 : (cfg.stageA + cfg.stageB) / 4) - type.w / 2 - 0.25) * 10) / 10 : 0),
-    corners, basePlates: bases.length, hoists: hoists.length, hoistTon: cfg.trussType === 'box20' ? 2 : 1,
+    corners, cornerBlocks: joints.filter((j) => j.kind !== 'splice').length, splices: joints.filter((j) => j.kind === 'splice').length, basePlates: bases.length, hoists: hoists.length, hoistTon: cfg.trussType === 'box20' ? 2 : 1,
     trussFeet: Math.round(trussFeet * 10) / 10, weightLb,
   };
   // Things hung from the truss: groups spread along it, plus any custom positions.
@@ -300,7 +342,7 @@ export function trussLayout(config) {
   if (hoists.length && perHoistLb > hoistCapacityLb * 0.8) warnings.push(`About ${perHoistLb} lb per hoist is over 80% of a ${bom.hoistTon}-ton hoist: add hoists or have a rigger check the load.`);
   const fixtureSpots = hung.items;
   const height = Math.max(bottom, ...runs.map((r) => Math.max(r.a[1], r.b[1]))) + type.h / 2;
-  return { cfg, type, runs, hoists, bases, ring, fixtureSpots, hangs: hung.items, hangTotals, hungLb, perHoistLb, hoistCapacityLb, warnings, bom, width, depth, height };
+  return { cfg, type, runs, joints, hoists, bases, ring, fixtureSpots, hangs: hung.items, hangTotals, hungLb, perHoistLb, hoistCapacityLb, warnings, bom, width, depth, height };
 }
 
 export function trussDescribe(config) {

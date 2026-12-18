@@ -21,6 +21,7 @@ import { useToast } from './ui/Toast';
 import { stagePixelGeometry, stageDefinition } from '../lib/canvasEngine/stageGeometry';
 import { seatingLayout } from '../lib/canvasEngine/seating';
 import { SYSTEM_VIEWS, hasSystemElements } from '../lib/canvasEngine/plotGroups';
+import { describeMoves, resolveOverlaps } from '../lib/canvasEngine/overlap';
 
 const AUTOSAVE_DELAY_MS = 2000;
 const MIN_STAGE_WIDTH = 420;
@@ -126,6 +127,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
   const [saveStatus, setSaveStatus] = useState('saved');
   const [alignPopoverOpen, setAlignPopoverOpen] = useState(false);
   const [centerNote, setCenterNote] = useState('');
+  const [overlapNote, setOverlapNote] = useState('');
   const [cleanCapture, setCleanCapture] = useState(false);
   const [systemsView, setSystemsView] = useState('all');
   const [stageWidth, setStageWidth] = useState(DEFAULT_STAGE_WIDTH);
@@ -392,22 +394,27 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
     }));
   }
 
+  // Applies the next elements, first moving any production system (PA, LED, truss) that lands on another to the closest
+  // clear space, and says what moved. One undo step.
+  function applyClear(nextElements, movingIds) {
+    const result = resolveOverlaps({ ...scene, elements: nextElements }, movingIds, STAGE_PLOT_ICONS);
+    setOverlapNote(result.moves.length ? describeMoves(result.moves) : '');
+    apply((s) => ({ ...s, elements: result.elements }));
+  }
+
   // Adds a PA system (or updates the selected one) in a single undo step.
   function handleApplyPa(config) {
     const perFoot = scene.unit === 'm' ? 1 / 3.28084 : scene.unit === 'in' ? 12 : 1;
     if (paEditId) {
       const layout = paLayout(config);
-      apply((s) => ({
-        ...s,
-        elements: s.elements.map((element) => (element.id === paEditId ? {
-          ...element, pa: config, label: paLabel(config), realWidth: Math.round(Math.max(layout.width, 1.5) * perFoot * 100) / 100, realDepth: Math.round(Math.max(layout.depth, 1.5) * perFoot * 100) / 100,
-        } : element)),
-      }));
+      applyClear(scene.elements.map((element) => (element.id === paEditId ? {
+        ...element, pa: config, label: paLabel(config), realWidth: Math.round(Math.max(layout.width, 1.5) * perFoot * 100) / 100, realDepth: Math.round(Math.max(layout.depth, 1.5) * perFoot * 100) / 100,
+      } : element)), [paEditId]);
       return;
     }
     const layerId = scene.layers.find((l) => !l.locked)?.id || scene.layers[0]?.id;
     const elements = paPlacement(config, { stage: stagePixelGeometry(scene), unit: scene.unit, layerId });
-    apply((s) => ({ ...s, elements: [...s.elements, ...elements] }));
+    applyClear([...scene.elements, ...elements], elements.map((e) => e.id));
     setTimeout(() => canvasApiRef.current?.fitToContent?.(), 150);
   }
 
@@ -419,12 +426,12 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
       const spec = ledSpec(config);
       // A full-width backdrop is re-fitted to the stage (position, size) each time it is edited.
       const refit = config.fit === 'stage' ? ledPlacement(config, { stage: stagePixelGeometry(scene), unit: scene.unit, layerId: undefined })[0] : null;
-      apply((s) => ({ ...s, elements: s.elements.map((element) => (element.id === ledEditId ? { ...element, ...(refit ? { x: refit.x, y: refit.y, rotation: refit.rotation } : {}), led: refit ? refit.led : spec.cfg, label: ledLabel(refit ? refit.led : config), realWidth: roundTo((refit ? ledSpec(refit.led) : spec).widthFt * unitFeet()), realDepth: roundTo(spec.depthFt * unitFeet()) } : element)) }));
+      applyClear(scene.elements.map((element) => (element.id === ledEditId ? { ...element, ...(refit ? { x: refit.x, y: refit.y, rotation: refit.rotation } : {}), led: refit ? refit.led : spec.cfg, label: ledLabel(refit ? refit.led : config), realWidth: roundTo((refit ? ledSpec(refit.led) : spec).widthFt * unitFeet()), realDepth: roundTo(spec.depthFt * unitFeet()) } : element)), [ledEditId]);
       return;
     }
     const layerId = scene.layers.find((l) => !l.locked)?.id || scene.layers[0]?.id;
     const elements = ledPlacement(config, { stage: stagePixelGeometry(scene), unit: scene.unit, layerId });
-    apply((s) => ({ ...s, elements: [...s.elements, ...elements] }));
+    applyClear([...scene.elements, ...elements], elements.map((e) => e.id));
   }
 
   function handleApplyTruss(config) {
@@ -432,12 +439,12 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
       // A perimeter is re-fitted to the stage (size, position, facing) each time it is edited.
       const refit = config.structure === 'perimeter' ? trussPlacement(config, { stage: stagePixelGeometry(scene), unit: scene.unit })[0] : null;
       const layout = trussLayout(refit ? refit.truss : config);
-      apply((s) => ({ ...s, elements: s.elements.map((element) => (element.id === trussEditId ? { ...element, ...(refit ? { x: refit.x, y: refit.y, rotation: refit.rotation } : {}), truss: layout.cfg, label: trussLabel(layout.cfg), realWidth: roundTo(layout.width * unitFeet()), realDepth: roundTo(layout.depth * unitFeet()) } : element)) }));
+      applyClear(scene.elements.map((element) => (element.id === trussEditId ? { ...element, ...(refit ? { x: refit.x, y: refit.y, rotation: refit.rotation } : {}), truss: layout.cfg, label: trussLabel(layout.cfg), realWidth: roundTo(layout.width * unitFeet()), realDepth: roundTo(layout.depth * unitFeet()) } : element)), [trussEditId]);
       return;
     }
     const layerId = scene.layers.find((l) => !l.locked)?.id || scene.layers[0]?.id;
     const elements = trussPlacement(config, { stage: stagePixelGeometry(scene), unit: scene.unit, layerId });
-    apply((s) => ({ ...s, elements: [...s.elements, ...elements] }));
+    applyClear([...scene.elements, ...elements], elements.map((e) => e.id));
   }
 
   function resizeSelected(rawSize) {
@@ -823,6 +830,13 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
         </span>
       </div>
 
+      {overlapNote && (
+        <div role="status" data-testid="stageplot-overlap-note" className="mb-2 flex items-start justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-800">
+          <span>{overlapNote}.</span>
+          <button type="button" onClick={() => setOverlapNote('')} className="shrink-0 font-semibold underline">Dismiss</button>
+        </div>
+      )}
+
       <StagePlotPaModal
         open={paOpen}
         onClose={() => setPaOpen(false)}
@@ -996,6 +1010,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
             onCalibrate={handleCalibrate}
             cleanRender={cleanCapture}
             systemsViewMode={systemsView}
+            onOverlapMoves={(moves) => setOverlapNote(describeMoves(moves))}
           />
         </div>
       </div>

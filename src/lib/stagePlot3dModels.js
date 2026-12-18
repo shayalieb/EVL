@@ -175,6 +175,12 @@ const SHEET = {
         }
       }
     }
+    // Joints: a dark corner block where runs meet, and a slightly larger coupler band at each splice.
+    for (const joint of layout.joints) {
+      const size = type.w * (joint.kind === 'splice' ? 1.08 : 1.22);
+      const height = joint.kind === 'splice' ? type.h * 1.08 : type.h * 1.22;
+      k.box(joint.kind === 'splice' ? 0.16 : size, height, joint.kind === 'splice' ? size : size, joint.kind === 'splice' ? C.chrome : C.ink, joint.x, joint.y - height / 2, joint.z);
+    }
     for (const base of layout.bases) k.box(2, 0.12, 2, C.steel, base.x, 0, base.z);
     for (const hoist of layout.hoists) {
       k.box(0.5, 0.6, 0.5, C.red, hoist.x, hoist.y + type.h / 2 + 0.1, hoist.z);

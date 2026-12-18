@@ -6,6 +6,7 @@ import { useSvgImage, useCanvasImage, preloadIconRegistry } from './useSvgImage'
 import { stagePlotNotesToPlainText } from '../stagePlotNotes';
 import { defaultRealSize } from './iconSizes';
 import { isSystemElement } from './plotGroups';
+import { resolveOverlaps } from './overlap';
 import { isPlanStructure, ledPlan, pxPerFoot, trussPlan } from '../stagePlotStructurePlan';
 import { stagePixelGeometry, stageOutlinePoints, thrustRectPx } from './stageGeometry';
 import { zoneLocalOutline, zoneCentre } from './zoneShapes';
@@ -159,6 +160,7 @@ function StructurePlan({ element, ppf, isSelected }) {
         <Line key={`l${i}`} points={[l.x1, l.y1, l.x2, l.y2]} stroke="#6366f1" opacity={l.rung ? 0.25 : 0.4} strokeWidth={l.rung ? Math.max(2, plan.width * 0.6) : plan.width} lineCap="round" hitStrokeWidth={Math.max(plan.width, 12)} {...glow} />
       ))}
       {plan.lines.map((l, i) => <Line key={`c${i}`} points={[l.x1, l.y1, l.x2, l.y2]} stroke="#312e81" strokeWidth={1} dash={[4, 3]} listening={false} />)}
+      {plan.joints.map((j, i) => (j.kind === 'splice' ? <Rect key={`j${i}`} x={j.x - 1.5} y={j.y - 1.5} width={3} height={3} fill="#ffffff" stroke="#312e81" strokeWidth={0.75} listening={false} /> : <Rect key={`j${i}`} x={j.x - 3} y={j.y - 3} width={6} height={6} fill="#312e81" stroke="#ffffff" strokeWidth={1} listening={false} />))}
       {plan.towers.map((t, i) => <Rect key={`t${i}`} x={t.x - 4} y={t.y - 4} width={8} height={8} fill="#475569" stroke="#fff" strokeWidth={1} listening={false} />)}
       {plan.hoists.map((h, i) => <Circle key={`h${i}`} x={h.x} y={h.y} radius={3.5} fill="#dc2626" stroke="#fff" strokeWidth={1} listening={false} />)}
       {plan.hangs.map((h, i) => <Circle key={`g${i}`} x={h.x} y={h.y} radius={2} fill="#f59e0b" stroke="#92400e" strokeWidth={0.5} listening={false} />)}
@@ -415,6 +417,8 @@ const CanvasStage = forwardRef(function CanvasStage({
   cleanRender = false,
   // 'all' | 'focus' (production systems faded) | 'band' (hidden). Saved thumbnails (cleanRender) always show everything.
   systemsViewMode = 'all',
+  // Stage plot only: called with what moved when a dropped system had to be nudged off another.
+  onOverlapMoves,
 }, ref) {
   const systemsView = cleanRender ? 'all' : systemsViewMode;
   const internalStageRef = useRef(null);
@@ -1228,9 +1232,17 @@ const CanvasStage = forwardRef(function CanvasStage({
                 const guidedSnap = !!(lastGuidesRef.current.vertical != null || lastGuidesRef.current.horizontal != null);
                 hideGuides();
                 lastGuidesRef.current = { vertical: null, horizontal: null };
+                const dropAt = snapEnabled && !guidedSnap ? snapPointToGrid(pos, scene.scalePxPerUnit, scene.gridSpacing) : pos;
+                // Stage plot: a PA, LED wall or truss dropped on another is moved to the closest clear space.
+                const settled = onOverlapMoves ? resolveOverlaps({ ...scene, elements: scene.elements.map((e) => (e.id === id ? { ...e, ...dropAt } : e)) }, [id], iconRegistry) : null;
+                if (settled) {
+                  onMutate((s) => ({ ...s, elements: settled.elements }));
+                  if (settled.moves.length) onOverlapMoves(settled.moves);
+                  return;
+                }
                 onMutate((s) => ({
                   ...s,
-                  elements: s.elements.map((e) => (e.id === id ? { ...e, ...(snapEnabled && !guidedSnap ? snapPointToGrid(pos, s.scalePxPerUnit, s.gridSpacing) : pos) } : e)),
+                  elements: s.elements.map((e) => (e.id === id ? { ...e, ...dropAt } : e)),
                 }));
               }}
               shapeRef={(node) => { if (node) shapeRefs.current[el.id] = node; else delete shapeRefs.current[el.id]; }}

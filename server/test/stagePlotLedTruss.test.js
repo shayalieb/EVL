@@ -183,3 +183,18 @@ test('things hung from truss: counts, spacing, sides, custom positions, and the 
   assert.ok(targetPath([], 'all').length === 0);
   assert.equal(hangPositions([], [{ item: 'par-led', count: 2, target: 'all', spacing: 0 }], []).warnings.length, 1);
 });
+
+test('joints are worked out automatically: corner blocks where runs meet, splices where sections join', () => {
+  const goal = trussLayout({ structure: 'goalpost', width: 24, height: 14 });
+  assert.equal(goal.joints.filter((j) => j.kind === 'corner').length, 2, 'a corner block where each tower meets the span');
+  // 24 ft span = 10 + 10 + 4 (2 splices); each 14 ft tower = 10 + 4 (1 splice)
+  assert.equal(goal.joints.filter((j) => j.kind === 'splice').length, 4);
+  assert.equal(goal.bom.cornerBlocks, 2); assert.equal(goal.bom.splices, 4);
+  const roof = trussLayout({ structure: 'roof', width: 20, depth: 20, height: 12 });
+  assert.equal(roof.bom.cornerBlocks, 4);
+  const ring = trussLayout({ structure: 'circle', diameter: 16, height: 14 });
+  assert.equal(ring.joints.length, ring.ring.segments, 'one joint between each pair of curved segments');
+  const span = trussLayout({ structure: 'span', length: 10, height: 14 });
+  assert.equal(span.joints.length, 0, 'a single section needs no joint');
+  for (const joint of goal.joints) assert.ok([joint.x, joint.y, joint.z].every(Number.isFinite));
+});

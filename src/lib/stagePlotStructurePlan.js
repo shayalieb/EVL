@@ -37,6 +37,7 @@ export function trussPlan(truss, ppf) {
   const lines = layout.runs.filter((r) => r.kind !== 'tower').map((r) => ({ x1: r.a[0] * ppf, y1: r.a[2] * ppf, x2: r.b[0] * ppf, y2: r.b[2] * ppf, rung: r.kind === 'rung' }));
   const towers = layout.bases.map((b) => ({ x: b.x * ppf, y: b.z * ppf }));
   const hoists = layout.hoists.map((h) => ({ x: h.x * ppf, y: h.z * ppf }));
+  const joints = layout.joints.filter((j) => j.y > 0.5 || layout.cfg.structure === 'totem').map((j) => ({ x: j.x * ppf, y: j.z * ppf, kind: j.kind }));
   const hangs = layout.hangs.length <= 80 ? layout.hangs.map((h) => ({ x: h.x * ppf, y: h.z * ppf })) : [];
-  return { lines, towers, hoists, hangs, width: w, layout };
+  return { lines, towers, hoists, joints, hangs, width: w, layout };
 }

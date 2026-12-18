@@ -29,6 +29,7 @@ function structureSvg(element, ppf) {
   }
   const plan = trussPlan(element.truss, ppf);
   return plan.lines.map((l) => `<line x1="${num(l.x1)}" y1="${num(l.y1)}" x2="${num(l.x2)}" y2="${num(l.y2)}" stroke="#6366f1" stroke-opacity="0.4" stroke-width="${num(l.rung ? Math.max(2, plan.width * 0.6) : plan.width)}" stroke-linecap="round"/><line x1="${num(l.x1)}" y1="${num(l.y1)}" x2="${num(l.x2)}" y2="${num(l.y2)}" stroke="#312e81" stroke-width="1" stroke-dasharray="4 3"/>`).join('')
+    + plan.joints.map((j) => (j.kind === 'splice' ? `<rect x="${num(j.x - 1.5)}" y="${num(j.y - 1.5)}" width="3" height="3" fill="#fff" stroke="#312e81" stroke-width="0.75"/>` : `<rect x="${num(j.x - 3)}" y="${num(j.y - 3)}" width="6" height="6" fill="#312e81" stroke="#fff"/>`)).join('')
     + plan.towers.map((t) => `<rect x="${num(t.x - 4)}" y="${num(t.y - 4)}" width="8" height="8" fill="#475569" stroke="#fff"/>`).join('')
     + plan.hoists.map((h) => `<circle cx="${num(h.x)}" cy="${num(h.y)}" r="3.5" fill="#dc2626" stroke="#fff"/>`).join('')
     + plan.hangs.map((h) => `<circle cx="${num(h.x)}" cy="${num(h.y)}" r="2" fill="#f59e0b" stroke="#92400e" stroke-width="0.5"/>`).join('');
