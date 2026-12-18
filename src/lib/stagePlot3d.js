@@ -1,4 +1,5 @@
-import { stagePixelGeometry, stageOutlinePoints } from './canvasEngine/stageGeometry.js';
+import { stagePixelGeometry, stageOutlinePoints, thrustSize } from './canvasEngine/stageGeometry.js';
+import { zoneLocalOutline, zoneCentre, pointInZone } from './canvasEngine/zoneShapes.js';
 import { seatingLayout, seatingPitch } from './canvasEngine/seating.js';
 
 // A plain description of a plot's scene for the 3D view, in the scene's own units: x across the stage, z toward
@@ -28,13 +29,18 @@ export function build3dModel(scene, icons = {}) {
   let thrust = null;
   if (!outline && geometry.shape === 'thrust') {
     const edge = geometry.audienceEdge;
+    const { across, length } = thrustSize(geometry);
     thrust = edge === 'left' || edge === 'right'
-      ? { width: stageWidth * 0.12, depth: stageDepth * 0.3, x: edge === 'left' ? -stageWidth * 0.12 : stageWidth, z: stageDepth * 0.35 }
-      : { width: stageWidth * 0.3, depth: stageDepth * 0.18, x: stageWidth * 0.35, z: edge === 'top' ? -stageDepth * 0.18 : stageDepth };
+      ? { width: length, depth: across, x: edge === 'left' ? -length : stageWidth, z: (stageDepth - across) / 2 }
+      : { width: across, depth: length, x: (stageWidth - across) / 2, z: edge === 'top' ? -length : stageDepth };
   }
   const deck = DECK_FT * perFoot;
 
-  const levels = (scene.zones || []).filter((zone) => zone.height > 0).map((zone) => ({ name: zone.name || 'Riser', x: zone.x, z: zone.y, width: zone.width, depth: zone.depth, height: zone.height, color: zone.color || '#a5b4fc' }));
+  const levelZones = (scene.zones || []).filter((zone) => zone.height > 0);
+  const levels = levelZones.map((zone) => {
+    const centre = zoneCentre(zone);
+    return { name: zone.name || 'Riser', x: zone.x, z: zone.y, cx: centre.x, cz: centre.y, width: zone.width, depth: zone.depth, height: zone.height, rotation: zone.rotation || 0, outline: zoneLocalOutline(zone), color: zone.color || '#a5b4fc' };
+  });
 
   const items = (scene.elements || []).map((element) => {
     const icon = icons[element.iconId];
@@ -43,7 +49,7 @@ export function build3dModel(scene, icons = {}) {
     const depth = linear ? 0.6 * perFoot + 0.3 : Math.max(0.5, element.realDepth || (element.height || 56 * (element.scaleY || 1)) / scale);
     const cx = toUnits(element.x - geometry.x); const cz = toUnits(element.y - geometry.y);
     // Standing on a riser lifts the item to the riser's top.
-    const onLevel = levels.filter((level) => cx >= level.x && cx <= level.x + level.width && cz >= level.z && cz <= level.z + level.depth).reduce((top, level) => Math.max(top, level.height), 0);
+    const onLevel = levelZones.filter((zone) => pointInZone(zone, cx, cz)).reduce((top, zone) => Math.max(top, zone.height), 0);
     return { id: element.id, iconId: element.iconId, name: (element.label || icon?.label || element.iconId || '').trim(), x: cx, z: cz, width, depth, height: itemHeightFt(icon, element.iconId) * perFoot, base: deck + onLevel, rotation: element.rotation || 0, svg: icon?.svg || null };
   });
 

@@ -992,6 +992,30 @@ test.describe('stage shapes and levels', () => {
     expect(scene.zones[0]).toMatchObject({ name: 'Riser', height: 3 });
   });
 
+  test('a thrust stage has a size you choose, and a circular riser can be positioned and turned', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await page.getByTestId('stageplot-stage-button').click();
+    await page.getByLabel('Stage shape').selectOption('thrust');
+    await page.getByTestId('stage-thrust-width-input').fill('14');
+    await expect(page.getByTestId('stage-thrust-width-input')).toHaveValue('14');
+    await page.getByTestId('stage-thrust-length-input').fill('8');
+    await page.getByTestId('stage-add-riser-shape-select').selectOption('circle');
+    await page.getByTestId('stage-zone-height-input').fill('2');
+    await expect.poll(async () => {
+      const stage = (await getPlot(page, eventId)).pages[0].scene.stage || {};
+      return [stage.thrustWidth, stage.thrustDepth];
+    }).toEqual([14, 8]);
+    await expect.poll(async () => (await getPlot(page, eventId)).pages[0].scene.zones?.[0]?.shape).toBe('circle');
+    const zone = (await getPlot(page, eventId)).pages[0].scene.zones[0];
+    expect({ w: zone.width, d: zone.depth }).toEqual({ w: zone.width, d: zone.width });
+    await page.getByLabel('Zone rotation').first().fill('45');
+    await page.getByLabel('Zone left position').first().fill('4');
+    await expect.poll(async () => (await getPlot(page, eventId)).pages[0].scene.zones?.[0]?.rotation).toBe(45);
+    expect((await getPlot(page, eventId)).pages[0].scene.zones[0].x).toBe(4);
+  });
+
   test('audience seating is added, counted and saved with the plot', async ({ page }) => {
     await signIn(page);
     const eventId = await createEvent(page);

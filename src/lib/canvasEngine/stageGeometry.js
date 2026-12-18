@@ -29,6 +29,30 @@ export const STAGE_SHAPES = [
   { id: 'lshape', label: 'L-shaped', hint: 'A corner is cut out, e.g. around a pillar or stairs' },
 ];
 
+// The thrust (the part that pushes out into the audience), in the scene unit: how far it reaches (`length`) and how
+// wide it is across (`across`). Both can be set on the stage; otherwise it is a modest default share of the stage.
+export function thrustSize(stage) {
+  const edge = stage.audienceEdge || 'bottom';
+  const alongEdge = edge === 'left' || edge === 'right' ? stage.depth : stage.width; // the side the thrust grows from
+  const reachBasis = edge === 'left' || edge === 'right' ? stage.width : stage.depth;
+  const clamp = (value, fallback, max) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Math.min(Number(value), max) : fallback);
+  return {
+    across: clamp(stage.thrustWidth, Math.round(alongEdge * 0.3 * 100) / 100, alongEdge * 1.5),
+    length: clamp(stage.thrustDepth, Math.round(reachBasis * 0.18 * 100) / 100, reachBasis * 2),
+  };
+}
+
+// Where the thrust sits, in canvas pixels, centred on the audience edge.
+export function thrustRectPx(geometry) {
+  const { across, length } = thrustSize(geometry);
+  const a = across * geometry.scale; const l = length * geometry.scale;
+  const e = geometry.audienceEdge;
+  if (e === 'left') return { x: geometry.x - l, y: geometry.y + (geometry.depthPx - a) / 2, width: l, height: a };
+  if (e === 'right') return { x: geometry.x + geometry.widthPx, y: geometry.y + (geometry.depthPx - a) / 2, width: l, height: a };
+  if (e === 'top') return { x: geometry.x + (geometry.widthPx - a) / 2, y: geometry.y - l, width: a, height: l };
+  return { x: geometry.x + (geometry.widthPx - a) / 2, y: geometry.y + geometry.depthPx, width: a, height: l };
+}
+
 // Shapes drawn as a custom outline (everything else is a rectangle, optionally rounded or with a thrust).
 export const OUTLINE_SHAPES = ['circle', 'semicircle', 'lshape'];
 
@@ -87,6 +111,8 @@ export function convertStageUnits(scene, nextUnit) {
       width: Math.round(stage.width * factor * 100) / 100,
       depth: Math.round(stage.depth * factor * 100) / 100,
       safeArea: Math.round(stage.safeArea * factor * 100) / 100,
+      ...(stage.thrustWidth ? { thrustWidth: Math.round(stage.thrustWidth * factor * 100) / 100 } : {}),
+      ...(stage.thrustDepth ? { thrustDepth: Math.round(stage.thrustDepth * factor * 100) / 100 } : {}),
     },
     seating: (scene.seating || []).map((section) => ({
       ...section,
@@ -98,6 +124,8 @@ export function convertStageUnits(scene, nextUnit) {
       ...zone,
       width: Math.round(zone.width * factor * 100) / 100,
       depth: Math.round(zone.depth * factor * 100) / 100,
+      x: Math.round((zone.x || 0) * factor * 100) / 100,
+      y: Math.round((zone.y || 0) * factor * 100) / 100,
       ...(zone.height ? { height: Math.round(zone.height * factor * 100) / 100 } : {}),
     })),
   };

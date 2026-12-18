@@ -1,4 +1,5 @@
-import { stagePixelGeometry, stageOutlinePoints } from './canvasEngine/stageGeometry.js';
+import { stagePixelGeometry, stageOutlinePoints, thrustRectPx } from './canvasEngine/stageGeometry.js';
+import { zoneLocalOutline, zoneCentre } from './canvasEngine/zoneShapes.js';
 import { seatingLayout, sectionCapacity } from './canvasEngine/seating.js';
 import { stagePlotNotesToPlainText } from './stagePlotNotes.js';
 
@@ -59,11 +60,7 @@ export function buildStagePlotSvg(scene, { icons = {}, elementNumbers = {}, titl
   if (outline) parts.push(`<polygon points="${outline.reduce((all, value, index) => (index % 2 ? all : [...all, `${num(value)},${num(outline[index + 1])}`]), []).join(' ')}" ${fill} stroke-linejoin="round"/>`);
   else parts.push(`<rect x="${num(g.x)}" y="${num(g.y)}" width="${num(g.widthPx)}" height="${num(g.depthPx)}" ${fill}${g.shape === 'rounded' ? ' rx="22"' : ''}/>`);
   if (g.shape === 'thrust') {
-    const e = g.audienceEdge;
-    const tx = e === 'left' ? g.x - g.widthPx * 0.12 : e === 'right' ? g.x + g.widthPx : g.x + g.widthPx * 0.35;
-    const ty = e === 'top' ? g.y - g.depthPx * 0.18 : e === 'bottom' ? g.y + g.depthPx : g.y + g.depthPx * 0.35;
-    const tw = e === 'left' || e === 'right' ? g.widthPx * 0.12 : g.widthPx * 0.3;
-    const th = e === 'top' || e === 'bottom' ? g.depthPx * 0.18 : g.depthPx * 0.3;
+    const { x: tx, y: ty, width: tw, height: th } = thrustRectPx(g);
     parts.push(`<rect x="${num(tx)}" y="${num(ty)}" width="${num(tw)}" height="${num(th)}" ${fill}/>`);
     grow(tx, ty, tx + tw, ty + th);
   }
@@ -76,10 +73,16 @@ export function buildStagePlotSvg(scene, { icons = {}, elementNumbers = {}, titl
 
   // Zones and raised levels.
   for (const zone of scene.zones || []) {
-    const x = g.x + zone.x * g.scale; const y = g.y + zone.y * g.scale; const w = zone.width * g.scale; const h = zone.depth * g.scale;
+    const c = zoneCentre(zone); const cx = g.x + c.x * g.scale; const cy = g.y + c.y * g.scale;
+    const w = zone.width * g.scale; const h = zone.depth * g.scale;
     const raised = zone.height > 0;
-    parts.push(`<rect x="${num(x)}" y="${num(y)}" width="${num(w)}" height="${num(h)}" fill="${esc(zone.color || '#c7d2fe')}" fill-opacity="${raised ? 0.55 : 0.28}" stroke="${raised ? '#4338ca' : '#6366f1'}" stroke-width="${raised ? 2 : 1}"${raised ? '' : ' stroke-dasharray="5 4"'}/>`);
-    parts.push(`<text x="${num(x + 4)}" y="${num(y + 14)}" font-size="11" fill="#4338ca" font-family="sans-serif">${esc(`${zone.name || 'Zone'}${raised ? ` · +${zone.height} ${scene.unit}` : ''}`)}</text>`);
+    const paint = `fill="${esc(zone.color || '#c7d2fe')}" fill-opacity="${raised ? 0.55 : 0.28}" stroke="${raised ? '#4338ca' : '#6366f1'}" stroke-width="${raised ? 2 : 1}"${raised ? '' : ' stroke-dasharray="5 4"'}`;
+    const outline = zoneLocalOutline(zone);
+    const shape = outline
+      ? `<polygon points="${outline.map(([px, py]) => `${num(px * g.scale)},${num(py * g.scale)}`).join(' ')}" ${paint}/>`
+      : `<rect x="${num(-w / 2)}" y="${num(-h / 2)}" width="${num(w)}" height="${num(h)}"${zone.shape === 'rounded' ? ` rx="${num(Math.min(w, h) * 0.25)}"` : ''} ${paint}/>`;
+    const label = `${zone.name || 'Zone'}${raised ? ` · +${zone.height} ${scene.unit}` : ''}`;
+    parts.push(`<g transform="translate(${num(cx)} ${num(cy)}) rotate(${num(zone.rotation || 0)})">${shape}<g transform="rotate(${num(-(zone.rotation || 0))})"><text x="0" y="4" font-size="11" text-anchor="middle" fill="#4338ca" font-family="sans-serif">${esc(label)}</text></g></g>`);
   }
 
   // Audience seating.

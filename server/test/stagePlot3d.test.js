@@ -31,5 +31,5 @@ test('outline shapes and seating come through for drawing', () => {
   assert.ok(round.outline.length > 20);
   const seated = build3dModel(scene({ seating: [{ id: 's', kind: 'rows', name: 'Orch', rows: 2, seatsPerRow: 3, x: 0, y: 28 }] }));
   assert.equal(seated.seating[0].seats.length, 6);
-  assert.equal(build3dModel(scene({ stage: { width: 40, depth: 24, x: 48, y: 58, audienceEdge: 'bottom', shape: 'thrust' } })).thrust.depth, 24 * 0.18);
+  assert.equal(build3dModel(scene({ stage: { width: 40, depth: 24, x: 48, y: 58, audienceEdge: 'bottom', shape: 'thrust' } })).thrust.depth, Math.round(24 * 0.18 * 100) / 100);
 });

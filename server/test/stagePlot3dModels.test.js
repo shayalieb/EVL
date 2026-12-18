@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { readFileSync } from 'node:fs';
+import { buildInstrumentModel } from '../../src/lib/stagePlot3dModels.js';
+
+// The icon registry uses extensionless imports Node can't load, so read the ids from its source.
+const ICON_IDS = [...readFileSync(new URL('../../src/lib/canvasEngine/stagePlotIcons.js', import.meta.url), 'utf8').matchAll(/id: '([a-z-]+)'/g)].map((m) => m[1]);
+
+test('every icon with a model builds meshes of a sane size', () => {
+  const missing = [];
+  assert.ok(ICON_IDS.length > 100);
+  for (const id of ICON_IDS) {
+    const item = { iconId: id, width: 3, depth: 3, height: 3 };
+    const group = buildInstrumentModel(THREE, item, 1);
+    if (!group) { missing.push(id); continue; }
+    let meshes = 0;
+    group.traverse((node) => { if (node.isMesh) meshes += 1; });
+    assert.ok(meshes >= 1, `${id} has meshes`);
+    const box = new THREE.Box3().setFromObject(group);
+    const size = box.getSize(new THREE.Vector3());
+    assert.ok(Number.isFinite(size.x + size.y + size.z), `${id} finite`);
+    assert.ok(size.y > 0.05 && size.y < 12, `${id} height ${size.y}`);
+    assert.ok(size.x < 14 && size.z < 14, `${id} footprint ${size.x}x${size.z}`);
+  }
+  assert.deepEqual(missing, [], `icons without a 3D model: ${missing.join(', ')}`);
+});

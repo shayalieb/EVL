@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Modal from './ui/Modal';
 import { STAGE_PLOT_ICONS } from '../lib/canvasEngine/stagePlotIcons';
 import { build3dModel } from '../lib/stagePlot3d';
+import { buildInstrumentModel } from '../lib/stagePlot3dModels';
 
 const VIEWS = [
   { id: 'audience', label: 'Audience view' },
@@ -24,17 +25,8 @@ function labelSprite(THREE, text, { size = 1, color = '#0f172a' } = {}) {
   return sprite;
 }
 
-function iconTexture(THREE, svg, onLoad) {
-  const texture = new THREE.Texture();
-  const image = new window.Image();
-  image.onload = () => { texture.image = image; texture.colorSpace = THREE.SRGBColorSpace; texture.needsUpdate = true; onLoad(); };
-  const sized = svg.replace('<svg ', '<svg width="128" height="128" ');
-  image.src = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(sized)))}`;
-  return texture;
-}
-
-// An orbitable 3D view of one page: the stage deck and its shape, raised levels, every placed item as a block with
-// its icon on top, and the audience seating. It reads the saved scene, so it is always the plot as drawn.
+// An orbitable 3D view of one page: the stage deck and its shape, raised levels, every placed item as a small 3D model of the
+// instrument or gear, and the audience seating. It reads the saved scene, so it is always the plot as drawn.
 async function mountScene(container, scene, handle) {
   const THREE = await import('three');
   const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
@@ -77,27 +69,32 @@ async function mountScene(container, scene, handle) {
     if (model.thrust) edges(stageBox(model.thrust.width, model.thrust.depth, model.deck, model.thrust.x, model.thrust.z, 0, '#f1f5f9'));
   }
   for (const level of model.levels) {
-    edges(stageBox(level.width, level.depth, level.height, level.x, level.z, model.deck, level.color));
+    const points = level.outline || [[-level.width / 2, -level.depth / 2], [level.width / 2, -level.depth / 2], [level.width / 2, level.depth / 2], [-level.width / 2, level.depth / 2]];
+    const levelShape = new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, -z)));
+    const slab = new THREE.Mesh(new THREE.ExtrudeGeometry(levelShape, { depth: level.height, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: level.color, roughness: 0.8 }));
+    slab.rotation.x = -Math.PI / 2;
+    const holder = new THREE.Group();
+    holder.position.set(level.cx, model.deck, level.cz);
+    holder.rotation.y = -((level.rotation || 0) * Math.PI) / 180;
+    holder.add(slab); edges(slab);
+    world.add(holder);
     const tag = labelSprite(THREE, `${level.name} +${level.height} ${model.unit}`, { size: 0.9 * model.perFoot, color: '#4338ca' });
-    tag.position.set(level.x + level.width / 2, model.deck + level.height + 1.2 * model.perFoot, level.z + level.depth / 2);
+    tag.position.set(level.cx, model.deck + level.height + 1.2 * model.perFoot, level.cz);
     world.add(tag);
   }
 
   const textures = [];
-  const requestRender = () => handle.render?.();
   for (const item of model.items) {
     const group = new THREE.Group();
     group.position.set(item.x, item.base, item.z);
     group.rotation.y = -(item.rotation * Math.PI) / 180;
-    const block = new THREE.Mesh(new THREE.BoxGeometry(item.width, item.height, item.depth), new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.7 }));
-    block.position.y = item.height / 2;
-    group.add(block); edges(block);
-    if (item.svg) {
-      const texture = iconTexture(THREE, item.svg, requestRender);
-      textures.push(texture);
-      const top = new THREE.Mesh(new THREE.PlaneGeometry(item.width, item.depth), new THREE.MeshBasicMaterial({ map: texture, transparent: true }));
-      top.rotation.x = -Math.PI / 2; top.position.y = item.height + 0.02;
-      group.add(top);
+    const gear = buildInstrumentModel(THREE, item, model.perFoot);
+    if (gear) {
+      group.add(gear);
+    } else {
+      const block = new THREE.Mesh(new THREE.BoxGeometry(item.width, item.height, item.depth), new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.7 }));
+      block.position.y = item.height / 2;
+      group.add(block); edges(block);
     }
     world.add(group);
     if (item.name) {

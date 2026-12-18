@@ -1,0 +1,214 @@
+// Procedural 3D models of the gear on a stage plot, built from simple shapes (no model files to download).
+// Each builder returns a group centred on the item's footprint, sitting on y = 0, with its front toward +z (the
+// audience). Sizes are written in feet and scaled by `f` (scene units per foot), so a plot in metres works too.
+
+const C = { black: '#1f2937', ink: '#111827', grille: '#4b5563', chrome: '#cbd5e1', steel: '#94a3b8', wood: '#a16207', walnut: '#78350f', red: '#b91c1c', blue: '#1d4ed8', brass: '#d4a017', white: '#f8fafc', cream: '#fef3c7', screen: '#1e3a8a', green: '#15803d' };
+
+function kit(T, f) {
+  const mats = {};
+  const mat = (color, extra = {}) => { const key = color + JSON.stringify(extra); if (!mats[key]) mats[key] = new T.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.15, ...extra }); return mats[key]; };
+  const group = new T.Group();
+  const add = (geometry, color, x, y, z, rot, extra) => { const mesh = new T.Mesh(geometry, mat(color, extra)); mesh.position.set(x * f, y * f, z * f); if (rot) mesh.rotation.set(...rot); group.add(mesh); return mesh; };
+  const box = (w, h, d, color, x, y, z, rot) => add(new T.BoxGeometry(w * f, h * f, d * f), color, x, y + h / 2, z, rot);
+  const cyl = (rt, rb, h, color, x, y, z, rot, seg = 24, extra) => add(new T.CylinderGeometry(rt * f, rb * f, h * f, seg), color, x, y + h / 2, z, rot, extra);
+  const disc = (r, thick, color, x, y, z, rot) => cyl(r, r, thick, color, x, y - thick / 2, z, rot, 28);
+  const sphere = (r, color, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = add(new T.SphereGeometry(r * f, 20, 14), color, x, y, z); m.scale.set(sx, sy, sz); return m; };
+  const pole = (x, z, h, color = C.chrome, r = 0.04) => cyl(r, r, h, color, x, 0, z, null, 8);
+  const tripod = (x, z, spread = 0.7) => { for (let i = 0; i < 3; i += 1) { const a = (i / 3) * Math.PI * 2; const leg = box(0.05, 0.05, spread, C.black, x + Math.sin(a) * spread * 0.45, 0.05, z + Math.cos(a) * spread * 0.45); leg.rotation.y = a; } };
+  const stand = (x, z, h) => { tripod(x, z); pole(x, z, h); };
+  return { T, f, group, mat, add, box, cyl, disc, sphere, pole, stand, tripod };
+}
+
+const SHEET = {
+  // Everything below uses the kit() helpers `k`, and the item's footprint/height in feet `s`.
+  drums(k) {
+    const { cyl, disc, pole, box } = k;
+    cyl(0.9, 0.9, 1.3, C.red, 0, 0.1, -0.4, [Math.PI / 2, 0, 0]); disc(0.88, 0.05, C.ink, 0, 1.0, 0.27, [Math.PI / 2, 0, 0]);
+    cyl(0.5, 0.5, 0.5, C.red, -0.55, 1.85, -0.55, [0.35, 0, 0]); cyl(0.55, 0.55, 0.55, C.red, 0.6, 1.85, -0.55, [0.35, 0, 0]);
+    cyl(0.75, 0.75, 0.9, C.red, 1.9, 0.5, 0.3); disc(0.74, 0.03, C.cream, 1.9, 1.42, 0.3);
+    pole(-1.3, 0.8, 1.1); disc(0.6, 0.35, C.red, -1.3, 1.45, 0.8);
+    pole(-2.3, 0.5, 3.1); disc(0.45, 0.05, C.brass, -2.3, 3.15, 0.5); disc(0.45, 0.05, C.brass, -2.3, 3.0, 0.5);
+    pole(-1.2, -1.2, 4.0); disc(0.75, 0.03, C.brass, -1.2, 4.0, -1.2, [0.12, 0, 0]);
+    pole(1.5, -1.2, 3.6); disc(0.85, 0.03, C.brass, 1.5, 3.6, -1.2, [-0.1, 0, 0]);
+    cyl(0.5, 0.5, 0.2, C.black, 0, 1.55, 2.0); pole(0, 2.0, 1.55, C.steel, 0.05);
+    box(0.1, 0.1, 0.1, C.black, 0, 0, 0);
+  },
+  snare(k) { k.stand(0, 0, 1.9); k.cyl(0.6, 0.6, 0.35, C.chrome, 0, 1.9, 0); k.disc(0.58, 0.02, C.white, 0, 2.27, 0); },
+  tom(k) { k.stand(0, 0, 1.6); k.cyl(0.5, 0.5, 0.5, C.red, 0, 1.6, 0, [0.3, 0, 0]); },
+  kick(k) { k.cyl(0.9, 0.9, 1.3, C.red, 0, 0.1, 0, [Math.PI / 2, 0, 0]); k.disc(0.88, 0.05, C.ink, 0, 1.0, 0.68, [Math.PI / 2, 0, 0]); },
+  hihat(k) { k.pole(0, 0, 3.0); k.disc(0.45, 0.04, C.brass, 0, 3.05, 0); k.disc(0.45, 0.04, C.brass, 0, 2.95, 0); k.tripod(0, 0); },
+  cymbalStand(k) { k.tripod(0, 0, 0.9); k.pole(0, 0, 4.2); k.disc(0.8, 0.03, C.brass, 0, 4.2, 0, [0.12, 0, 0]); },
+  conga(k) { k.cyl(0.55, 0.38, 2.4, C.wood, -0.45, 0, 0); k.cyl(0.62, 0.42, 2.4, C.wood, 0.5, 0, 0); k.disc(0.55, 0.03, C.cream, -0.45, 2.4, 0); k.disc(0.62, 0.03, C.cream, 0.5, 2.4, 0); },
+  bongo(k) { k.stand(0, 0, 2.2); k.cyl(0.32, 0.25, 0.7, C.wood, -0.3, 2.2, 0, [0, 0, 0.15]); k.cyl(0.4, 0.3, 0.7, C.wood, 0.35, 2.2, 0, [0, 0, -0.15]); },
+  timpani(k) { k.cyl(0.9, 0.2, 1.4, C.brass, 0, 1.0, 0, null, 28); k.disc(0.92, 0.04, C.cream, 0, 2.4, 0); k.tripod(0, 0, 1.2); },
+  cajon(k) { k.box(1.0, 1.6, 1.0, C.wood, 0, 0, 0); k.box(0.7, 0.7, 0.02, C.walnut, 0, 0.45, 0.51); },
+  percussion(k) { k.stand(0, 0, 2.4); k.box(2.4, 0.15, 1.2, C.wood, 0, 2.4, 0); k.cyl(0.25, 0.25, 0.4, C.brass, -0.7, 2.55, 0); k.cyl(0.3, 0.3, 0.3, C.red, 0.5, 2.55, 0.1); },
+  throne(k) { k.cyl(0.5, 0.5, 0.2, C.black, 0, 1.55, 0); k.pole(0, 0, 1.55, C.steel, 0.07); k.tripod(0, 0, 0.9); },
+  amp(k, s, o = {}) {
+    const w = s.w; const h = Math.max(1.2, s.h); const d = Math.max(0.8, s.d);
+    k.box(w, h, d, C.black, 0, 0, 0);
+    k.box(w * 0.94, h * 0.8, 0.03, C.grille, 0, h * 0.08, d / 2 + 0.01);
+    const cones = o.cones || 1;
+    for (let i = 0; i < cones; i += 1) { const cx = ((i + 0.5) / cones - 0.5) * w * 0.8; const r = Math.min(w / cones * 0.36, h * 0.3); k.cyl(r, r, 0.03, C.ink, cx, h * 0.3, d / 2 + 0.03, [Math.PI / 2, 0, 0], 24); }
+    if (o.top !== false) k.box(w * 0.9, 0.08, 0.3, C.steel, 0, h, -d * 0.3);
+  },
+  rack(k, s) {
+    const w = Math.min(s.w, 2.2); const d = Math.max(1.2, s.d);
+    k.box(w, s.h, d, C.black, 0, 0, 0);
+    for (let i = 0; i < 6; i += 1) { k.box(w * 0.92, 0.22, 0.04, i % 2 ? C.grille : C.steel, 0, 0.2 + i * (s.h - 0.4) / 6, d / 2 + 0.02); k.box(0.12, 0.05, 0.05, C.green, w * 0.3, 0.3 + i * (s.h - 0.4) / 6, d / 2 + 0.05); }
+  },
+  wedge(k, s) {
+    const T = k.T; const f = k.f; const w = Math.max(1.4, s.w); const d = Math.max(1, s.d); const h = Math.max(1, Math.min(s.h, 1.8));
+    const shape = new T.Shape();
+    shape.moveTo(-d / 2 * f, 0); shape.lineTo(d / 2 * f, 0); shape.lineTo(d / 2 * f, h * 0.35 * f); shape.lineTo(-d / 2 * f, h * f); shape.closePath();
+    const geometry = new T.ExtrudeGeometry(shape, { depth: w * f, bevelEnabled: false });
+    geometry.rotateY(Math.PI / 2); geometry.translate(-(w * f) / 2, 0, 0);
+    const mesh = new T.Mesh(geometry, k.mat(C.black)); k.group.add(mesh);
+    // The speaker sits on the sloped face.
+    const slope = Math.atan2(h * 0.65, d);
+    const cone = k.cyl(w * 0.22, w * 0.22, 0.03, C.grille, 0, 0, 0);
+    cone.rotation.set(-Math.PI / 2 + slope, 0, 0);
+    cone.position.set(0, h * 0.52 * f, 0.02 * f);
+  },
+  speaker(k, s, o = {}) {
+    const w = Math.max(1.2, s.w); const d = Math.max(1, s.d); const h = Math.max(1.5, s.h);
+    k.box(w, h, d, C.black, 0, 0, 0);
+    const rows = o.rows || 1;
+    for (let r = 0; r < rows; r += 1) { const cy = h * ((r + 0.5) / rows); const radius = Math.min(w * 0.3, h / rows * 0.36); k.cyl(radius, radius, 0.03, C.grille, 0, cy - 0.03, d / 2 + 0.02, [Math.PI / 2, 0, 0]); }
+    if (o.horn) k.box(w * 0.5, 0.3, 0.2, C.steel, 0, h * 0.8, d / 2 + 0.1);
+  },
+  stack(k, s) { const w = Math.max(1.4, s.w); const d = Math.max(1.2, s.d); SHEET.speaker({ ...k, box: (...a) => k.box(...a), cyl: (...a) => k.cyl(...a) }, { w, d, h: 2.6 }, { rows: 1 }); k.box(w * 0.85, 2.4, d * 0.85, C.black, 0, 2.6, 0); k.cyl(0.35, 0.35, 0.03, C.grille, 0, 3.6, d * 0.43 + 0.02, [Math.PI / 2, 0, 0]); },
+  array(k, s) { const w = Math.max(1.2, s.w); for (let i = 0; i < 6; i += 1) { const m = k.box(w, 0.8, 1.0, C.black, 0, 0.6 + i * 0.8, 0, [0, 0, 0]); m.rotation.x = -0.03 * i; k.box(w * 0.9, 0.5, 0.03, C.grille, 0, 0.75 + i * 0.8, 0.52); } k.box(w, 0.4, 1, C.steel, 0, 0, 0); },
+  keys(k, s, o = {}) {
+    const w = Math.max(2.5, s.w); const d = Math.min(1.8, Math.max(1.1, s.d));
+    for (const lx of [-w * 0.42, w * 0.42]) { k.box(0.06, 2.4, 0.06, C.steel, lx, 0, -d * 0.3).rotation.z = lx < 0 ? 0.12 : -0.12; k.box(0.06, 2.4, 0.06, C.steel, lx, 0, d * 0.3).rotation.z = lx < 0 ? 0.12 : -0.12; }
+    k.box(w, 0.3, d, o.color || C.ink, 0, 2.4, 0);
+    k.box(w * 0.96, 0.05, d * 0.35, C.white, 0, 2.7, d * 0.3);
+    for (let i = 0; i < 10; i += 1) k.box(w * 0.04, 0.06, d * 0.2, C.ink, (i - 4.5) * w * 0.09, 2.72, d * 0.18);
+    if (o.second) { k.box(w, 0.3, d, o.color || C.ink, 0, 3.0, -d * 0.5); k.box(w * 0.96, 0.05, d * 0.35, C.white, 0, 3.3, -d * 0.2); }
+  },
+  organ(k, s) { SHEET.keys(k, { ...s, w: Math.max(3, s.w) }, { second: true, color: C.walnut }); k.box(Math.max(3, s.w) * 0.9, 0.3, 0.8, C.walnut, 0, 0.6, 0.2); },
+  piano(k, s) {
+    const T = k.T; const f = k.f; const w = Math.max(4.5, s.w); const d = Math.max(5.5, s.d);
+    const shape = new T.Shape();
+    shape.moveTo(-w / 2 * f, d / 2 * f); shape.lineTo(w / 2 * f, d / 2 * f); shape.lineTo(w / 2 * f, -d * 0.15 * f); shape.quadraticCurveTo(w * 0.2 * f, -d / 2 * f, -w * 0.1 * f, -d / 2 * f); shape.lineTo(-w / 2 * f, -d * 0.1 * f); shape.closePath();
+    const geometry = new T.ExtrudeGeometry(shape, { depth: 0.5 * f, bevelEnabled: false });
+    geometry.rotateX(Math.PI / 2); geometry.translate(0, 3.1 * f, 0);
+    k.group.add(new T.Mesh(geometry, k.mat(C.ink, { metalness: 0.3, roughness: 0.3 })));
+    for (const [x, z] of [[-w * 0.42, d * 0.38], [w * 0.42, d * 0.38], [-w * 0.05, -d * 0.4]]) k.box(0.3, 2.6, 0.3, C.ink, x, 0, z);
+    k.box(w * 0.92, 0.08, 0.7, C.white, 0, 3.15, d * 0.42);
+  },
+  guitar(k, s, o = {}) {
+    const scale = o.scale || 1;
+    k.tripod(0, 0, 0.9); k.pole(0, 0, 0.9, C.black, 0.03);
+    k.cyl(0.55 * scale, 0.55 * scale, 0.16, o.color || C.wood, 0, 1.1, 0, [Math.PI / 2, 0, 0], 24);
+    k.cyl(0.38 * scale, 0.38 * scale, 0.17, o.color || C.wood, 0, 1.95 * scale, 0, [Math.PI / 2, 0, 0], 24);
+    k.box(0.14, 2.2 * scale, 0.09, C.walnut, 0, 1.8, 0.0).position.y = (1.3 + 1.1 * scale) * k.f;
+    k.box(0.2, 0.4, 0.08, C.ink, 0, 3.2 * scale + 0.4, 0);
+  },
+  uprightBass(k) { k.cyl(0.7, 0.7, 0.3, C.wood, 0, 1.4, 0, [Math.PI / 2, 0, 0]); k.cyl(0.5, 0.5, 0.3, C.wood, 0, 2.6, 0, [Math.PI / 2, 0, 0]); k.box(0.2, 3.2, 0.12, C.ink, 0, 3.0, 0.1).position.y = 4.6 * k.f; k.pole(0, 0, 0.8, C.steel, 0.03); },
+  cello(k) { k.cyl(0.55, 0.55, 0.3, C.walnut, 0, 1.3, 0, [Math.PI / 2, 0, 0]); k.cyl(0.4, 0.4, 0.3, C.walnut, 0, 2.2, 0, [Math.PI / 2, 0, 0]); k.box(0.12, 2.0, 0.1, C.ink, 0, 3.0, 0.1).position.y = 3.9 * k.f; k.pole(0, 0, 0.4, C.steel, 0.03); },
+  violin(k, s, o = {}) { const r = o.scale || 1; k.stand(0, 0, 3.4); k.cyl(0.28 * r, 0.28 * r, 0.12, C.walnut, 0, 3.4, 0, [Math.PI / 2, 0, 0]); k.cyl(0.2 * r, 0.2 * r, 0.12, C.walnut, 0, 3.8, 0, [Math.PI / 2, 0, 0]); k.box(0.07, 0.9 * r, 0.06, C.ink, 0, 4.1, 0); },
+  harp(k, s) { const w = Math.max(2, s.w); k.box(0.12, 5.4, 0.12, C.brass, -w * 0.35, 0, 0); k.box(0.12, 4.4, 0.12, C.brass, w * 0.2, 0, 0.0).position.y = 2.2 * k.f; k.box(w * 0.7, 0.12, 0.12, C.brass, -w * 0.08, 5.4, 0).rotation.z = -0.15; k.box(0.5, 3.2, 0.7, C.wood, -w * 0.35, 0, 0).position.y = 1.7 * k.f; },
+  banjo(k) { k.tripod(0, 0, 0.9); k.pole(0, 0, 1.0, C.black, 0.03); k.cyl(0.5, 0.5, 0.2, C.cream, 0, 1.3, 0, [Math.PI / 2, 0, 0]); k.box(0.12, 2.4, 0.08, C.walnut, 0, 2.0, 0); },
+  pedalSteel(k, s) { const w = Math.max(3, s.w); k.box(w, 0.25, 1.1, C.steel, 0, 2.0, 0); for (const x of [-w * 0.4, w * 0.4]) for (const z of [-0.4, 0.4]) k.box(0.08, 2.0, 0.08, C.black, x, 0, z); k.box(0.2, 0.7, 0.9, C.black, -w * 0.4, 0.8, 0); },
+  wind(k, s, o = {}) {
+    k.tripod(0, 0, 0.9); k.pole(0, 0, 2.4, C.black, 0.03);
+    if (o.coil) { const t = new k.T.Mesh(new k.T.TorusGeometry(o.coil * k.f, 0.11 * k.f, 12, 28), k.mat(C.brass, { metalness: 0.5 })); t.position.set(0, 3.3 * k.f, 0); k.group.add(t); k.cyl(0.08, o.bell, o.coil * 1.1, C.brass, 0, 3.3, 0.1, [0, 0, 0], 20, { metalness: 0.5 }); return; }
+    const len = o.length || 2; const bell = k.cyl(0.07, o.bell || 0.18, len, o.color || C.ink, 0, 2.4, 0, [0, 0, o.tilt || 0.4], 16, o.brass ? { metalness: 0.5 } : undefined);
+    if (o.brass) bell.material = k.mat(C.brass, { metalness: 0.5 });
+  },
+  micStand(k, s, o = {}) {
+    const h = o.h || 4.8; k.tripod(0, 0, 0.9); k.pole(0, 0, h, C.black, 0.03);
+    if (o.boom) { k.box(0.04, 0.04, 1.6, C.black, 0, h - 0.1, 0.7).rotation.x = -0.3; k.cyl(0.06, 0.06, 0.4, C.steel, 0, h - 0.4, 1.5, [Math.PI / 2 + 0.3, 0, 0]); return; }
+    if (o.condenser) { k.cyl(0.1, 0.1, 0.7, C.steel, 0, h, 0.1, [-0.4, 0, 0]); return; }
+    if (o.instrument) { k.cyl(0.07, 0.07, 0.4, C.steel, 0, h - 0.1, 0.3, [Math.PI / 2 - 0.5, 0, 0]); return; }
+    k.sphere(0.12, C.steel, 0, h + 0.15, 0); k.cyl(0.06, 0.05, 0.45, C.black, 0, h - 0.3, 0);
+  },
+  box(k, s, o = {}) {
+    const w = Math.max(0.5, s.w); const d = Math.max(0.5, s.d); const h = Math.max(0.3, o.h || s.h);
+    k.box(w, h, d, o.color || C.grille, 0, 0, 0);
+    if (o.knobs) for (let i = 0; i < o.knobs; i += 1) k.cyl(0.05, 0.05, 0.05, C.chrome, (i - (o.knobs - 1) / 2) * (w / (o.knobs + 1)), h, d * 0.2, null, 12);
+    if (o.ports) for (let i = 0; i < o.ports; i += 1) k.cyl(0.05, 0.05, 0.04, C.chrome, (i - (o.ports - 1) / 2) * (w / (o.ports + 1)), h * 0.5, d / 2 + 0.02, [Math.PI / 2, 0, 0], 10);
+    if (o.edges) { k.box(w * 1.02, 0.06, d * 1.02, C.chrome, 0, 0, 0); k.box(w * 1.02, 0.06, d * 1.02, C.chrome, 0, h - 0.06, 0); }
+  },
+  console(k, s, o = {}) {
+    const T = k.T; const f = k.f; const w = Math.max(1.2, s.w); const d = Math.max(1, s.d); const h = o.h || 1.0; const lift = o.lift || 0;
+    const shape = new T.Shape();
+    shape.moveTo(-d / 2 * f, 0); shape.lineTo(d / 2 * f, 0); shape.lineTo(d / 2 * f, h * 0.4 * f); shape.lineTo(-d / 2 * f, h * f); shape.closePath();
+    const geometry = new T.ExtrudeGeometry(shape, { depth: w * f, bevelEnabled: false });
+    geometry.rotateY(Math.PI / 2); geometry.translate(-(w * f) / 2, lift * f, 0);
+    k.group.add(new T.Mesh(geometry, k.mat(C.ink)));
+    for (let r = 0; r < 3; r += 1) for (let i = 0; i < (o.cols || 10); i += 1) k.cyl(0.04, 0.04, 0.04, [C.red, C.blue, C.chrome][r], ((i + 0.5) / (o.cols || 10) - 0.5) * w * 0.9, lift + h * (0.85 - r * 0.2), -d * (0.1 + r * 0.12), [-0.5, 0, 0], 10);
+    if (lift) for (const x of [-w * 0.45, w * 0.45]) for (const z of [-d * 0.4, d * 0.4]) k.box(0.08, lift, 0.08, C.steel, x, 0, z);
+  },
+  deck(k, s, o = {}) {
+    const w = Math.max(1.2, s.w); const d = Math.max(1, s.d);
+    k.box(w, 0.1, d, C.ink, 0, 0.6, 0); for (const x of [-w * 0.45, w * 0.45]) for (const z of [-d * 0.4, d * 0.4]) k.box(0.06, 0.6, 0.06, C.steel, x, 0, z);
+    k.cyl(0.55, 0.55, 0.04, C.black, -w * 0.2, 0.7, 0, null, 28); k.cyl(0.55, 0.55, 0.04, C.black, w * 0.2, 0.7, 0, null, 28);
+    if (o.laptop !== false) k.box(0.7, 0.04, 0.5, C.steel, 0, 0.7, -d * 0.35);
+  },
+  turntable(k, s) { const w = Math.max(1, s.w); const d = Math.max(1, s.d); k.box(w, 0.25, d, C.black, 0, 0, 0); k.cyl(w * 0.38, w * 0.38, 0.04, C.chrome, 0, 0.25, 0, null, 32); k.box(0.04, 0.04, d * 0.5, C.steel, w * 0.4, 0.3, 0).rotation.y = 0.4; },
+  cdj(k, s) { const w = Math.max(1, s.w); const d = Math.max(1, s.d); k.box(w, 0.25, d, C.ink, 0, 0, 0); k.cyl(w * 0.3, w * 0.3, 0.04, C.chrome, 0, 0.25, d * 0.1, null, 32); },
+  laptop(k, s) { const w = Math.max(0.9, s.w); const d = Math.max(0.7, s.d); k.box(w, 0.06, d, C.steel, 0, 0, 0); const screen = k.box(w, 0.6, 0.04, C.ink, 0, 0.06, -d / 2); screen.rotation.x = -0.25; },
+  chair(k, s, o = {}) {
+    const w = o.w || 1.5; const d = o.d || 1.5;
+    k.box(w, 0.12, d, C.black, 0, 1.5, 0); for (const x of [-w * 0.4, w * 0.4]) for (const z of [-d * 0.4, d * 0.4]) k.box(0.07, 1.5, 0.07, C.steel, x, 0, z);
+    if (!o.stool) k.box(w, 1.3, 0.1, C.black, 0, 1.6, -d / 2);
+    if (o.stand) { k.pole(w * 0.9, d * 0.3, 3.2, C.black, 0.025); k.box(0.9, 0.7, 0.03, C.black, w * 0.9, 3.2, d * 0.3).rotation.x = -0.3; }
+  },
+  stool(k) { k.cyl(0.6, 0.6, 0.15, C.black, 0, 2.0, 0, null, 24); k.pole(0, 0, 2.0, C.steel, 0.06); k.tripod(0, 0, 1.1); },
+  bench(k, s) { const w = Math.max(2, s.w); k.box(w, 0.2, 1.1, C.ink, 0, 1.6, 0); for (const x of [-w * 0.42, w * 0.42]) k.box(0.1, 1.6, 0.9, C.ink, x, 0, 0); },
+  musicStand(k) { k.tripod(0, 0, 1.0); k.pole(0, 0, 3.4, C.black, 0.03); k.box(1.2, 0.8, 0.03, C.black, 0, 3.4, 0).rotation.x = -0.35; },
+  podium(k, s) { const w = Math.max(2, s.w); const d = Math.max(2, s.d); k.box(w, 0.8, d, C.walnut, 0, 0, 0); k.box(0.05, 1.5, 0.05, C.steel, -w * 0.45, 0.8, -d * 0.45); k.box(0.05, 1.5, 0.05, C.steel, w * 0.45, 0.8, -d * 0.45); k.box(w * 0.9, 0.05, 0.05, C.steel, 0, 2.2, -d * 0.45); },
+  lectern(k, s) { const w = Math.max(1.5, s.w); const d = Math.max(1, s.d); k.box(w * 0.8, 3.2, d * 0.7, C.walnut, 0, 0, 0); k.box(w, 0.1, d, C.walnut, 0, 3.2, 0).rotation.x = -0.25; },
+  par(k) { k.tripod(0, 0, 1.2); k.pole(0, 0, 5.5, C.black, 0.04); const c = k.cyl(0.4, 0.45, 0.9, C.ink, 0, 5.5, 0.1, [Math.PI / 2 - 0.5, 0, 0]); c.material = k.mat(C.ink); k.cyl(0.38, 0.38, 0.03, C.brass, 0, 5.7, 0.5, [Math.PI / 2 - 0.5, 0, 0]); },
+  mover(k) { k.box(0.9, 0.35, 0.9, C.ink, 0, 0, 0); k.box(0.12, 1.1, 0.12, C.black, -0.4, 0.35, 0); k.box(0.12, 1.1, 0.12, C.black, 0.4, 0.35, 0); k.cyl(0.38, 0.38, 0.7, C.ink, 0, 1.0, 0.1, [Math.PI / 2 - 0.3, 0, 0]); },
+  followSpot(k) { k.tripod(0, 0, 1.4); k.pole(0, 0, 4.6, C.black, 0.05); k.cyl(0.5, 0.5, 2.0, C.ink, 0, 4.6, 0.4, [Math.PI / 2 - 0.5, 0, 0]); },
+  ledBar(k, s) { const w = Math.max(2, s.w); k.tripod(0, 0, 1.0); k.pole(0, 0, 4.4, C.black, 0.03); k.box(w, 0.25, 0.3, C.ink, 0, 4.4, 0); for (let i = 0; i < 8; i += 1) k.box(w * 0.08, 0.06, 0.04, C.red, (i - 3.5) * w * 0.11, 4.52, 0.17); },
+  haze(k, s) { const w = Math.max(1.2, s.w); k.box(w, 0.9, Math.max(1, s.d), C.ink, 0, 0, 0); k.cyl(0.08, 0.08, 0.3, C.steel, w * 0.3, 0.9, 0); },
+  ledWall(k, s) { const w = Math.max(3, s.w); k.box(w, 6, 0.3, C.ink, 0, 1, 0); k.box(w * 0.95, 5.6, 0.04, C.screen, 0, 1.2, 0.16); for (const x of [-w * 0.45, w * 0.45]) k.box(0.2, 1, 1.4, C.black, x, 0, 0); },
+  projector(k) { k.tripod(0, 0, 1.0); k.pole(0, 0, 4.0, C.black, 0.04); k.box(1.2, 0.5, 1.0, C.white, 0, 4.0, 0); k.cyl(0.2, 0.2, 0.3, C.ink, 0, 4.1, 0.6, [Math.PI / 2, 0, 0]); },
+  camera(k) { k.tripod(0, 0, 1.2); k.pole(0, 0, 4.5, C.black, 0.04); k.box(0.5, 0.45, 0.9, C.ink, 0, 4.5, 0); k.cyl(0.18, 0.18, 0.5, C.ink, 0, 4.6, 0.6, [Math.PI / 2, 0, 0]); },
+  steps(k, s) { const w = Math.max(2, s.w); const d = Math.max(1.5, s.d); const n = 3; for (let i = 0; i < n; i += 1) k.box(w, (i + 1) * (Math.max(1, s.h) / n), d / n, C.steel, 0, 0, d / 2 - (i + 0.5) * (d / n)); },
+  ramp(k, s) { const T = k.T; const f = k.f; const w = Math.max(2, s.w); const d = Math.max(2, s.d); const h = Math.max(1, Math.min(2, s.h)); const shape = new T.Shape(); shape.moveTo(-d / 2 * f, 0); shape.lineTo(d / 2 * f, 0); shape.lineTo(-d / 2 * f, h * f); shape.closePath(); const g = new T.ExtrudeGeometry(shape, { depth: w * f, bevelEnabled: false }); g.rotateY(Math.PI / 2); g.translate(-(w * f) / 2, 0, 0); k.group.add(new T.Mesh(g, k.mat(C.steel))); },
+  barricade(k, s) { const w = Math.max(3, s.w); k.box(w, 0.12, 0.12, C.steel, 0, 3.2, 0); k.box(w, 0.12, 0.12, C.steel, 0, 1.8, 0); for (let i = 0; i <= 4; i += 1) k.box(0.1, 3.4, 0.6, C.steel, (i / 4 - 0.5) * w, 0, 0); },
+  tiers(k, s) { const w = Math.max(3, s.w); const d = Math.max(2, s.d); for (let i = 0; i < 3; i += 1) k.box(w, 0.9 * (i + 1), d / 3, C.steel, 0, 0, d / 2 - (i + 0.5) * (d / 3)).rotation.y = 0; for (let i = 0; i < 3; i += 1) k.box(w, 0.04, d / 3 * 0.9, C.ink, 0, 0.9 * (i + 1), d / 2 - (i + 0.5) * (d / 3)); },
+  slab(k, s, o = {}) { k.box(Math.max(1, s.w), o.h || 1, Math.max(0.6, s.d), o.color || C.steel, 0, 0, 0); },
+  drape(k, s) { const w = Math.max(3, s.w); const n = Math.max(6, Math.round(w / 0.7)); for (let i = 0; i < n; i += 1) k.box(w / n * 0.9, 8, 0.15, i % 2 ? C.ink : C.black, (i / (n - 1) - 0.5) * w, 0, i % 2 ? 0.12 : -0.05); },
+  truss(k, s) { const w = Math.max(3, s.w); for (const [x, y] of [[-0.45, 0.2], [0.45, 0.2], [-0.45, 1.1], [0.45, 1.1]]) k.box(w, 0.08, 0.08, C.chrome, 0, y + 1.5, x * 0.8); for (let i = 0; i < w / 0.9; i += 1) k.box(0.05, 1.0, 0.05, C.chrome, (i * 0.9) - w / 2 + 0.45, 1.5, 0).rotation.z = 0.5; },
+  cableRamp(k, s) { k.box(Math.max(2, s.w), 0.15, Math.max(0.6, s.d), C.black, 0, 0, 0); k.box(Math.max(2, s.w) * 0.9, 0.06, Math.max(0.6, s.d) * 0.7, C.red, 0, 0.15, 0); },
+  powerStrip(k, s) { k.box(Math.max(1, s.w), 0.15, 0.3, C.black, 0, 0, 0); },
+  drop(k, s) { k.box(Math.max(0.8, s.w), 0.8, 0.5, C.red, 0, 0, 0); for (let i = 0; i < 3; i += 1) k.cyl(0.07, 0.07, 0.04, C.white, (i - 1) * 0.25, 0.5, 0.26, [Math.PI / 2, 0, 0], 10); },
+};
+
+const matchers = [
+  [/^drum-kit$/, (k, s) => SHEET.drums(k, s)], [/^snare-drum$/, SHEET.snare], [/^tom-drum$/, SHEET.tom], [/^kick-drum$/, SHEET.kick], [/^hi-hat$/, SHEET.hihat], [/^cymbal-stand$/, SHEET.cymbalStand],
+  [/^drum-throne$/, SHEET.throne], [/^congas$/, SHEET.conga], [/^bongos$/, SHEET.bongo], [/^timpani$/, SHEET.timpani], [/^cajon$/, SHEET.cajon], [/^(percussion|tambourine)$/, SHEET.percussion],
+  [/^drum-fill$/, SHEET.wedge], [/^monitor-wedge$/, SHEET.wedge],
+  [/^bass-cabinet$/, (k, s) => SHEET.amp(k, s, { cones: 2 })], [/^(guitar-amp|combo-amp)$/, (k, s) => SHEET.amp(k, s, { cones: 1 })], [/^(bass-amp)$/, (k, s) => SHEET.amp(k, s, { cones: 2 })], [/^keyboard-amp$/, (k, s) => SHEET.amp(k, s, { cones: 1 })], [/^amp-rack$/, SHEET.rack],
+  [/^(pa-speaker|side-fill)$/, (k, s) => SHEET.speaker(k, s, { rows: 2, horn: true })], [/^delay-speaker$/, (k, s) => SHEET.speaker(k, s, { rows: 1, horn: true })], [/^subwoofer$/, (k, s) => SHEET.speaker(k, { ...s, h: 2.6 }, { rows: 1 })], [/^speaker-stack$/, SHEET.stack], [/^line-array$/, SHEET.array],
+  [/^(keyboard|synthesizer)$/, SHEET.keys], [/^organ$/, SHEET.organ], [/^grand-piano$/, SHEET.piano], [/^accordion$/, (k, s) => SHEET.guitar(k, s, { color: C.red, scale: 0.9 })],
+  [/^(electric-guitar|mandolin)$/, (k, s) => SHEET.guitar(k, s, { color: C.red, scale: 0.9 })], [/^acoustic-guitar$/, (k, s) => SHEET.guitar(k, s, { color: C.wood })], [/^bass-guitar$/, (k, s) => SHEET.guitar(k, s, { color: C.blue, scale: 1.15 })], [/^ukulele$/, (k, s) => SHEET.guitar(k, s, { color: C.wood, scale: 0.6 })],
+  [/^upright-bass$/, SHEET.uprightBass], [/^cello$/, SHEET.cello], [/^(violin|viola)$/, (k, s) => SHEET.violin(k, s, { scale: 1 })], [/^harp$/, SHEET.harp], [/^banjo$/, SHEET.banjo], [/^pedal-steel$/, SHEET.pedalSteel],
+  [/^(tuba|euphonium)$/, (k, s) => SHEET.wind(k, s, { coil: 0.8, bell: 0.7 })], [/^french-horn$/, (k, s) => SHEET.wind(k, s, { coil: 0.5, bell: 0.45 })], [/^saxophone$/, (k, s) => SHEET.wind(k, s, { length: 2.6, bell: 0.3, tilt: 0.25, brass: true })],
+  [/^(trumpet|trombone)$/, (k, s) => SHEET.wind(k, s, { length: 2.2, bell: 0.25, brass: true })], [/^(clarinet|oboe|bassoon|bass-clarinet|flute|piccolo)$/, (k, s) => SHEET.wind(k, s, { length: 2.4, bell: 0.14, color: C.ink })],
+  [/^(boom-mic-stand)$/, (k, s) => SHEET.micStand(k, s, { boom: true })], [/^(short-boom-stand)$/, (k, s) => SHEET.micStand(k, s, { boom: true, h: 2.4 })], [/^(straight-mic-stand)$/, (k, s) => SHEET.micStand(k, s, {})], [/^(condenser-mic)$/, (k, s) => SHEET.micStand(k, s, { condenser: true })],
+  [/^(instrument-mic|clip-on-mic)$/, (k, s) => SHEET.micStand(k, s, { instrument: true, h: 2.2 })], [/^(vocal-mic|wireless-handheld-mic|headset-mic|lavalier-mic|talkback-mic)$/, (k, s) => SHEET.micStand(k, s, {})],
+  [/^di-box$/, (k, s) => SHEET.box(k, s, { h: 0.4, color: C.red, knobs: 2, ports: 2 })], [/^(stage-box|sub-snake)$/, (k, s) => SHEET.box(k, s, { h: 1.3, color: C.grille, ports: 6 })], [/^(power-distro|quad-box)$/, (k, s) => SHEET.box(k, s, { h: 1.0, color: C.red, ports: 4 })], [/^road-case$/, (k, s) => SHEET.box(k, s, { h: 2, color: C.black, edges: true })], [/^iem-pack$/, (k, s) => SHEET.box(k, s, { h: 0.3, color: C.ink, knobs: 2 })],
+  [/^(mixing-board)$/, (k, s) => SHEET.console(k, s, { h: 1.0, lift: 2.4, cols: 16 })], [/^monitor-console$/, (k, s) => SHEET.console(k, s, { h: 1.0, lift: 2.4, cols: 16 })], [/^mixer$/, (k, s) => SHEET.console(k, s, { h: 0.7, cols: 8 })], [/^dj-controller$/, (k, s) => SHEET.deck(k, s, { laptop: false })],
+  [/^turntable$/, SHEET.turntable], [/^cdj$/, SHEET.cdj], [/^laptop$/, SHEET.laptop],
+  [/^(chair|chair-music-stand)$/, (k, s) => SHEET.chair(k, s, { stand: s.iconId === 'chair-music-stand' })], [/^(stool)$/, SHEET.stool], [/^(piano-bench|bench)$/, SHEET.bench], [/^music-stand$/, SHEET.musicStand], [/^conductor-podium$/, SHEET.podium], [/^lectern$/, SHEET.lectern],
+  [/^par-light$/, SHEET.par], [/^moving-head$/, SHEET.mover], [/^follow-spot$/, SHEET.followSpot], [/^led-bar$/, SHEET.ledBar], [/^haze-machine$/, SHEET.haze], [/^led-wall$/, SHEET.ledWall], [/^projector$/, SHEET.projector], [/^camera$/, SHEET.camera],
+  [/^stage-steps$/, SHEET.steps], [/^ramp$/, SHEET.ramp], [/^barricade$/, SHEET.barricade], [/^choir-riser$/, SHEET.tiers], [/^(catwalk|riser)$/, (k, s) => SHEET.slab(k, s, { h: 1.2, color: C.steel })], [/^drape$/, SHEET.drape], [/^truss$/, SHEET.truss], [/^cable-ramp$/, SHEET.cableRamp], [/^power-strip$/, SHEET.powerStrip], [/^power-drop$/, SHEET.drop],
+];
+
+// Returns a THREE.Group for the item, or null when there is no model for it (the caller then draws a plain block).
+export function buildInstrumentModel(T, item, perFoot) {
+  const entry = matchers.find(([pattern]) => pattern.test(item.iconId || ''));
+  if (!entry) return null;
+  const k = kit(T, perFoot);
+  const toFeet = (value) => value / perFoot;
+  entry[1](k, { w: toFeet(item.width), d: toFeet(item.depth), h: toFeet(item.height), iconId: item.iconId });
+  return k.group;
+}

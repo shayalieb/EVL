@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { applyStageToScene, describeStage, sameStage, stageFromScene } from '../lib/venueStage';
+import { ZONE_SHAPES } from '../lib/canvasEngine/zoneShapes';
 import { SEATING_KINDS, defaultSeatingPosition, sectionCapacity, sectionSize, seatingCapacity } from '../lib/canvasEngine/seating';
-import { STAGE_PRESETS, convertStageUnits, stageDefinition } from '../lib/canvasEngine/stageGeometry';
+import { STAGE_PRESETS, convertStageUnits, stageDefinition, thrustSize } from '../lib/canvasEngine/stageGeometry';
 
 // The handful of terms a plot actually leans on. Directions are always from the performer facing the audience.
 const STAGE_TERMS = [
@@ -69,23 +70,30 @@ export default function StageDefinitionPanel({ scene, onChange, venue }) {
     onChange((current) => ({ ...current, stage: { ...stageDefinition(current), ...patch } }));
   }
 
+  // New zones and levels start in the middle of the stage; drag them on the plot or type an exact position.
   function addZone() {
-    onChange((current) => ({
-      ...current,
-      zones: [...(current.zones || []), {
-        id: `zone_${Date.now().toString(36)}`,
-        name: 'New zone', x: 2, y: 2, width: 8, depth: 6, color: '#c7d2fe',
-      }],
-    }));
+    onChange((current) => {
+      const st = stageDefinition(current);
+      const w = current.unit === 'm' ? 2.5 : 8; const d = current.unit === 'm' ? 2 : 6;
+      return {
+        ...current,
+        zones: [...(current.zones || []), { id: `zone_${Date.now().toString(36)}`, name: 'New zone', shape: 'rectangle', rotation: 0, x: Math.round((st.width - w) / 2 * 100) / 100, y: Math.round((st.depth - d) / 2 * 100) / 100, width: w, depth: d, color: '#c7d2fe' }],
+      };
+    });
   }
 
   // A level is a zone with a height: a riser, deck or tier the performers stand on above the stage floor.
-  function addRiser() {
+  function addRiser(shape = 'rectangle') {
     onChange((current) => {
+      const st = stageDefinition(current);
       const raised = current.unit === 'm' ? 0.6 : current.unit === 'in' ? 24 : 2;
+      const round = shape === 'circle';
+      const w = current.unit === 'm' ? (round ? 2 : 2.5) : (round ? 6 : 8);
+      const d = current.unit === 'm' ? 2 : 6;
+      const label = ZONE_SHAPES.find((item) => item.id === shape)?.label || 'Riser';
       return {
         ...current,
-        zones: [...(current.zones || []), { id: `zone_${Date.now().toString(36)}`, name: 'Riser', x: 2, y: 2, width: current.unit === 'm' ? 2.5 : 8, depth: current.unit === 'm' ? 2 : 6, height: raised, color: '#a5b4fc' }],
+        zones: [...(current.zones || []), { id: `zone_${Date.now().toString(36)}`, name: shape === 'rectangle' ? 'Riser' : `${label.split(' ')[0]} riser`, shape, rotation: 0, x: Math.round((st.width - w) / 2 * 100) / 100, y: Math.round((st.depth - (round ? w : d)) / 2 * 100) / 100, width: w, depth: round ? w : d, height: raised, color: '#a5b4fc' }],
       };
     });
   }
@@ -183,6 +191,16 @@ export default function StageDefinitionPanel({ scene, onChange, venue }) {
             <option value="lshape">L-shaped</option>
           </select>
         </label>
+        {stage.shape === 'thrust' && (
+          <div className="mt-2 grid grid-cols-2 gap-2" data-testid="stage-thrust-size">
+            <label className="text-[11px] text-slate-400">Thrust width ({scene.unit})
+              <input type="number" min="1" step="0.5" value={thrustSize(stage).across} onChange={(e) => patchStage({ thrustWidth: positive(e.target.value, thrustSize(stage).across) })} className={fieldClass} data-testid="stage-thrust-width-input" />
+            </label>
+            <label className="text-[11px] text-slate-400">Thrust length ({scene.unit})
+              <input type="number" min="1" step="0.5" value={thrustSize(stage).length} onChange={(e) => patchStage({ thrustDepth: positive(e.target.value, thrustSize(stage).length) })} className={fieldClass} data-testid="stage-thrust-length-input" />
+            </label>
+          </div>
+        )}
         <label className="block text-[11px] text-slate-400 mt-2">Audience edge
           <select value={stage.audienceEdge} onChange={(e) => patchStage({ audienceEdge: e.target.value })} className={fieldClass} data-testid="stage-audience-edge-select">
             <option value="bottom">Bottom</option><option value="top">Top</option><option value="left">Left</option><option value="right">Right</option>
@@ -199,16 +217,26 @@ export default function StageDefinitionPanel({ scene, onChange, venue }) {
       </div>
 
       <div>
-        <div className="flex items-center justify-between"><span className="text-xs font-semibold text-slate-600" title="Zones mark areas on the stage floor. Levels are raised risers and decks.">Zones &amp; levels</span><span className="flex gap-3"><button type="button" onClick={addZone} className="text-xs font-semibold text-indigo-600" data-testid="stage-add-zone-button">+ Zone</button><button type="button" onClick={addRiser} className="text-xs font-semibold text-indigo-600" data-testid="stage-add-riser-button">+ Riser</button></span></div>
+        <div className="flex items-center justify-between"><span className="text-xs font-semibold text-slate-600" title="Zones mark areas on the stage floor. Levels are raised risers and decks.">Zones &amp; levels</span><span className="flex gap-3"><button type="button" onClick={addZone} className="text-xs font-semibold text-indigo-600" data-testid="stage-add-zone-button">+ Zone</button><button type="button" onClick={() => addRiser('rectangle')} className="text-xs font-semibold text-indigo-600" data-testid="stage-add-riser-button">+ Riser</button>
+          <select value="" onChange={(e) => { if (e.target.value) addRiser(e.target.value); }} className="text-xs font-semibold text-indigo-600 bg-transparent" data-testid="stage-add-riser-shape-select" aria-label="Add a riser in another shape">
+            <option value="">Shape…</option>
+            {ZONE_SHAPES.filter((item) => item.id !== 'rectangle').map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+          </select></span></div>
         <div className="space-y-2 mt-2">
           {zones.map((zone) => (
             <div key={zone.id} className="rounded border border-slate-200 p-2">
               <div className="flex gap-1"><input value={zone.name} onChange={(e) => patchZone(zone.id, { name: e.target.value })} className={fieldClass} aria-label="Zone name" /><button type="button" onClick={() => removeZone(zone.id)} className="text-red-400" aria-label={`Delete ${zone.name}`}>×</button></div>
               <div className="grid grid-cols-2 gap-1 mt-1">
+                <label className="text-[10px] text-slate-400">Shape
+                  <select value={zone.shape || 'rectangle'} onChange={(e) => patchZone(zone.id, { shape: e.target.value })} className={fieldClass} aria-label="Zone shape" data-testid="stage-zone-shape-select">
+                    {ZONE_SHAPES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                  </select>
+                </label>
+                <label className="text-[10px] text-slate-400">Turn (degrees)<input type="number" step="15" value={zone.rotation || 0} onChange={(e) => patchZone(zone.id, { rotation: Number(e.target.value) || 0 })} className={fieldClass} aria-label="Zone rotation" /></label>
                 <label className="text-[10px] text-slate-400">Width<input type="number" min="0.25" value={zone.width} onChange={(e) => patchZone(zone.id, { width: positive(e.target.value) })} className={fieldClass} aria-label="Zone width" /></label>
                 <label className="text-[10px] text-slate-400">Depth<input type="number" min="0.25" value={zone.depth} onChange={(e) => patchZone(zone.id, { depth: positive(e.target.value) })} className={fieldClass} aria-label="Zone depth" /></label>
-                <label className="text-[10px] text-slate-400">From left<input type="number" min="0" value={zone.x} onChange={(e) => patchZone(zone.id, { x: Math.max(0, Number(e.target.value) || 0) })} className={fieldClass} aria-label="Zone left position" /></label>
-                <label className="text-[10px] text-slate-400">From upstage<input type="number" min="0" value={zone.y} onChange={(e) => patchZone(zone.id, { y: Math.max(0, Number(e.target.value) || 0) })} className={fieldClass} aria-label="Zone upstage position" /></label>
+                <label className="text-[10px] text-slate-400">From left<input type="number" min="0" value={zone.x} onChange={(e) => patchZone(zone.id, { x: Number(e.target.value) || 0 })} className={fieldClass} aria-label="Zone left position" /></label>
+                <label className="text-[10px] text-slate-400">From upstage<input type="number" min="0" value={zone.y} onChange={(e) => patchZone(zone.id, { y: Number(e.target.value) || 0 })} className={fieldClass} aria-label="Zone upstage position" /></label>
                 <label className="col-span-2 text-[10px] text-slate-400">Height above the stage floor ({scene.unit}, 0 = floor level)<input type="number" min="0" step="0.25" value={zone.height || 0} onChange={(e) => patchZone(zone.id, { height: Math.max(0, Number(e.target.value) || 0) })} className={fieldClass} aria-label="Zone height" data-testid="stage-zone-height-input" /></label>
               </div>
             </div>
