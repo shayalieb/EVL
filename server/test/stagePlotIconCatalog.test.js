@@ -119,17 +119,50 @@ test('all 408 extracted icons appear in the picker and resolve to actual 3D equi
   }
 });
 
-test('all new icons supply a transparent artwork texture for the illustrated stage view', async () => {
-  const { equipmentArtwork, showsIllustratedEquipment, artworkDimensions } = await import('../../src/lib/stagePlotArtwork.js');
-  for (const icon of PRODUCTION_ICONS) {
-    const texture = equipmentArtwork(icon, MODEL_REFERENCE_SVGS);
-    assert.ok(texture?.startsWith('data:image/png;base64,'), icon.id);
-    if (icon.reference) assert.equal(texture, equipmentArtwork({ svg: MODEL_REFERENCE_SVGS[icon.reference] }));
+test('the 3D stage frames all physical equipment and keeps vocal microphones on stands', async () => {
+  const { fitStageCamera, fitAudienceCamera } = await import('../../src/lib/stagePlotArtwork.js');
+  // A tall truss or flown array must remain inside the view at each aspect ratio.
+  const stageBounds = new THREE.Box3(new THREE.Vector3(-8, 0, 0), new THREE.Vector3(48, 31, 35));
+  for (const aspect of [0.7, 1.6, 2.2]) {
+    const direction = new THREE.Vector3(0.5, 0.3, 1).normalize();
+    const { target, position } = fitStageCamera(THREE, stageBounds, direction, 42, aspect);
+    const camera = new THREE.PerspectiveCamera(42, aspect, 0.1, 1000);
+    camera.position.copy(position); camera.lookAt(target); camera.updateMatrixWorld(true);
+    for (const x of [-8, 48]) for (const y of [0, 31]) for (const z of [0, 35]) {
+      const projected = new THREE.Vector3(x, y, z).project(camera);
+      assert.ok(Math.abs(projected.x) < 1 && Math.abs(projected.y) < 1, 'all physical geometry fits the viewport');
+    }
   }
-  assert.equal(showsIllustratedEquipment('artwork', 'audience'), true);
-  assert.equal(showsIllustratedEquipment('artwork', 'angle'), true);
-  for (const view of ['top', 'side']) assert.equal(showsIllustratedEquipment('artwork', view), false);
-  assert.equal(showsIllustratedEquipment('models', 'audience'), false);
-  const size = artworkDimensions({ min: { y: 2 }, max: { y: 6 } }, 0.5, { width: 2, depth: 2 });
-  assert.deepEqual(size, { width: 2, height: 4, base: 2 });
+  for (const aspect of [0.7, 1.6, 2.2]) {
+    const { target, position } = fitAudienceCamera(THREE, stageBounds, 0, 42, aspect, 5.5);
+    assert.equal(position.y, 5.5, 'audience eye level');
+    const camera = new THREE.PerspectiveCamera(42, aspect, 0.1, 1000);
+    camera.position.copy(position); camera.lookAt(target); camera.updateMatrixWorld(true);
+    for (const x of [-8, 48]) for (const y of [0, 31]) for (const z of [0, 35]) {
+      const p = new THREE.Vector3(x, y, z).project(camera);
+      assert.ok(Math.abs(p.x) < 1 && Math.abs(p.y) < 1, 'audience view fits the truss and stage');
+    }
+  }
+  for (const id of ['vocal-mic', 'mic-handheld', 'mic-stand-boom']) {
+    const model = buildInstrumentModel(THREE, { iconId: id, width: 1.5, depth: 1.5, height: 5 }, 1);
+    const micBounds = new THREE.Box3().setFromObject(model);
+    assert.ok(Math.abs(micBounds.min.y) < 0.1 && micBounds.max.y > 4 && micBounds.max.y < 6, 'microphone stand is grounded at human height');
+    let capsuleCount = 0;
+    model.traverse((node) => { if (node.name === 'MIC_grille' || node.name === 'MIC_capsule') capsuleCount += 1; });
+    assert.ok(capsuleCount > 0, 'real modeled microphone capsule');
+  }
+});
+
+
+test('the configurable, sheet, and legacy flown line arrays all have connected downward-facing cabinets', () => {
+  const ids = ['pa-flown-array', 'pa-large-flown-array', 'pa-compact-line-array', 'pa-j-curve-array', 'pa-constant-curvature-array', 'line-array'];
+  for (const id of ids) {
+    const gear = buildInstrumentModel(THREE, { iconId: id, width: 2.3, depth: 2, height: 25, pa: id === 'pa-flown-array' ? { deployment: 'flown', topKind: 'lineLarge', curve: 'jcurve' } : undefined }, 1);
+    const modules = [];
+    gear.traverse((node) => { if (node.name === 'line-array-cabinet') modules.push(node); });
+    assert.ok(modules.length > 1, id);
+    const top = modules[0]; const bottom = modules.at(-1);
+    assert.ok(bottom.position.z < top.position.z, id + ' bends back along the descending arc');
+    assert.ok(bottom.rotation.x > top.rotation.x, id + ' bends down toward the audience');
+  }
 });

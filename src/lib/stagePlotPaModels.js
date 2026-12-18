@@ -3,6 +3,8 @@
 // Cabinets are drawn properly: wedge-shaped array boxes that splay as the array curves, subs with cones, ports,
 // horn mouths and handles, rigging plates, hang bars and chains.
 
+import { hungLineCabinets } from './stagePlotPa.js';
+
 const P = { body: '#1f2937', ink: '#0b1220', grille: '#374151', steel: '#94a3b8', chrome: '#cbd5e1', trim: '#475569', cone: '#0f172a', ring: '#64748b', cap: '#475569', red: '#b91c1c', green: '#16a34a' };
 const rot90 = [Math.PI / 2, 0, 0];
 
@@ -63,6 +65,7 @@ export function lineModule(k, w, h, d, x, yc, z, tilt) {
   }
   const group = new T.Group();
   for (const part of k.group.children.slice(before)) group.add(part);
+  group.name = 'line-array-cabinet';
   group.position.set(x * f, yc * f, z * f); group.rotation.x = tilt;
   k.group.add(group);
 }
@@ -83,20 +86,24 @@ export function topCabinet(k, w, h, d, x, y, z) {
   for (const side of [-1, 1]) k.box(0.05, 0.1, Math.min(0.7, d * 0.4), P.chrome, x + side * (w / 2 + 0.02), y + h * 0.55, z);
 }
 
-const CURVES = { c: (i) => 0.05 + i * 0.045, j: (i) => 0.02 + i * i * 0.012 + i * 0.01, k: (i) => 0.08 + i * 0.07, g: (i) => -0.02 - i * 0.015 };
+const CURVES = { c: (i) => i * 0.045, j: (i) => i * i * 0.012 + i * 0.01, k: (i) => i * 0.07, g: (i) => -0.02 - i * 0.015 };
 
 // Stacks `n` line modules from `cursor`, up (dir 1) or hanging down (dir -1). Returns the new cursor.
 function lineLayer(k, o, cursor, dir, zacc) {
   const curve = CURVES[o.curve] || CURVES.c;
-  let c = cursor; let zc = zacc;
-  for (let i = 0; i < o.n; i += 1) {
-    const a = curve(i);
-    const drop = o.h * Math.cos(a);
-    const yc = dir > 0 ? c + drop / 2 : c - drop / 2;
-    lineModule(k, o.w, o.h, o.d, 0, yc, zc + (dir > 0 ? 0 : (o.h / 2) * Math.sin(a)), a);
-    c += dir * drop; if (dir < 0) zc += o.h * Math.sin(a) * 0.9;
+  if (dir < 0) {
+    const layout = hungLineCabinets(o, o.n, cursor, (i) => Math.max(0, curve(i)), zacc);
+    for (const b of layout.boxes) lineModule(k, b.w, b.h, b.d, b.x, b.y + b.h / 2, b.z, b.tilt);
+    return { cursor: layout.bottom, zacc: layout.z };
   }
-  return c;
+  let c = cursor;
+  for (let i = 0; i < o.n; i += 1) {
+    const tilt = curve(i);
+    const rise = o.h * Math.cos(tilt);
+    lineModule(k, o.w, o.h, o.d, 0, c + rise / 2, zacc, tilt);
+    c += rise;
+  }
+  return { cursor: c, zacc };
 }
 
 const layerHeight = (layer) => {
@@ -244,7 +251,7 @@ export function buildPaSheetModel(k, s) {
       for (let r = 0; r < rows; r += 1) for (let c = 0; c < cols; c += 1) subCabinet(k, o.w, o.h, o.d, (c - (cols - 1) / 2) * (o.w + gap), bottom + r * o.h, 0, { n: o.n, feature: o.feature });
       cursor += dir * rows * o.h;
     } else if (kind === 'line') {
-      cursor = lineLayer(k, o, cursor, dir, zacc); if (hung) zacc += o.n * o.h * 0.05;
+      ({ cursor, zacc } = lineLayer(k, o, cursor, dir, zacc));
     } else if (kind === 'column') {
       k.box(o.w, o.h, o.d, P.body, 0, cursor, 0); k.box(o.w * 0.86, o.h * 0.94, 0.04, P.grille, 0, cursor + o.h * 0.03, o.d / 2 + 0.02);
       for (let i = 0; i < o.n; i += 1) driver(k, o.w * 0.2, 0, cursor + o.h * ((i + 0.5) / o.n), o.d / 2 + 0.05);

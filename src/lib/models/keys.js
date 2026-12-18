@@ -18,6 +18,7 @@ export function keyboardModel(T, s, f = 1, { keys = 61 } = {}) {
   }
   rig.add(tube(T, M.steelBrushed, V(-x, 2.82, 0), V(x, 2.82, 0), 0.02, 8, 'RIG_cross_tube'));
   root.add(rig, pedal(T, M, 0.2, 1.4, 'sustain'));
+  root.rotation.y = Math.PI; // player stands upstage facing the audience
   return finishAsset(T, root, f, { footprint: { w: s.w, d: s.d, h: s.h } });
 }
 

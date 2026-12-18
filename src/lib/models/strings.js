@@ -73,14 +73,14 @@ export function guitarModel(T, s, f = 1, type = 'strat') {
   if (!spec.hole) for (const [x, y] of [[0.22, bridgeY + 0.6], [0.3, bridgeY + 0.4]]) g.add(tilt(mesh(T, geo(T, 'gk', () => new T.CylinderGeometry(0.035, 0.04, 0.04, 12)), M.knob, x, y, front + 0.03, 'CTRL_knob'), 'x', Math.PI / 2));
   g.add(strings(T, M, { n: nStr, from: V(0, bridgeY, 0), to: V(0, spec.L - 0.12 + spec.neck, 0), spread0: nw * 0.85, spread1: nw * 0.75, z: front + 0.045 }));
   // lean back slightly and rest it in a stand
-  g.position.set(0, 0.95, 0.0); g.rotation.x = -0.12;
+  g.position.set(0, 0.55, 0.0); g.rotation.x = -0.12;
   root.add(g);
   const stand = new T.Group(); stand.name = 'RIG_stand';
-  stand.add(tripodBase(T, M, 0, 0.05, 0.9, 0.75));
-  stand.add(tube(T, M.chrome, V(0, 0.75, 0.05), V(0, 1.0, 0.05), 0.02));
-  for (const sx of [-1, 1]) stand.add(tube(T, M.rubber, V(sx * 0.22, 1.0, 0.15), V(sx * 0.22, 1.0, -0.12), 0.03, 8, 'RIG_yoke'));
-  stand.add(tube(T, M.chrome, V(0, 1.0, 0.05), V(0, 2.6, -0.1), 0.015, 8, 'RIG_neck_arm'));
-  stand.add(tube(T, M.rubber, V(-0.1, 2.6, -0.1), V(0.1, 2.6, -0.1), 0.025, 8, 'RIG_neck_rest'));
+  stand.add(tripodBase(T, M, 0, 0.05, 0.7, 0.35));
+  stand.add(tube(T, M.chrome, V(0, 0.35, 0.05), V(0, 0.6, 0.05), 0.02));
+  for (const sx of [-1, 1]) stand.add(tube(T, M.rubber, V(sx * 0.22, 0.6, 0.15), V(sx * 0.22, 0.6, -0.12), 0.03, 8, 'RIG_yoke'));
+  stand.add(tube(T, M.chrome, V(0, 0.6, 0.05), V(0, 0.6 + spec.L * 0.8 + spec.neck * 0.35, -0.1), 0.015, 8, 'RIG_neck_arm'));
+  stand.add(tube(T, M.rubber, V(-0.1, 0.6 + spec.L * 0.8 + spec.neck * 0.35, -0.1), V(0.1, 0.6 + spec.L * 0.8 + spec.neck * 0.35, -0.1), 0.025, 8, 'RIG_neck_rest'));
   root.add(stand);
   root.add(anchor(T, 'CBL_OUT_jack', 0.3, 1.45, 0.2, { kind: 'instrument' }));
   return finishAsset(T, root, f, { footprint: { w: s.w, d: s.d, h: s.h } });
@@ -108,7 +108,7 @@ const BOWED = {
   violin: { k: 1, depth: 0.1, body: 'sunburst', neck: 0.7, y0: 0.9, stand: true },
   viola: { k: 1.14, depth: 0.11, body: 'woodMaple', neck: 0.8, y0: 0.9, stand: true },
   cello: { k: 2.2, depth: 0.36, body: 'sunburst', neck: 1.7, y0: 0.75, endpin: 0.75 },
-  bass: { k: 3.1, depth: 0.5, body: 'woodMaple', neck: 2.35, y0: 0.7, endpin: 0.7, gamba: true },
+  bass: { k: 2.7, depth: 0.5, body: 'woodMaple', neck: 2.2, y0: 0.55, endpin: 0.55, gamba: true },
 };
 export function bowedModel(T, s, f = 1, kind = 'violin') {
   const M = MATS(T); const spec = BOWED[kind] || BOWED.violin; const k = spec.k;

@@ -47,6 +47,27 @@ export function curveAngle(curve, i, count) {
   return u * 0.34;
 }
 
+// Cabinet front edges hinge together. Positive tilt points the grille down
+// toward the audience (+z); the descending cabinet centers retreat toward -z.
+// Positions are in feet, measured from the upper front edge of the first box.
+export function hungLineCabinets(spec, count, columnTop, angleFor, z = 0) {
+  const boxes = [];
+  let frontY = columnTop;
+  let frontZ = z + spec.d / 2;
+  for (let i = 0; i < count; i += 1) {
+    const tilt = angleFor(i);
+    const sin = Math.sin(tilt);
+    const cos = Math.cos(tilt);
+    const centerY = frontY - spec.h / 2 * cos + spec.d / 2 * sin;
+    const centerZ = frontZ - spec.h / 2 * sin - spec.d / 2 * cos;
+    boxes.push({ kind: 'line', x: 0, y: centerY - spec.h / 2, z: centerZ, w: spec.w, h: spec.h, d: spec.d, tilt });
+    frontY -= spec.h * cos;
+    frontZ -= spec.h * sin;
+  }
+  return { boxes, bottom: frontY, z: frontZ - spec.d / 2 };
+}
+
+
 export const PA_SUB_SPOTS = [
   { id: 'floor', label: 'On the floor, beside the stage' },
   { id: 'stage', label: 'On the stage, at the downstage ends' },
@@ -134,26 +155,22 @@ export function paLayout(config) {
   }
 
   if (cfg.deployment === 'flown' || cfg.deployment === 'flownStack') {
-    const columnTop = cfg.flyHeight + cfg.cabs * top.h;
-    // The hung array: first box at the top, curving down toward the audience.
-    // Each box hangs from the one above, so a curved array bends forward as it comes down.
-    let cursor = columnTop; let zacc = 0;
-    for (let i = 0; i < cfg.cabs; i += 1) {
-      const a = top.line ? curveAngle(cfg.curve, i, cfg.cabs) : 0;
-      const drop = top.h * Math.cos(a);
-      boxes.push({ kind: top.line ? 'line' : 'top', x: 0, y: cursor - drop, z: zacc + (top.h / 2) * Math.sin(a), w: top.w, h: top.h, d: top.d, tilt: a });
-      cursor -= drop; zacc += top.h * Math.sin(a) * 0.9;
-    }
+    const columnTop = cfg.flyHeight + (top.line ? Array.from({ length: cfg.cabs }, (_, i) => top.h * Math.cos(curveAngle(cfg.curve, i, cfg.cabs))).reduce((a, b) => a + b, 0) : cfg.cabs * top.h);
+    if (top.line) boxes.push(...hungLineCabinets(top, cfg.cabs, columnTop, (i) => curveAngle(cfg.curve, i, cfg.cabs)).boxes);
+    else for (let i = 0; i < cfg.cabs; i += 1) boxes.push({ kind: 'top', x: 0, y: columnTop - (i + 1) * top.h, z: 0, w: top.w, h: top.h, d: top.d, tilt: 0 });
     const barTop = columnTop + 0.3;
-    let width = top.w; let depth = top.d + zacc;
+    const rearEdge = Math.min(...boxes.map((b) => b.z - (b.d * Math.cos(b.tilt) + b.h * Math.sin(b.tilt)) / 2));
+    let width = top.w; let depth = Math.max(top.d, top.d / 2 - rearEdge);
     if (cfg.hungSubs > 0) {
       const columns = spread(cfg.hungSubs, MAX_STACK);
-      const z = -(top.d / 2 + sub.d / 2 + 0.4);
+      const z = rearEdge - sub.d / 2 - 0.4;
       columns.forEach((count, c) => {
         const x = (c - (columns.length - 1) / 2) * sub.w;
         for (let i = 0; i < count; i += 1) boxes.push({ kind: 'sub', x, y: columnTop - (i + 1) * sub.h, z, w: sub.w, h: sub.h, d: sub.d, tilt: 0 });
       });
-      width = Math.max(width, columns.length * sub.w); depth = top.d + zacc + sub.d + 0.4;
+      width = Math.max(width, columns.length * sub.w); depth = top.d / 2 - (z - sub.d / 2);
+      rigging.push({ x: 0, y: columnTop, z, w: columns.length * sub.w * 1.05, h: 0.3, d: 1.2 });
+      for (const dx of [-0.38, 0.38]) rigging.push({ x: dx * columns.length * sub.w, y: barTop, z, w: 0.06, h: Math.max(2, 24 - barTop), d: 0.06 });
     }
     rigging.push({ x: 0, y: columnTop, z: -0.2, w: width * 1.05, h: 0.3, d: 1.2 });
     for (const dx of [-0.38, 0.38]) rigging.push({ x: dx * width, y: barTop, z: -0.2, w: 0.06, h: 24 - barTop > 2 ? 24 - barTop : 4, d: 0.06 });
@@ -163,7 +180,7 @@ export function paLayout(config) {
       columns.forEach((count, c) => { const x = (c - (columns.length - 1) / 2) * sub.w; groundTop = Math.max(groundTop, pushColumn('sub', sub, x, 0, 0, count)); });
       width = Math.max(width, columns.length * sub.w); depth = Math.max(depth, sub.d);
     }
-    return { cfg, boxes, poles, rigging, width, depth, height: Math.max(barTop + 1, groundTop), flown: true };
+    return { cfg, boxes, poles, rigging, width, depth, height: Math.max(barTop + 1, groundTop, ...rigging.map((r) => r.y + r.h)), flown: true };
   }
 
   // Ground-based: subs form the base, tops go on them (stacked, or each on a pole).

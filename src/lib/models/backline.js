@@ -122,12 +122,12 @@ export function boomStandModel(T, s, f = 1, { short = false } = {}) {
   root.add(tripodLegs(T, M, 0, 0, 0.95, 0.9));
   root.add(tube(T, M.chrome, V(0, 0.9, 0), V(0, top, 0), 0.025, 12, 'RIG_pole'));
   root.add(mesh(T, geo(T, 'knobc', () => new T.CylinderGeometry(0.05, 0.05, 0.08, 10)), M.blackHardware, 0, top - 0.5, 0.0, 'RIG_clutch'));
-  const boomEnd = V(0, top + 0.55, 1.4);
-  root.add(tube(T, M.chrome, V(0, top, -0.35), boomEnd, 0.018, 10, 'RIG_boom'));
-  root.add(mesh(T, geo(T, 'weight', () => new T.CylinderGeometry(0.1, 0.1, 0.2, 14)), M.blackHardware, 0, top - 0.12, -0.38, 'RIG_counterweight'));
-  const mic = mesh(T, geo(T, 'micbody', () => new T.CylinderGeometry(0.055, 0.045, 0.45, 14)), M.blackHardware, 0, boomEnd[1] - 0.1, boomEnd[2] + 0.05, 'MIC_body'); mic.rotation.x = Math.PI / 2 - 0.5; root.add(mic);
-  root.add(mesh(T, geo(T, 'micgrille', () => new T.SphereGeometry(0.07, 14, 10)), M.chrome, 0, boomEnd[1] - 0.2, boomEnd[2] + 0.22, 'MIC_grille'));
-  root.add(anchor(T, 'MIC_clip', 0, boomEnd[1] - 0.15, boomEnd[2] + 0.1, { type: 'mic' }), anchor(T, 'CBL_OUT_xlr', 0, 0.05, -0.2, { kind: 'audio' }));
+  const boomEnd = V(0, top + 0.55, -1.4);
+  root.add(tube(T, M.chrome, V(0, top, 0.35), boomEnd, 0.018, 10, 'RIG_boom'));
+  root.add(mesh(T, geo(T, 'weight', () => new T.CylinderGeometry(0.1, 0.1, 0.2, 14)), M.blackHardware, 0, top - 0.12, 0.38, 'RIG_counterweight'));
+  const mic = mesh(T, geo(T, 'micbody', () => new T.CylinderGeometry(0.055, 0.045, 0.45, 14)), M.blackHardware, 0, boomEnd[1] - 0.1, boomEnd[2] - 0.05, 'MIC_body'); mic.rotation.x = -Math.PI / 2 + 0.5; root.add(mic);
+  root.add(mesh(T, geo(T, 'micgrille', () => new T.SphereGeometry(0.07, 14, 10)), M.chrome, 0, boomEnd[1] - 0.2, boomEnd[2] - 0.22, 'MIC_grille'));
+  root.add(anchor(T, 'MIC_clip', 0, boomEnd[1] - 0.15, boomEnd[2] - 0.1, { type: 'mic' }), anchor(T, 'CBL_OUT_xlr', 0, 0.05, -0.2, { kind: 'audio' }));
   return finishAsset(T, root, f, { footprint: { w: s.w, d: s.d, h: s.h } });
 }
 

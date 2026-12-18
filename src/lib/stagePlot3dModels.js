@@ -3,7 +3,7 @@
 // audience). Sizes are written in feet and scaled by `f` (scene units per foot), so a plot in metres works too.
 
 import { PRODUCTION_ICONS } from './canvasEngine/productionIconArtwork.js';
-import { paLayout, normalizePa } from './stagePlotPa.js';
+import { paLayout, normalizePa, hungLineCabinets, curveAngle } from './stagePlotPa.js';
 import { ledSpec } from './stagePlotLed.js';
 import { trussLayout } from './stagePlotTruss.js';
 import { HANG_ITEMS } from './stagePlotHangs.js';
@@ -226,7 +226,7 @@ const SHEET = {
     k.box(w, s.h, d, C.black, 0, 0, 0);
     for (let i = 0; i < 6; i += 1) { k.box(w * 0.92, 0.22, 0.04, i % 2 ? C.grille : C.steel, 0, 0.2 + i * (s.h - 0.4) / 6, d / 2 + 0.02); k.box(0.12, 0.05, 0.05, C.green, w * 0.3, 0.3 + i * (s.h - 0.4) / 6, d / 2 + 0.05); }
   },
-  wedge(k, s) { wedgeMonitor(k, Math.max(1.4, s.w), Math.max(1, Math.min(s.h, 1.8)), Math.max(1, s.d)); },
+  wedge(k, s) { wedgeMonitor(k, Math.max(1.4, s.w), Math.max(1, Math.min(s.h, 1.8)), Math.max(1, s.d)); k.group.rotation.y = Math.PI; },
   speaker(k, s, o = {}) {
     const w = Math.max(1.2, s.w); const d = Math.max(1, s.d); const h = Math.max(1.5, s.h);
     if (o.sub) subCabinet(k, w, Math.min(h, 2.2), d, 0, 0, 0, { n: 1 }); else topCabinet(k, w, h, d, 0, 0, 0);
@@ -239,11 +239,9 @@ const SHEET = {
     const w = Math.max(1.2, s.w); const count = 8; const bottom = 9; const top = bottom + count * 0.85;
     k.box(w * 1.1, 0.25, 1.1, C.steel, 0, top, 0);
     for (const x of [-w * 0.4, w * 0.4]) k.box(0.05, 22 - top - 0.25, 0.05, C.chrome, x, top + 0.25, -0.2);
-    for (let i = 0; i < count; i += 1) {
-      const m = k.box(w, 0.8, 1.0, C.black, 0, bottom + (count - 1 - i) * 0.85, 0.0);
-      m.rotation.x = 0.025 * i * (i + 1) / 2 * 0.5;
-      k.box(w * 0.9, 0.5, 0.03, C.grille, 0, bottom + (count - 1 - i) * 0.85 + 0.15, 0.52).rotation.x = m.rotation.x;
-    }
+    const layout = hungLineCabinets({ w, h: 0.85, d: 1 }, count, top, (i) => curveAngle('gentle', i, count));
+    for (const b of layout.boxes) lineModule(k, b.w, b.h, b.d, b.x, b.y + b.h / 2, b.z, b.tilt);
+
   },
   keys(k, s, o = {}) {
     const w = Math.max(2.5, s.w); const d = Math.min(1.8, Math.max(1.1, s.d));

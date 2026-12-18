@@ -50,3 +50,15 @@ test('a riser placed on another riser stacks on top of it and lifts gear to the 
   assert.equal(model.levels[1].top, 3);
   assert.equal(model.items[0].base - model.deck, 3);
 });
+
+
+test('default footprints are physical sizes across plot units and microphones use a stand', () => {
+  const catalog = { keys: { category: 'Keys', defaultSizeFt: { w: 4.5, d: 2 } }, 'vocal-mic': { category: 'Mics', modelId: 'mic-handheld', defaultSizeFt: { w: 0.4, d: 0.4 } } };
+  for (const [unit, factor] of [['ft', 1], ['m', 1 / 3.28084], ['in', 12]]) {
+    const model = build3dModel(scene({ unit, elements: [{ id: 'k', iconId: 'keys', x: 100, y: 100 }, { id: 'v', iconId: 'vocal-mic', x: 120, y: 120, realWidth: 0.4 * factor, realDepth: 0.4 * factor }] }), catalog);
+    assert.ok(Math.abs(model.items[0].width - 4.5 * factor) < 1e-8);
+    assert.ok(Math.abs(model.items[0].depth - 2 * factor) < 1e-8);
+    assert.ok(Math.abs(model.items[1].width - 1.8 * factor) < 1e-8);
+    assert.ok(Math.abs(model.items[1].height - 5 * factor) < 1e-8);
+  }
+});

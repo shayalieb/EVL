@@ -107,5 +107,6 @@ export function keyboardDoubleStack(T, s, f = 1) {
   loom.add(anchor(T, 'CBL_OUT_floor', -x + 0.3, 0.03, -1.3, { kind: 'audio', note: 'snake / DI end' }));
   root.add(loom);
 
+  root.rotation.y = Math.PI; // let the player face downstage, with pedals upstage
   return finishAsset(T, root, f, { footprint: { w: s.w, d: s.d, h: s.h } });
 }
