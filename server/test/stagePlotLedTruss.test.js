@@ -137,3 +137,49 @@ test('perimeter truss follows the stage outline, only on the chosen sides, with 
   let meshes = 0; group.traverse((n) => { if (n.isMesh) meshes += 1; });
   assert.ok(meshes > 100);
 });
+
+test('things hung from truss: counts, spacing, sides, custom positions, and the load, power and DMX totals', async () => {
+  const { HANG_ITEMS, hangPositions, hangSummary, targetPath } = await import('../../src/lib/stagePlotHangs.js');
+  const even = trussLayout({ structure: 'span', length: 30, hangs: [{ item: 'par-led', count: 6, spacing: 0, target: 'all' }] });
+  assert.equal(even.hangs.length, 6);
+  const xs = even.hangs.map((h) => h.x);
+  assert.ok(Math.abs(xs[1] - xs[0] - 5) < 1e-6 && Math.abs(xs[0] + 12.5) < 1e-6, 'spread evenly with half a gap at each end');
+  const spaced = trussLayout({ structure: 'span', length: 30, hangs: [{ item: 'mover-spot', count: 4, spacing: 6 }] });
+  assert.deepEqual(spaced.hangs.map((h) => h.x), [-9, -3, 3, 9]);
+  const tight = trussLayout({ structure: 'span', length: 10, hangs: [{ item: 'par-led', count: 12, spacing: 2 }] });
+  assert.equal(tight.hangs.length, 5); assert.match(tight.warnings[0], /Only 5 of 12/);
+  const custom = trussLayout({ structure: 'span', length: 20, customHangs: [{ item: 'banner', at: 3 }, { item: 'mirrorball', at: 2, from: 'end' }] });
+  assert.deepEqual(custom.hangs.map((h) => Math.round(h.x * 100) / 100), [-7, 8]);
+  assert.ok(trussLayout({ structure: 'span', length: 20, customHangs: [{ item: 'par-led', at: 90 }] }).warnings.length === 1);
+  // Sides of a built structure.
+  const roof = trussLayout({ structure: 'roof', width: 32, depth: 24, hangs: [{ item: 'ers', count: 5, target: 'front' }, { item: 'speaker', count: 1, target: 'left' }] });
+  assert.ok(roof.hangs.filter((h) => h.kind === 'ers').every((h) => h.z > 5));
+  assert.ok(roof.hangs.filter((h) => h.kind === 'speaker').every((h) => h.x < -5));
+  assert.ok(roof.hangs.every((h) => Math.abs(h.yaw) > 0), 'faces the middle of the structure');
+  assert.equal(trussLayout({ structure: 'span', hangs: [{ item: 'par-led', count: 3, target: 'left' }] }).hangs.length, 3, 'a single run belongs to every side');
+  // Totals.
+  const totals = hangSummary([...Array(30)].map(() => ({ kind: 'mover-spot' })).concat([{ kind: 'par64' }, { kind: 'banner' }]));
+  assert.equal(totals.total, 32);
+  assert.equal(totals.lb, 30 * 40 + 8 + 6);
+  assert.equal(totals.watts, 30 * 450 + 1000);
+  assert.equal(totals.dmxChannels, 30 * 24 + 1);
+  assert.equal(totals.universes, 2); // 21 movers of 24 channels fill a universe (504), the rest roll over
+  assert.equal(totals.circuits, Math.ceil(14500 / 1920));
+  // Hoist loading warns when the rig is too heavy for the hoists.
+  const heavy = trussLayout({ structure: 'span', length: 20, hangs: [{ item: 'mover-spot', count: 40, spacing: 0.5 }] });
+  assert.ok(heavy.perHoistLb > 0);
+  const overloaded = trussLayout({ structure: 'span', length: 20, hangs: [{ item: 'mover-spot', count: 80, spacing: 0 }, { item: 'mover-spot', count: 40, spacing: 0 }] });
+  assert.ok(overloaded.perHoistLb > overloaded.hoistCapacityLb * 0.8);
+  assert.ok(overloaded.warnings.some((w) => /per hoist/.test(w)));
+  assert.equal(trussLayout({ structure: 'goalpost', hangs: [{ item: 'par-led', count: 40 }] }).hoists.length, 0);
+  // Every kind of hung item builds in 3D.
+  for (const kind of Object.keys(HANG_ITEMS)) {
+    const group = buildInstrumentModel(THREE, { iconId: 'truss-structure', width: 20, depth: 4, height: 14, truss: { structure: 'span', hangs: [{ item: kind, count: 2 }] } }, 1);
+    let meshes = 0; group.traverse((n) => { if (n.isMesh) meshes += 1; });
+    const bare = buildInstrumentModel(THREE, { iconId: 'truss-structure', width: 20, depth: 4, height: 14, truss: { structure: 'span' } }, 1);
+    let bareMeshes = 0; bare.traverse((n) => { if (n.isMesh) bareMeshes += 1; });
+    assert.ok(meshes >= bareMeshes + 2, `${kind} adds meshes`);
+  }
+  assert.ok(targetPath([], 'all').length === 0);
+  assert.equal(hangPositions([], [{ item: 'par-led', count: 2, target: 'all', spacing: 0 }], []).warnings.length, 1);
+});

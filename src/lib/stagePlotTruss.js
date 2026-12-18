@@ -1,3 +1,5 @@
+import { hangPositions, hangSummary, normalizeCustomHangs, normalizeHangGroups } from './stagePlotHangs.js';
+
 // Truss structures for the stage plot: the truss type, how the structure is built from it (spans, goalposts, roofs,
 // frames, ladders, rings, totems), the bill of materials a rigger would ask for, and where it goes on the plot.
 // Pure functions shared by the dialog, the plot, the 3D view and the tests. Weights are planning estimates; the load
@@ -54,6 +56,12 @@ export function normalizeTruss(raw) {
     diameter: clamp(base.diameter, TRUSS_LIMITS.diameter, TRUSS_DEFAULTS.diameter),
     height: clamp(base.height, TRUSS_LIMITS.height, TRUSS_DEFAULTS.height),
     fixtures: Math.max(0, Math.min(TRUSS_LIMITS.fixtures[1], Math.round(Number(base.fixtures) || 0))),
+    hangs: (() => {
+      const groups = normalizeHangGroups(base.hangs);
+      // Older plots stored one count of lights; keep them as a row of LED pars.
+      return !groups.length && Number(base.fixtures) > 0 ? [{ id: 'legacy', item: 'par-led', count: Math.min(80, Math.round(Number(base.fixtures))), spacing: 0, target: 'all' }] : groups;
+    })(),
+    customHangs: normalizeCustomHangs(base.customHangs),
     sides: Object.fromEntries(PERIMETER_SIDES.map((side) => [side.id, base.sides?.[side.id] !== false && !!(base.sides?.[side.id] ?? true)])),
     support: base.support === 'hoists' ? 'hoists' : 'towers',
     stageA: Math.max(4, Math.min(300, Number(base.stageA) || TRUSS_DEFAULTS.stageA)),
@@ -281,20 +289,18 @@ export function trussLayout(config) {
     corners, basePlates: bases.length, hoists: hoists.length, hoistTon: cfg.trussType === 'box20' ? 2 : 1,
     trussFeet: Math.round(trussFeet * 10) / 10, weightLb,
   };
-  const fixtureSpots = [];
-  if (cfg.fixtures > 0) {
-    const top = runs.find((r) => r.kind === 'span' || r.kind === 'arc');
-    const hangable = runs.filter((r) => r.kind === 'span');
-    const span = hangable.length >= 1 && cfg.structure !== 'perimeter' ? hangable : runs.filter((r) => r.kind === 'span' || r.kind === 'arc');
-    for (let i = 0; i < cfg.fixtures; i += 1) {
-      const r = span.length ? span[i % span.length] : top;
-      if (!r) break;
-      const t = ((Math.floor(i / Math.max(span.length, 1)) + 0.5) / Math.ceil(cfg.fixtures / Math.max(span.length, 1)));
-      fixtureSpots.push({ x: r.a[0] + (r.b[0] - r.a[0]) * t, y: r.a[1] - type.h / 2, z: r.a[2] + (r.b[2] - r.a[2]) * t });
-    }
-  }
+  // Things hung from the truss: groups spread along it, plus any custom positions.
+  const facing = ['perimeter', 'frame', 'roof', 'ladder', 'circle'].includes(cfg.structure) ? 'centre' : 'audience';
+  const hung = hangPositions(runs, cfg.hangs, cfg.customHangs, { facing, sectionHeight: type.h });
+  const hangTotals = hangSummary(hung.items);
+  const hungLb = hangTotals.lb;
+  const hoistCapacityLb = bom.hoistTon * 2000;
+  const perHoistLb = hoists.length ? Math.round((weightLb + hungLb) / hoists.length) : 0;
+  const warnings = [...hung.warnings];
+  if (hoists.length && perHoistLb > hoistCapacityLb * 0.8) warnings.push(`About ${perHoistLb} lb per hoist is over 80% of a ${bom.hoistTon}-ton hoist: add hoists or have a rigger check the load.`);
+  const fixtureSpots = hung.items;
   const height = Math.max(bottom, ...runs.map((r) => Math.max(r.a[1], r.b[1]))) + type.h / 2;
-  return { cfg, type, runs, hoists, bases, ring, fixtureSpots, bom, width, depth, height };
+  return { cfg, type, runs, hoists, bases, ring, fixtureSpots, hangs: hung.items, hangTotals, hungLb, perHoistLb, hoistCapacityLb, warnings, bom, width, depth, height };
 }
 
 export function trussDescribe(config) {

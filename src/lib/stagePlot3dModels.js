@@ -5,6 +5,7 @@
 import { paLayout, normalizePa } from './stagePlotPa.js';
 import { ledSpec } from './stagePlotLed.js';
 import { trussLayout } from './stagePlotTruss.js';
+import { HANG_ITEMS } from './stagePlotHangs.js';
 
 const C = { black: '#1f2937', ink: '#111827', grille: '#4b5563', chrome: '#cbd5e1', steel: '#94a3b8', wood: '#a16207', walnut: '#78350f', red: '#b91c1c', blue: '#1d4ed8', brass: '#d4a017', white: '#f8fafc', cream: '#fef3c7', screen: '#1e3a8a', green: '#15803d' };
 
@@ -21,6 +22,54 @@ function kit(T, f) {
   const tripod = (x, z, spread = 0.7) => { for (let i = 0; i < 3; i += 1) { const a = (i / 3) * Math.PI * 2; const leg = box(0.05, 0.05, spread, C.black, x + Math.sin(a) * spread * 0.45, 0.05, z + Math.cos(a) * spread * 0.45); leg.rotation.y = a; } };
   const stand = (x, z, h) => { tripod(x, z); pole(x, z, h); };
   return { T, f, group, mat, add, box, cyl, disc, sphere, pole, stand, tripod };
+}
+
+// One thing hung from a truss, under the bottom chord (`h.y`), turned by `h.yaw`, front toward +z of its own frame.
+function buildHung(k, h) {
+  const { T, f } = k;
+  const spec = HANG_ITEMS[h.kind];
+  if (!spec) return;
+  const g = new T.Group();
+  g.position.set(h.x * f, h.y * f, h.z * f);
+  g.rotation.y = h.yaw || 0;
+  const std = (color, extra) => k.mat(color, extra);
+  const glow = (color) => new T.MeshBasicMaterial({ color });
+  const box = (w, hh, d, material, x, y, z, rot) => { const m = new T.Mesh(new T.BoxGeometry(w * f, hh * f, d * f), material); m.position.set(x * f, y * f, z * f); if (rot) m.rotation.set(...rot); g.add(m); return m; };
+  const cyl = (rTop, rBottom, len, material, x, y, z, rot) => { const m = new T.Mesh(new T.CylinderGeometry(rTop * f, rBottom * f, len * f, 18), material); m.position.set(x * f, y * f, z * f); if (rot) m.rotation.set(...rot); g.add(m); return m; };
+  const body = std(spec.color);
+  const clamp = () => box(0.3, 0.12, 0.3, std('#94a3b8'), 0, -0.06, 0);
+  const tilt = 0.6; // lights point down toward the stage
+  const aimed = (length, radius, y, material = body, lens = '#fde68a') => {
+    // A can whose axis points forward and down, hung from a short yoke.
+    const rot = [Math.PI / 2 + tilt, 0, 0];
+    cyl(radius, radius * 1.05, length, material, 0, y, (length / 2) * Math.cos(tilt) * 0.9, rot);
+    cyl(radius * 0.92, radius * 0.92, 0.03, glow(lens), 0, y - length * 0.5 * Math.sin(tilt), length * Math.cos(tilt) * 0.95, rot);
+  };
+  clamp();
+  switch (h.kind) {
+    case 'par-led': case 'par64': box(0.05, 0.5, 0.05, std('#94a3b8'), -0.4, -0.3, 0); box(0.05, 0.5, 0.05, std('#94a3b8'), 0.4, -0.3, 0); aimed(spec.d, spec.w / 2, -0.55, body, h.kind === 'par-led' ? '#a5b4fc' : '#fde68a'); break;
+    case 'ers': case 'fresnel': box(0.05, 0.5, 0.05, std('#94a3b8'), -0.4, -0.3, 0); box(0.05, 0.5, 0.05, std('#94a3b8'), 0.4, -0.3, 0); aimed(spec.d, h.kind === 'ers' ? 0.28 : 0.4, -0.55, body, '#fef9c3'); break;
+    case 'mover-spot': case 'mover-wash': case 'mover-beam':
+      box(0.7, 0.3, 0.7, body, 0, -0.27, 0);
+      box(0.08, 0.95, 0.3, body, -0.45, -0.85, 0); box(0.08, 0.95, 0.3, body, 0.45, -0.85, 0);
+      cyl(0.34, 0.4, 0.8, body, 0, -1.1, 0.12, [Math.PI / 2 + 0.35, 0, 0]);
+      cyl(0.34, 0.34, 0.03, glow(h.kind === 'mover-beam' ? '#e0f2fe' : h.kind === 'mover-wash' ? '#c4b5fd' : '#fde68a'), 0, -1.2, 0.46, [Math.PI / 2 + 0.35, 0, 0]); break;
+    case 'led-bar': box(spec.w, 0.3, 0.4, body, 0, -0.3, 0); box(spec.w * 0.95, 0.05, 0.3, glow('#a78bfa'), 0, -0.47, 0.05); break;
+    case 'cyc': box(spec.w, 0.5, 0.8, body, 0, -0.35, 0.1, [0.5, 0, 0]); box(spec.w * 0.9, 0.04, 0.55, glow('#fde68a'), 0, -0.52, 0.42, [0.5, 0, 0]); break;
+    case 'blinder': box(1.2, 1.2, 0.5, body, 0, -0.7, 0); for (const [x, y] of [[-0.3, -0.4], [0.3, -0.4], [-0.3, -1.0], [0.3, -1.0]]) cyl(0.22, 0.22, 0.04, glow('#fef3c7'), x, y, 0.27, [Math.PI / 2, 0, 0]); break;
+    case 'strobe': box(1.2, 0.5, 0.5, body, 0, -0.4, 0); box(1.0, 0.25, 0.04, glow('#f8fafc'), 0, -0.4, 0.27); break;
+    case 'laser': box(1.1, 0.6, 1.4, body, 0, -0.45, 0.3); cyl(0.08, 0.08, 0.1, glow('#22c55e'), 0, -0.45, 1.05, [Math.PI / 2, 0, 0]); break;
+    case 'mirrorball': cyl(0.02, 0.02, spec.drop, std('#94a3b8'), 0, -spec.drop / 2, 0); { const ball = new T.Mesh(new T.SphereGeometry(1 * f, 24, 16), k.mat('#cbd5e1', { metalness: 1, roughness: 0.15 })); ball.position.set(0, -(spec.drop + 1) * f, 0); g.add(ball); } break;
+    case 'camera': box(0.7, 0.8, 1.0, body, 0, -0.55, 0); cyl(0.25, 0.25, 0.6, std('#0f172a'), 0, -0.55, 0.75, [Math.PI / 2, 0, 0]); break;
+    case 'projector': box(1.6, 0.7, 1.4, body, 0, -0.5, 0); cyl(0.3, 0.3, 0.3, std('#0f172a'), 0, -0.5, 0.8, [Math.PI / 2, 0, 0]); break;
+    case 'speaker': box(1.1, 1.6, 1.1, body, 0, -1.0, 0); cyl(0.36, 0.36, 0.04, std('#4b5563'), 0, -1.15, 0.57, [Math.PI / 2, 0, 0]); box(0.6, 0.2, 0.06, std('#94a3b8'), 0, -0.45, 0.58); break;
+    case 'mic': cyl(0.02, 0.02, spec.drop, std('#94a3b8'), 0, -spec.drop / 2, 0); cyl(0.07, 0.05, 0.5, std('#475569'), 0, -spec.drop - 0.25, 0); break;
+    case 'banner': box(spec.w, spec.h, 0.06, std(spec.color), 0, -spec.drop - spec.h / 2, 0); box(spec.w * 0.8, spec.h * 0.3, 0.07, std('#e0e7ff'), 0, -spec.drop - spec.h / 2, 0.01); break;
+    case 'drape': { const folds = 6; for (let i = 0; i < folds; i += 1) box(spec.w / folds * 0.95, spec.h, 0.12, std(i % 2 ? '#1e1b4b' : '#312e81'), (i - (folds - 1) / 2) * (spec.w / folds), -spec.drop - spec.h / 2, i % 2 ? 0.12 : -0.05); } break;
+    case 'sign': box(spec.w, spec.h, spec.d, std('#e2e8f0'), 0, -spec.drop - spec.h / 2, 0); box(spec.w * 0.9, spec.h * 0.8, 0.04, glow('#f8fafc'), 0, -spec.drop - spec.h / 2, spec.d / 2 + 0.02); break;
+    default: box(spec.w, spec.h, spec.d, body, 0, -spec.h / 2, 0);
+  }
+  k.group.add(g);
 }
 
 const SHEET = {
@@ -131,10 +180,7 @@ const SHEET = {
       k.box(0.5, 0.6, 0.5, C.red, hoist.x, hoist.y + type.h / 2 + 0.1, hoist.z);
       bar([hoist.x, hoist.y + type.h / 2 + 0.7, hoist.z], [hoist.x, Math.max(hoist.y + 6, 26), hoist.z], 0.03, C.chrome);
     }
-    for (const spot of layout.fixtureSpots) {
-      k.cyl(0.3, 0.38, 0.6, C.ink, spot.x, spot.y - 0.7, spot.z, [0, 0, 0], 14);
-      k.box(0.08, 0.2, 0.08, C.steel, spot.x, spot.y - 0.15, spot.z);
-    }
+    for (const hung of layout.hangs) buildHung(k, hung);
   },
   frontFill(k, s) {
     const count = Math.max(2, Math.round(s.w / 1.3));

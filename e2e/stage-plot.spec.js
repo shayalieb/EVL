@@ -1223,6 +1223,40 @@ test.describe('LED screens, trusses and small gear', () => {
     await expect(page.getByTestId('stageplot-3d-canvas')).toBeVisible({ timeout: 15000 });
   });
 
+  test('items are hung from a truss: choose what, how many, how far apart, and custom positions', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await page.getByTestId('stageplot-truss-button').click();
+    await page.getByTestId('truss-structure-span').click();
+    await page.getByTestId('truss-length-input').fill('30');
+    await page.getByTestId('truss-add-hang').click();
+    await page.getByTestId('truss-hang-item-select').selectOption('mover-spot');
+    await page.getByTestId('truss-hang-count-input').fill('4');
+    await page.getByTestId('truss-hang-spacing-input').fill('6');
+    await page.getByTestId('truss-add-hang').click();
+    await page.getByTestId('truss-hang-item-select').nth(1).selectOption('par-led');
+    await page.getByTestId('truss-hang-count-input').nth(1).fill('6');
+    await page.getByTestId('truss-add-custom-hang').click();
+    await page.getByTestId('truss-custom-item-select').selectOption('banner');
+    await page.getByTestId('truss-custom-at-input').fill('3');
+    await expect(page.getByTestId('truss-hang-counts')).toContainText('4 × Moving head – spot');
+    await expect(page.getByTestId('truss-hang-counts')).toContainText('6 × LED par (RGBW)');
+    await expect(page.getByTestId('truss-hang-counts')).toContainText('1 × Banner');
+    await expect(page.getByTestId('truss-hang-weight')).toContainText('11');
+    await expect(page.getByTestId('truss-hang-dmx')).toContainText('144 channels');
+    await page.getByTestId('truss-hang-spacing-input').nth(1).fill('10');
+    await expect(page.getByTestId('truss-warnings')).toContainText('Only 3 of 6');
+    await page.getByTestId('truss-hang-spacing-input').nth(1).fill('0');
+    await page.getByTestId('truss-apply-button').click();
+    await expect.poll(async () => (await getPlot(page, eventId)).pages[0].scene.elements?.length ?? 0).toBe(1);
+    const truss = (await getPlot(page, eventId)).pages[0].scene.elements[0].truss;
+    expect(truss.hangs.map((h) => [h.item, h.count, h.spacing])).toEqual([['mover-spot', 4, 6], ['par-led', 6, 0]]);
+    expect(truss.customHangs).toMatchObject([{ item: 'banner', at: 3, from: 'start' }]);
+    await page.getByTestId('stageplot-3d-button').click();
+    await expect(page.getByTestId('stageplot-3d-canvas')).toBeVisible({ timeout: 15000 });
+  });
+
   test('a DI box is placed at about 8 inches, not at the default icon size', async ({ page }) => {
     await signIn(page);
     const eventId = await createEvent(page);
