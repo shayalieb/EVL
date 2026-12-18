@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { STAGE_PLOT_ICONS } from '../lib/canvasEngine/stagePlotIcons';
 import { build3dModel } from '../lib/stagePlot3d';
 import { buildInstrumentModel } from '../lib/stagePlot3dModels';
+import { equipmentArtwork, showsIllustratedEquipment, artworkDimensions } from '../lib/stagePlotArtwork';
 
 const VIEWS = [
   { id: 'audience', label: 'Audience view' },
@@ -56,9 +57,14 @@ function fauxScreenTexture(THREE, { content, text, aspect }) {
 
 // An orbitable 3D view of one page: the stage deck and its shape, raised levels, every placed item as a small 3D model of the
 // instrument or gear, and the audience seating. It reads the saved scene, so it is always the plot as drawn.
-async function mountScene(container, scene, handle) {
-  const THREE = await import('three');
-  const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
+async function mountScene(container, scene, handle, isCancelled) {
+  const [THREE, { OrbitControls }, { MODEL_REFERENCE_SVGS }] = await Promise.all([
+    import('three'),
+    import('three/addons/controls/OrbitControls.js'),
+    import('../lib/canvasEngine/productionModelReferences.js').catch(() => ({ MODEL_REFERENCE_SVGS: {} })),
+  ]);
+  if (isCancelled() || !container.isConnected) return;
+
   const model = build3dModel(scene, STAGE_PLOT_ICONS);
   const width = container.clientWidth || 800; const height = container.clientHeight || 520;
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -118,11 +124,41 @@ async function mountScene(container, scene, handle) {
   }
 
   const textures = [];
+  const artworkTextures = new Map();
+  const artworkItems = [];
+  const textureLoader = new THREE.TextureLoader();
+  let disposed = false;
+  let currentView = 'audience';
+  const updateArtwork = () => {
+    const showArtwork = showsIllustratedEquipment(handle.style, currentView);
+    for (const { gear, sprite } of artworkItems) {
+      sprite.visible = showArtwork;
+      if (gear) gear.visible = !showArtwork;
+    }
+  };
+  handle.setStyle = (style) => {
+    handle.style = style;
+    updateArtwork();
+    handle.render?.();
+  };
+  const loadArtwork = (src) => {
+    if (!artworkTextures.has(src)) {
+      artworkTextures.set(src, new Promise((resolve) => {
+        textureLoader.load(src, (texture) => {
+          if (disposed) { texture.dispose(); resolve(null); return; }
+          texture.colorSpace = THREE.SRGBColorSpace;
+          textures.push(texture);
+          resolve(texture);
+        }, undefined, () => resolve(null));
+      }));
+    }
+    return artworkTextures.get(src);
+  };
   for (const item of model.items) {
     const group = new THREE.Group();
     group.position.set(item.x, item.base, item.z);
     group.rotation.y = -(item.rotation * Math.PI) / 180;
-    const gear = buildInstrumentModel(THREE, item, model.perFoot);
+    let gear = buildInstrumentModel(THREE, item, model.perFoot);
     if (gear) {
       group.add(gear);
       const faces = [];
@@ -142,6 +178,31 @@ async function mountScene(container, scene, handle) {
       const block = new THREE.Mesh(new THREE.BoxGeometry(item.width, item.height, item.depth), new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.7 }));
       block.position.y = item.height / 2;
       group.add(block); edges(block);
+      gear = block;
+    }
+    // Render the new equipment artwork at the item's actual location and elevation.
+    // Configurable PA, LED, and truss systems continue using their dimensioned models.
+    const src = !item.pa && !item.led && !item.truss && equipmentArtwork(STAGE_PLOT_ICONS[item.iconId], MODEL_REFERENCE_SVGS);
+    if (src) {
+      group.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(gear);
+      bounds.min.y -= item.base;
+      bounds.max.y -= item.base;
+      loadArtwork(src).then((texture) => {
+        if (disposed || !texture?.image?.width || !texture.image.height) return;
+        const aspect = texture.image.width / texture.image.height;
+        const size = artworkDimensions(bounds, aspect, item);
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: texture, transparent: true, alphaTest: 0.03, depthWrite: false,
+        }));
+        sprite.center.set(0.5, 0);
+        sprite.position.set(0, size.base, 0);
+        sprite.scale.set(size.width, size.height, 1);
+        group.add(sprite);
+        artworkItems.push({ gear, sprite });
+        updateArtwork();
+        handle.render?.();
+      });
     }
     world.add(group);
     if (item.name) {
@@ -202,6 +263,8 @@ async function mountScene(container, scene, handle) {
     controls.update();
   };
   handle.setView = (view) => {
+    currentView = view;
+    updateArtwork();
     const reach = Math.max(span, frame) * 1.0;
     if (view === 'top') place(reach * 1.5, Math.PI / 2 - 0.05);
     else if (view === 'side') place(reach * 1.2, 0.12, Math.PI / 2);
@@ -221,6 +284,8 @@ async function mountScene(container, scene, handle) {
   observer?.observe(container);
   handle.setView('audience');
   handle.dispose = () => {
+    disposed = true;
+    handle.setStyle = null;
     window.removeEventListener('resize', onResize);
     observer?.disconnect();
     controls.dispose();
@@ -239,6 +304,7 @@ export default function StagePlot3DModal({ open, onClose, scene, pageName }) {
   onCloseRef.current = onClose;
   const [view, setView] = useState('audience');
   const [showNames, setShowNames] = useState(true);
+  const [style, setStyle] = useState('artwork');
   const [showEquipment, setShowEquipment] = useState(false);
   const [referenceSvgs, setReferenceSvgs] = useState({});
 
@@ -258,10 +324,11 @@ export default function StagePlot3DModal({ open, onClose, scene, pageName }) {
     let cancelled = false;
     setError(''); setView('audience');
     handle.showNames = showNamesRef.current;
+    handle.style = styleRef.current;
     // The layout has to exist before the renderer measures it.
     const timer = setTimeout(() => {
       if (cancelled || !containerRef.current) return;
-      mountScene(containerRef.current, scene, handle).catch((err) => { if (!cancelled) setError(err?.message?.includes('WebGL') ? 'This browser could not start 3D graphics.' : 'The 3D view could not be drawn.'); });
+      mountScene(containerRef.current, scene, handle, () => cancelled).catch((err) => { if (!cancelled) setError(err?.message?.includes('WebGL') ? 'This browser could not start 3D graphics.' : 'The 3D view could not be drawn.'); });
     }, 0);
     return () => { cancelled = true; clearTimeout(timer); handle.dispose?.(); handle.dispose = null; handle.render = null; };
   }, [open, scene]);
@@ -278,6 +345,8 @@ export default function StagePlot3DModal({ open, onClose, scene, pageName }) {
 
   const showNamesRef = useRef(true);
   showNamesRef.current = showNames;
+  const styleRef = useRef(style);
+  styleRef.current = style;
 
   if (!open) return null;
   const equipment = [...new Set((scene?.elements || []).map((element) => element.iconId))]
@@ -289,12 +358,17 @@ export default function StagePlot3DModal({ open, onClose, scene, pageName }) {
         {VIEWS.map((item) => (
           <button key={item.id} type="button" onClick={() => { setView(item.id); handleRef.current.setView?.(item.id); }} data-testid={`stageplot-3d-view-${item.id}`} className={`rounded-full border px-3 py-1 text-xs font-semibold ${view === item.id ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-600'}`}>{item.label}</button>
         ))}
+        <div className="flex rounded-lg border border-slate-300 bg-slate-100 p-0.5" aria-label="Equipment appearance">
+          {[['artwork', 'Illustrations'], ['models', '3D models']].map(([id, label]) => (
+            <button type="button" key={id} aria-pressed={style === id} data-testid={`stageplot-3d-style-${id}`} onClick={() => { setStyle(id); handleRef.current.style = id; handleRef.current.setStyle?.(id); }} className={`rounded-md px-2 py-1 text-xs font-semibold ${style === id ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'}`}>{label}</button>
+          ))}
+        </div>
         <label className="ml-2 flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-600">
           <input type="checkbox" checked={showNames} onChange={(e) => { setShowNames(e.target.checked); handleRef.current.setNames?.(e.target.checked); }} data-testid="stageplot-3d-names-toggle" />
           Show names
         </label>
         <button type="button" aria-expanded={showEquipment} onClick={() => setShowEquipment((visible) => !visible)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${showEquipment ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-600'}`}>Equipment</button>
-        <span className="hidden text-xs text-slate-400 lg:inline">Drag to turn, scroll or pinch to zoom. Heights are typical for each kind of gear.</span>
+        <span className="hidden text-xs text-slate-400 lg:inline">Drag to turn, scroll or pinch to zoom. Top and side views use 3D geometry.</span>
         <button type="button" onClick={onClose} data-testid="modal-close-button" aria-label="Close 3D view" className="ml-auto min-h-9 rounded-lg border border-slate-300 px-3 py-1 text-sm font-semibold text-slate-600 hover:bg-slate-50">Close ✕</button>
       </div>
       {showEquipment && (
