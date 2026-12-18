@@ -1,7 +1,7 @@
 // Which items on a stage plot are the band's own gear and which are production systems (PA, video, lighting, truss).
 // The plot can show them together, fade the systems so the band reads clearly, or hide them.
 
-const SYSTEM_CATEGORIES = new Set(['PA & AV', 'Lighting']);
+const SYSTEM_CATEGORIES = new Set(['PA & AV', 'Lighting', 'Line Arrays', 'Subwoofers', 'Speaker Stacking']);
 const SYSTEM_IDS = new Set(['truss', 'truss-structure', 'led-wall']);
 
 export const SYSTEM_VIEWS = [

@@ -1140,6 +1140,31 @@ test.describe('PA systems', () => {
     expect(((await getPlot(page, eventId)).pages[0].scene.elements || []).length).toBe(5);
   });
 
+  test('the icon library from the production sheet is in the palette and the PA dialog shows each box as a picture', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    // The stored library is served from the database and merged into the palette.
+    const iconsRes = await page.request.get(`${API}/stage-plot-icons`);
+    expect(iconsRes.ok()).toBe(true);
+    const stored = (await iconsRes.json()).map((i) => i.id);
+    expect(stored).toContain('pa-sub-dual-18');
+    expect(stored.length).toBeGreaterThan(150);
+    for (const category of ['Line Arrays', 'Subwoofers', 'Speaker Stacking']) {
+      await page.getByTestId('stageplot-icon-category-select').selectOption(category);
+    }
+    await page.getByTestId('stageplot-icon-category-select').selectOption('Subwoofers');
+    await expect(page.getByTestId('stageplot-icon-pa-sub-cardioid')).toBeVisible();
+    await page.getByTestId('stageplot-icon-category-select').selectOption('All');
+    await page.getByTestId('stageplot-pa-button').click();
+    await page.getByTestId('pa-top-kind-column').click();
+    await page.getByTestId('pa-sub-kind-subDual15').click();
+    await expect(page.getByTestId('pa-top-kind-column')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('pa-summary')).toContainText('dual 15" sub');
+    await page.getByTestId('pa-apply-button').click();
+    await expect.poll(async () => (await getPlot(page, eventId)).pages[0].scene.elements?.some((e) => e.pa?.topKind === 'column' && e.pa?.subKind === 'subDual15')).toBe(true);
+  });
+
   test('a flown array with stacked subs puts the array in the air and the subs on the floor or the stage, and the 3D view is full screen with names that can be hidden', async ({ page }) => {
     await signIn(page);
     const eventId = await createEvent(page);

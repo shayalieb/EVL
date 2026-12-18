@@ -8,11 +8,18 @@ export const PA_TOPS = {
   point15: { label: '15" two-way point source', short: '15" top', w: 1.8, h: 2.6, d: 1.4, line: false },
   lineCompact: { label: 'Compact line array (dual 6"–8")', short: 'compact line array', w: 1.9, h: 0.65, d: 1.1, line: true },
   lineLarge: { label: 'Large-format line array (dual 10"–12")', short: 'large line array', w: 2.3, h: 0.95, d: 1.6, line: true },
+  lineJCurve: { label: 'J-curve line array', short: 'J-curve array', w: 2.3, h: 0.95, d: 1.6, line: true },
+  lineCurved: { label: 'Constant-curvature array', short: 'curved array', w: 2.3, h: 0.95, d: 1.6, line: true },
+  column: { label: 'Column array (stick PA)', short: 'column array', w: 0.7, h: 5.5, d: 0.9, line: false },
 };
 
 export const PA_SUBS = {
+  sub12: { label: 'Compact 12" subwoofer', short: '12" sub', w: 1.5, h: 1.4, d: 1.5 },
   sub15: { label: '15" subwoofer', short: '15" sub', w: 1.8, h: 1.8, d: 2.0 },
   sub18: { label: '18" subwoofer', short: '18" sub', w: 2.1, h: 2.0, d: 2.4 },
+  sub21: { label: '21" subwoofer', short: '21" sub', w: 2.4, h: 2.4, d: 2.8 },
+  subActive: { label: 'Active (powered) 18" subwoofer', short: 'active sub', w: 2.1, h: 2.2, d: 2.4 },
+  subDual15: { label: 'Dual 15" subwoofer', short: 'dual 15" sub', w: 3.6, h: 1.8, d: 2.0 },
   subDual18: { label: 'Dual 18" subwoofer', short: 'dual 18" sub', w: 4.2, h: 2.0, d: 2.5 },
   subCardioid: { label: 'Cardioid dual 18" subwoofer', short: 'cardioid sub', w: 4.2, h: 2.0, d: 3.4 },
 };

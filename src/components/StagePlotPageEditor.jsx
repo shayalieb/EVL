@@ -17,6 +17,7 @@ import { normalizePa, paLabel, paLayout, paPlacement } from '../lib/stagePlotPa'
 import { ledLabel, ledPlacement, ledSpec, normalizeLed } from '../lib/stagePlotLed';
 import { normalizeTruss, trussLabel, trussLayout, trussPlacement } from '../lib/stagePlotTruss';
 import { layoutForStage } from '../lib/stagePlotLayouts';
+import { useStagePlotIconLibrary } from '../lib/stagePlotIconLibrary';
 import { useToast } from './ui/Toast';
 import { stagePixelGeometry, stageDefinition } from '../lib/canvasEngine/stageGeometry';
 import { seatingLayout } from '../lib/canvasEngine/seating';
@@ -117,6 +118,7 @@ function isTypingTarget(el) {
 // on demand before the delete request closes that window.
 const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onSavePage, page, onSaved, selectedElementId, onSelectElement, onElementDeleted, onElementAdded, onCreateChannels, elementNumbers, elementContent, onUpdateElementContent }, ref) {
   const { showToast } = useToast();
+  useStagePlotIconLibrary(); // pulls the stored icon library into the shared registry (re-renders when it changes)
   const initialScene = initialSceneForPage(page);
   const { scene, apply, replaceCurrent, undo, redo, canUndo, canRedo } = useUndoRedo(initialScene);
   const [mode, setMode] = useState('select');

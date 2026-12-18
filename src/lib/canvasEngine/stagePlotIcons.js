@@ -1,4 +1,5 @@
-import { icon, illustratedIcon, buildIconMap } from './iconRegistry';
+import { icon, illustratedIcon, buildIconMap } from './iconRegistry.js';
+import { PA_SHEET_ICONS } from './paIcons.js';
 
 // A subset of icons below (anywhere using `illustratedIcon`) are adapted
 // from game-icons.net — real illustrated artwork traced by professional
@@ -50,7 +51,7 @@ function equipmentSvg(inner) {
   return icon(inner, { stroke: '#111827', fill: '#ffffff' });
 }
 
-export const STAGE_PLOT_ICON_LIST = [
+const BASE_ICON_LIST = [
   {
     id: 'vocal-mic',
     label: 'Vocal Mic',
@@ -845,4 +846,7 @@ export const STAGE_PLOT_ICON_LIST = [
   },
 ];
 
+// The line-array / subwoofer / stacking icons from the production icon sheet sit right after the other PA & AV icons.
+const afterPa = BASE_ICON_LIST.findIndex((entry) => entry.id === 'projector') + 1;
+export const STAGE_PLOT_ICON_LIST = [...BASE_ICON_LIST.slice(0, afterPa), ...PA_SHEET_ICONS, ...BASE_ICON_LIST.slice(afterPa)];
 export const STAGE_PLOT_ICONS = buildIconMap(STAGE_PLOT_ICON_LIST);

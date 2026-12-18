@@ -6,6 +6,7 @@ import { paLayout, normalizePa } from './stagePlotPa.js';
 import { ledSpec } from './stagePlotLed.js';
 import { trussLayout } from './stagePlotTruss.js';
 import { HANG_ITEMS } from './stagePlotHangs.js';
+import { PA_SHEET_3D } from './canvasEngine/paIcons.js';
 
 const C = { black: '#1f2937', ink: '#111827', grille: '#4b5563', chrome: '#cbd5e1', steel: '#94a3b8', wood: '#a16207', walnut: '#78350f', red: '#b91c1c', blue: '#1d4ed8', brass: '#d4a017', white: '#f8fafc', cream: '#fef3c7', screen: '#1e3a8a', green: '#15803d' };
 
@@ -254,6 +255,30 @@ const SHEET = {
     if (o.horn) k.box(w * 0.5, 0.3, 0.2, C.steel, 0, h * 0.8, d / 2 + 0.1);
   },
   stack(k, s) { const w = Math.max(1.4, s.w); const d = Math.max(1.2, s.d); SHEET.speaker({ ...k, box: (...a) => k.box(...a), cyl: (...a) => k.cyl(...a) }, { w, d, h: 2.6 }, { rows: 1 }); k.box(w * 0.85, 2.4, d * 0.85, C.black, 0, 2.6, 0); k.cyl(0.35, 0.35, 0.03, C.grille, 0, 3.6, d * 0.43 + 0.02, [Math.PI / 2, 0, 0]); },
+  // The line-array / subwoofer / stacking icons from the icon sheet: a grid of identical cabinets, with a few
+  // special cases (a sub under tops, subs in a row going back, a pole-mounted top, a reversed rear sub).
+  paSheet(k, s) {
+    const spec = PA_SHEET_3D[s.iconId]; if (!spec) return;
+    const { cols = 1, rows = 1, w, h, d, flown, mixed, extraTops, depthRow, rear, poleTop } = spec;
+    const base = flown ? 9 : spec.y || 0;
+    const cabinet = (bw, bh, bd, x, y, z, color = C.black) => {
+      k.box(bw, bh, bd, color, x, y, z);
+      k.box(bw * 0.88, bh * 0.76, 0.03, C.grille, x, y + bh * 0.12, z + bd / 2 + 0.01);
+      const r = Math.min(bw * 0.3, bh * 0.34); k.cyl(r, r, 0.03, C.ink, x, y + bh * 0.5 - 0.015, z + bd / 2 + 0.03, [Math.PI / 2, 0, 0], 20);
+    };
+    if (depthRow) { for (let i = 0; i < depthRow; i += 1) cabinet(w, h, d, 0, base, (i - (depthRow - 1) / 2) * d); return; }
+    let top = base;
+    for (let r = 0; r < rows; r += 1) {
+      const isTop = mixed && r > 0;
+      const bw = isTop ? w * 0.85 : w; const bh = isTop ? h : (mixed ? 2 : h); const bd = isTop ? d * 0.7 : d;
+      for (let c = 0; c < cols; c += 1) cabinet(bw, bh, bd, (c - (cols - 1) / 2) * w, top, 0);
+      top += bh;
+    }
+    if (extraTops) for (let i = 0; i < extraTops; i += 1) { cabinet(w * 1.5, 0.8, d * 0.7, 0, top, 0); top += 0.8; }
+    if (rear) cabinet(w, h, d, 0, base, -d * 1.15);
+    if (poleTop) for (let i = 0; i < poleTop; i += 1) { const x = poleTop === 1 ? 0 : (i - 0.5) * w * 0.5; k.cyl(0.04, 0.04, 2.2, C.chrome, x, top, 0, null, 8); cabinet(Math.min(w * 0.45, 1.8), 2.2, 1.4, x, top + 2.2, 0); }
+    if (flown) k.box(w * 0.9, 0.2, 0.9, C.steel, 0, top, 0);
+  },
   // A flown line array: hangs from a bar and chains well above the stage, cabinets curving down toward the audience.
   array(k, s) {
     const w = Math.max(1.2, s.w); const count = 8; const bottom = 9; const top = bottom + count * 0.85;
@@ -403,7 +428,7 @@ const matchers = [
   [/^drum-fill$/, SHEET.wedge], [/^monitor-wedge$/, SHEET.wedge],
   [/^bass-cabinet$/, (k, s) => SHEET.amp(k, s, { cones: 2 })], [/^(guitar-amp|combo-amp)$/, (k, s) => SHEET.amp(k, s, { cones: 1 })], [/^(bass-amp)$/, (k, s) => SHEET.amp(k, s, { cones: 2 })], [/^keyboard-amp$/, (k, s) => SHEET.amp(k, s, { cones: 1 })], [/^amp-rack$/, SHEET.rack],
   [/^led-wall$/, SHEET.led], [/^truss-structure$/, SHEET.trussStructure],
-  [/^pa-(ground-stack|flown-array)$/, (k, s) => SHEET.pa(k, s)], [/^pa-front-fill$/, SHEET.frontFill],
+  [/^pa-(ground-stack|flown-array)$/, (k, s) => SHEET.pa(k, s)], [/^pa-(large|compact|j-curve|flown|constant|line-array|column|horizontal|array|side-fill-line|delay-array|sub|stack|stacking|pole|dual-pole|front-fill-lip|stage-apron|drum-fill|side-fill-stack|ground-stack-line|delay-tower)/, SHEET.paSheet], [/^pa-front-fill$/, SHEET.frontFill],
   [/^(pa-speaker|side-fill)$/, (k, s) => SHEET.speaker(k, s, { rows: 2, horn: true })], [/^delay-speaker$/, (k, s) => SHEET.speaker(k, s, { rows: 1, horn: true })], [/^subwoofer$/, (k, s) => SHEET.speaker(k, { ...s, h: 2.6 }, { rows: 1 })], [/^speaker-stack$/, SHEET.stack], [/^line-array$/, SHEET.array],
   [/^(keyboard|synthesizer)$/, SHEET.keys], [/^double-keyboard-stand$/, SHEET.doubleKeys], [/^organ$/, SHEET.organ], [/^grand-piano$/, SHEET.piano], [/^accordion$/, (k, s) => SHEET.guitar(k, s, { color: C.red, scale: 0.9 })],
   [/^(electric-guitar|mandolin)$/, (k, s) => SHEET.guitar(k, s, { color: C.red, scale: 0.9 })], [/^acoustic-guitar$/, (k, s) => SHEET.guitar(k, s, { color: C.wood })], [/^bass-guitar$/, (k, s) => SHEET.guitar(k, s, { color: C.blue, scale: 1.15 })], [/^ukulele$/, (k, s) => SHEET.guitar(k, s, { color: C.wood, scale: 0.6 })],

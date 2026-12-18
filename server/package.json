@@ -24,6 +24,7 @@
     "backfill:email-ai-classification": "node scripts/backfillEmailAiClassification.js",
     "cleanup:contractor-due-dates": "node scripts/cleanupInvalidContractorDueDates.js",
     "setup:billing-plans": "node scripts/setupBillingPlans.js",
+    "icons:export": "node scripts/exportStagePlotIcons.js",
     "test:security": "node --test test/security*.test.js",
     "test:security:integration": "node --test --test-concurrency=1 --test-name-pattern=\"security:\" integration-tests/*.integration.js",
     "test:tenant-bleed": "node --test integration-tests/tenantBleed.sweep.js",

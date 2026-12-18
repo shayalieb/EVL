@@ -37,6 +37,8 @@ import stagePlotsRouter, { publicStagePlotsRouter } from './routes/stagePlots.js
 import runOfShowRouter, { publicRunOfShowRouter } from './routes/runOfShow.js';
 import runOfShowLibraryRouter from './routes/runOfShowLibrary.js';
 import stagePlotLibraryRouter from './routes/stagePlotLibrary.js';
+import stagePlotIconsRouter from './routes/stagePlotIcons.js';
+import { syncStagePlotIcons } from './lib/stagePlotIcons.js';
 import contractorsRouter from './routes/contractors.js';
 import { publicContractorCalendarRouter } from './routes/contractorCalendar.js';
 import clientsRouter from './routes/clients.js';
@@ -277,6 +279,7 @@ app.use('/api/email-domains', emailDomainsRouter);
 app.use('/api/stage-plots', stagePlotsRouter);
 app.use('/api/public/stage-plots', publicStagePlotsRouter);
 app.use('/api/stage-plot-library', stagePlotLibraryRouter);
+app.use('/api/stage-plot-icons', stagePlotIconsRouter);
 app.use('/api/run-of-show', runOfShowRouter);
 app.use('/api/public/run-of-show', publicRunOfShowRouter);
 app.use('/api/run-of-show-library', runOfShowLibraryRouter);
@@ -376,6 +379,8 @@ export function startServer() {
   if (server) return server;
   server = app.listen(port, () => {
     console.log(`Server listening on ${port}`);
+    // Keep the icon table in step with the icon registry; a failure only means the client uses its built-in copy.
+    syncStagePlotIcons(prisma).then((r) => { if (r.created || r.updated) console.log(`Stage plot icons synced: ${r.created} added, ${r.updated} updated`); }).catch((err) => console.error(JSON.stringify({ level: 'error', type: 'icon_sync_failed', error: err.message })));
     stopBackgroundJobs.push(
       startReminderScheduler(),
       startDesignPartnerExpiryScheduler(),

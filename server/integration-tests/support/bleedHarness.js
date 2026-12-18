@@ -61,7 +61,7 @@ export function lockDownEnvironment() {
 
 const models = Prisma.dmmf.datamodel.models;
 const modelByName = new Map(models.map((model) => [model.name, model]));
-const SKIP_MODELS = new Set(['User', 'Account', 'Membership', 'Session', 'PasswordResetToken', 'BackgroundJobLease', 'WaitlistEntry', 'WebsiteSetting', 'WebsiteSettingVersion', 'WebsiteReviewRequest']);
+const SKIP_MODELS = new Set(['User', 'Account', 'Membership', 'Session', 'PasswordResetToken', 'BackgroundJobLease', 'WaitlistEntry', 'StagePlotIcon', 'WebsiteSetting', 'WebsiteSettingVersion', 'WebsiteReviewRequest']);
 
 export async function resetAllTables(prisma) {
   const tables = Prisma.dmmf.datamodel.models.map((model) => `"${model.dbName || model.name}"`).join(', ');

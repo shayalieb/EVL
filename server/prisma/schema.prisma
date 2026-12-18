@@ -529,7 +529,7 @@ model MessagingProfile {
   phoneNumber         String?   @unique
   providerNumberSid   String?   @unique
   messagingServiceSid String?
-  whatsappSender      String? @unique // E.164 of the approved WhatsApp sender, set by a platform admin
+  whatsappSender      String?   @unique // E.164 of the approved WhatsApp sender, set by a platform admin
   areaCodePreference  String?
   businessName        String?
   businessWebsite     String?
@@ -747,19 +747,19 @@ model Contract {
 
   bookingId String // opaque localStorage id, same non-FK pattern as EventDocument.eventId
 
-  snapshot       Json
-  documentNumber String? @unique
+  snapshot          Json
+  documentNumber    String? @unique
   // Client-facing six-digit reference. documentNumber retains legacy values
   // for signed-record integrity checks on contracts created before migration.
-  displayNumber  Int     @unique @default(dbgenerated("nextval('\"DocumentDisplayNumberSeq\"'::regclass)"))
+  displayNumber     Int     @unique @default(dbgenerated("nextval('\"DocumentDisplayNumberSeq\"'::regclass)"))
   rootDisplayNumber Int?
-  rootContractId String?
-  documentType   String  @default("contract") // 'contract' | 'replacement' | 'addendum'
-  documentHash   String?
+  rootContractId    String?
+  documentType      String  @default("contract") // 'contract' | 'replacement' | 'addendum'
+  documentHash      String?
   // Frozen with the sent version. Changes create a linked Contract revision
   // so every document the client received remains an immutable record.
-  terms          String? @db.Text
-  status         String  @default("sent") // 'sent' | 'owner_signed' | 'client_signed' | 'fully_signed' | 'superseded'
+  terms             String? @db.Text
+  status            String  @default("sent") // 'sent' | 'owner_signed' | 'client_signed' | 'fully_signed' | 'superseded'
 
   recipientEmail String
   recipientName  String?
@@ -967,7 +967,7 @@ model Invoice {
   // time. Not DB-unique — editing it to fix/jump the sequence is expected,
   // and enforcing uniqueness would turn that into an error-prone edit.
   number        Int?
-  displayNumber Int @unique @default(dbgenerated("nextval('\"DocumentDisplayNumberSeq\"'::regclass)"))
+  displayNumber Int       @unique @default(dbgenerated("nextval('\"DocumentDisplayNumberSeq\"'::regclass)"))
   snapshot      Json // { businessInfo, client, lineItems: Offering[] }
   dueDate       DateTime?
   memo          String?   @db.Text
@@ -1659,33 +1659,33 @@ model Client {
   accountId String
   account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
-  firstName       String
-  lastName        String
-  email           String?
-  phone           String?
-  emailNormalized String?
-  phoneNormalized String?
-  nameNormalized  String?
+  firstName             String
+  lastName              String
+  email                 String?
+  phone                 String?
+  emailNormalized       String?
+  phoneNormalized       String?
+  nameNormalized        String?
   // Permission to text / WhatsApp this client. Email needs none here.
-  smsConsentStatus      String    @default("unknown") // unknown | opted_in | opted_out
+  smsConsentStatus      String         @default("unknown") // unknown | opted_in | opted_out
   smsConsentedAt        DateTime?
   smsOptedOutAt         DateTime?
-  whatsappConsentStatus String    @default("unknown") // unknown | opted_in | opted_out
+  whatsappConsentStatus String         @default("unknown") // unknown | opted_in | opted_out
   whatsappConsentedAt   DateTime?
   whatsappOptedOutAt    DateTime?
-  address1        String?
-  address2        String?
-  city            String?
-  state           String?
-  zip             String?
-  notes           String? @db.Text
+  address1              String?
+  address2              String?
+  city                  String?
+  state                 String?
+  zip                   String?
+  notes                 String?        @db.Text
   // Free-form labels (VIP, Wedding, Corporate…), stored lower-cased. `stage`
   // is a manual override of the lifecycle stage; null means "work it out from
   // their bookings and events" (see lib/clientInsights.js).
-  tags            String[] @default([])
-  stage           String?
-  companyId       String?
-  company         ClientCompany? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  tags                  String[]       @default([])
+  stage                 String?
+  companyId             String?
+  company               ClientCompany? @relation(fields: [companyId], references: [id], onDelete: SetNull)
 
   portalTokens ClientPortalToken[]
   clientNotes  ClientNote[]
@@ -1957,18 +1957,18 @@ model StagePlotLibraryBacklineItem {
 // the author's account is later removed. At most one note per client is
 // pinned (enforced in the route, not the DB) and shows as a banner.
 model ClientNote {
-  id            String   @id @default(cuid())
-  accountId     String
-  clientId      String
-  client        Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  authorUserId  String?
-  authorName    String?
-  type          String   @default("general") // general | call | meeting | preference | issue
-  body          String   @db.Text
-  bodyHtml      String?  @db.Text // sanitised rich text; `body` stays the plain-text form for search and previews
-  pinned        Boolean  @default(false)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id           String   @id @default(cuid())
+  accountId    String
+  clientId     String
+  client       Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  authorUserId String?
+  authorName   String?
+  type         String   @default("general") // general | call | meeting | preference | issue
+  body         String   @db.Text
+  bodyHtml     String?  @db.Text // sanitised rich text; `body` stays the plain-text form for search and previews
+  pinned       Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   @@index([accountId, clientId, createdAt])
   @@index([clientId, pinned])
@@ -1977,13 +1977,13 @@ model ClientNote {
 // A named, shared set of Clients-list filters. `filters` holds only the
 // whitelisted keys in lib/clientInsights.js (SAVED_VIEW_FILTER_KEYS).
 model ClientSavedView {
-  id            String   @id @default(cuid())
-  accountId     String
-  account       Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  id              String   @id @default(cuid())
+  accountId       String
+  account         Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
   createdByUserId String?
-  name          String
-  filters       Json     @default("{}")
-  createdAt     DateTime @default(now())
+  name            String
+  filters         Json     @default("{}")
+  createdAt       DateTime @default(now())
 
   @@unique([accountId, name])
   @@index([accountId])
@@ -2374,51 +2374,53 @@ model WebsiteReviewRequest {
 
 // Shared business inbox, separate from event-specific contractor status threads.
 model InboxThread {
-  id            String @id @default(cuid())
+  id            String         @id @default(cuid())
   accountId     String
-  account       Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  account       Account        @relation(fields: [accountId], references: [id], onDelete: Cascade)
   contactEmail  String // empty for text/WhatsApp threads, which use contactPhone
   contactPhone  String? // E.164, set on sms/whatsapp threads
-  channel       String @default("email") // email | sms | whatsapp
+  channel       String         @default("email") // email | sms | whatsapp
   subject       String
   bookingId     String?
   clientId      String?
   contractorId  String?
   eventId       String?
-  replyAlias    String? @unique
-  replyAliases  String[] @default([])
+  replyAlias    String?        @unique
+  replyAliases  String[]       @default([])
   archivedAt    DateTime?
-  lastMessageAt DateTime @default(now())
-  createdAt     DateTime @default(now())
+  lastMessageAt DateTime       @default(now())
+  createdAt     DateTime       @default(now())
   messages      InboxMessage[]
+
   @@index([accountId, lastMessageAt])
   @@index([accountId, contactEmail, bookingId])
   @@index([accountId, clientId, channel])
 }
 
 model InboxMessage {
-  id                String @id @default(cuid())
+  id                String            @id @default(cuid())
   threadId          String
-  thread            InboxThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  thread            InboxThread       @relation(fields: [threadId], references: [id], onDelete: Cascade)
   direction         String
-  channel           String @default("email") // email | sms | whatsapp
+  channel           String            @default("email") // email | sms | whatsapp
   sentByUserId      String?
-  ccAddresses       String[] @default([]) // outside recipients copied on an email
+  ccAddresses       String[]          @default([]) // outside recipients copied on an email
   fromAddress       String
   toAddress         String
   subject           String
-  body              String @db.Text // always HTML; text messages are stored escaped
-  providerMessageId String? @unique
+  body              String            @db.Text // always HTML; text messages are stored escaped
+  providerMessageId String?           @unique
   internetMessageId String?
-  deliveryStatus    String @default("queued")
+  deliveryStatus    String            @default("queued")
   readAt            DateTime?
-  createdAt         DateTime @default(now())
+  createdAt         DateTime          @default(now())
   attachments       InboxAttachment[]
+
   @@index([threadId, createdAt])
 }
 
 model InboxAttachment {
-  id                   String @id @default(cuid())
+  id                   String       @id @default(cuid())
   messageId            String
   message              InboxMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
   filename             String
@@ -2426,6 +2428,7 @@ model InboxAttachment {
   size                 Int
   providerAttachmentId String?
   data                 Bytes?
+
   @@index([messageId])
 }
 
@@ -2452,4 +2455,26 @@ model RecordNote {
 
   @@index([accountId, entityType, entityId, createdAt])
   @@index([accountId, createdAt])
+}
+
+// The stage-plot icon library. Global (not per account): every account draws from the same symbols. The code
+// registry (src/lib/canvasEngine/stagePlotIcons.js) is the source for the system icons and is synced into this
+// table on startup, so a drawing can be corrected or an icon added here without shipping a new frontend build.
+// `id` is the same slug saved on plot elements (iconId), so saved plots keep working. Rows with source "custom"
+// are never overwritten by the sync.
+model StagePlotIcon {
+  id             String   @id
+  label          String
+  category       String
+  svg            String   @db.Text
+  defaultWidthFt Float?
+  defaultDepthFt Float?
+  linearKind     String?
+  sortOrder      Int      @default(0)
+  source         String   @default("system") // system | custom
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([category, sortOrder])
 }

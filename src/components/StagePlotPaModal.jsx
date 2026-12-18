@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Modal from './ui/Modal';
+import { STAGE_PLOT_ICONS } from '../lib/canvasEngine/stagePlotIcons';
+import { PA_TOP_ICONS, PA_SUB_ICONS } from '../lib/canvasEngine/paIcons';
 import {
   PA_DEFAULTS, PA_DEPLOYMENTS, PA_LIMITS, PA_SIDES, PA_SUBS, PA_SUB_ARRANGEMENTS, PA_SUB_SPOTS, PA_TOPS,
   normalizePa, paCounts, paDescribe, paLayout,
@@ -56,6 +58,29 @@ function NumberField({ label, value, limits, onChange, testId, hint }) {
       <input type="number" min={limits[0]} max={limits[1]} value={value} onChange={(e) => onChange(e.target.value)} className={fieldClass} data-testid={testId} />
       {hint && <span className="mt-0.5 block text-[10px] font-normal text-slate-400">{hint}</span>}
     </label>
+  );
+}
+
+
+// A grid of drawn choices (from the icon library) instead of a plain dropdown, so the box you pick is the box you see.
+function IconChoice({ label, options, icons, value, onChange, testId }) {
+  return (
+    <div>
+      <div className={labelClass}>{label}</div>
+      <div className="mt-1 grid grid-cols-3 gap-1.5 sm:grid-cols-4" role="radiogroup" aria-label={label} data-testid={`${testId}-group`}>
+        {Object.entries(options).map(([id, spec]) => {
+          const svg = STAGE_PLOT_ICONS[icons[id]]?.svg;
+          return (
+            <button key={id} type="button" role="radio" aria-checked={value === id} onClick={() => onChange(id)} data-testid={`${testId}-${id}`} title={spec.label}
+              className={`flex flex-col items-center gap-1 rounded-lg border p-1.5 text-center text-[11px] leading-tight ${value === id ? 'border-indigo-500 bg-indigo-50 text-indigo-800' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'}`}>
+              {svg && <img alt="" className="h-10 w-10" src={`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`} />}
+              <span>{spec.short}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-1 text-[11px] text-slate-500">{options[value]?.label}</div>
+    </div>
   );
 }
 
@@ -118,13 +143,8 @@ export default function StagePlotPaModal({ open, onClose, onApply, initial = nul
             </label>
           )}
 
+          {!cfg.subsOnly && <IconChoice label={flown ? 'Array boxes — type' : 'Tops — type'} options={PA_TOPS} icons={PA_TOP_ICONS} value={cfg.topKind} onChange={(topKind) => patch({ topKind })} testId="pa-top-kind" />}
           {!cfg.subsOnly && <div className="grid gap-3 sm:grid-cols-2">
-            <label className={labelClass}>
-              {flown ? 'Array boxes' : 'Tops'} — type
-              <select value={cfg.topKind} onChange={(e) => patch({ topKind: e.target.value })} className={fieldClass} data-testid="pa-top-kind-select">
-                {Object.entries(PA_TOPS).map(([id, spec]) => <option key={id} value={id}>{spec.label}</option>)}
-              </select>
-            </label>
             {flown ? (
               <NumberField label="Boxes in the array (per side)" value={cfg.cabs} limits={PA_LIMITS.cabs} onChange={num('cabs')} testId="pa-cabs-input" hint="Typically 4–16 for a mid to large room" />
             ) : (
@@ -132,13 +152,8 @@ export default function StagePlotPaModal({ open, onClose, onApply, initial = nul
             )}
           </div>}
 
+          <IconChoice label="Subwoofer — type" options={PA_SUBS} icons={PA_SUB_ICONS} value={cfg.subKind} onChange={(subKind) => patch({ subKind })} testId="pa-sub-kind" />
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className={labelClass}>
-              Subwoofer type
-              <select value={cfg.subKind} onChange={(e) => patch({ subKind: e.target.value })} className={fieldClass} data-testid="pa-sub-kind-select">
-                {Object.entries(PA_SUBS).map(([id, spec]) => <option key={id} value={id}>{spec.label}</option>)}
-              </select>
-            </label>
             {stacked ? (
               <>
                 <NumberField label="Subs stacked (per side)" value={cfg.subs} limits={PA_LIMITS.subs} onChange={num('subs')} testId="pa-subs-input" hint="Ground or stage stacked, beside the flown array" />
