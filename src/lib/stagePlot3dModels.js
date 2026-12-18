@@ -6,7 +6,7 @@ import { paLayout, normalizePa } from './stagePlotPa.js';
 import { ledSpec } from './stagePlotLed.js';
 import { trussLayout } from './stagePlotTruss.js';
 import { HANG_ITEMS } from './stagePlotHangs.js';
-import { buildPaSheetModel, subCabinet, lineModule, topCabinet } from './stagePlotPaModels.js';
+import { buildPaSheetModel, subCabinet, lineModule, topCabinet, ampCabinet, wedgeMonitor, windInstrument } from './stagePlotPaModels.js';
 
 const C = { black: '#1f2937', ink: '#111827', grille: '#4b5563', chrome: '#cbd5e1', steel: '#94a3b8', wood: '#a16207', walnut: '#78350f', red: '#b91c1c', blue: '#1d4ed8', brass: '#d4a017', white: '#f8fafc', cream: '#fef3c7', screen: '#1e3a8a', green: '#15803d' };
 
@@ -181,7 +181,7 @@ const SHEET = {
     const count = Math.max(2, Math.round(s.w / 1.3));
     for (let i = 0; i < count; i += 1) {
       const x = (i - (count - 1) / 2) * 1.3;
-      k.box(1.1, 1.0, 1.0, C.black, x, 0, 0); k.cyl(0.32, 0.32, 0.04, C.grille, x, 0.3, 0.52, [Math.PI / 2, 0, 0], 20);
+      topCabinet(k, 1.1, 1.0, 1.0, x, 0, 0);
     }
   },
   // Everything below uses the kit() helpers `k`, and the item's footprint/height in feet `s`.
@@ -209,40 +209,18 @@ const SHEET = {
   cajon(k) { k.box(1.0, 1.6, 1.0, C.wood, 0, 0, 0); k.box(0.7, 0.7, 0.02, C.walnut, 0, 0.45, 0.51); },
   percussion(k) { k.stand(0, 0, 2.4); k.box(2.4, 0.15, 1.2, C.wood, 0, 2.4, 0); k.cyl(0.25, 0.25, 0.4, C.brass, -0.7, 2.55, 0); k.cyl(0.3, 0.3, 0.3, C.red, 0.5, 2.55, 0.1); },
   throne(k) { k.cyl(0.5, 0.5, 0.2, C.black, 0, 1.55, 0); k.pole(0, 0, 1.55, C.steel, 0.07); k.tripod(0, 0, 0.9); },
-  amp(k, s, o = {}) {
-    const w = s.w; const h = Math.max(1.2, s.h); const d = Math.max(0.8, s.d);
-    k.box(w, h, d, C.black, 0, 0, 0);
-    k.box(w * 0.94, h * 0.8, 0.03, C.grille, 0, h * 0.08, d / 2 + 0.01);
-    const cones = o.cones || 1;
-    for (let i = 0; i < cones; i += 1) { const cx = ((i + 0.5) / cones - 0.5) * w * 0.8; const r = Math.min(w / cones * 0.36, h * 0.3); k.cyl(r, r, 0.03, C.ink, cx, h * 0.3, d / 2 + 0.03, [Math.PI / 2, 0, 0], 24); }
-    if (o.top !== false) k.box(w * 0.9, 0.08, 0.3, C.steel, 0, h, -d * 0.3);
-  },
+  amp(k, s, o = {}) { ampCabinet(k, s.w, Math.max(1.2, s.h), Math.max(0.8, s.d), { cones: o.cones || 1, panel: o.top !== false }); },
   rack(k, s) {
     const w = Math.min(s.w, 2.2); const d = Math.max(1.2, s.d);
     k.box(w, s.h, d, C.black, 0, 0, 0);
     for (let i = 0; i < 6; i += 1) { k.box(w * 0.92, 0.22, 0.04, i % 2 ? C.grille : C.steel, 0, 0.2 + i * (s.h - 0.4) / 6, d / 2 + 0.02); k.box(0.12, 0.05, 0.05, C.green, w * 0.3, 0.3 + i * (s.h - 0.4) / 6, d / 2 + 0.05); }
   },
-  wedge(k, s) {
-    const T = k.T; const f = k.f; const w = Math.max(1.4, s.w); const d = Math.max(1, s.d); const h = Math.max(1, Math.min(s.h, 1.8));
-    const shape = new T.Shape();
-    shape.moveTo(-d / 2 * f, 0); shape.lineTo(d / 2 * f, 0); shape.lineTo(d / 2 * f, h * 0.35 * f); shape.lineTo(-d / 2 * f, h * f); shape.closePath();
-    const geometry = new T.ExtrudeGeometry(shape, { depth: w * f, bevelEnabled: false });
-    geometry.rotateY(Math.PI / 2); geometry.translate(-(w * f) / 2, 0, 0);
-    const mesh = new T.Mesh(geometry, k.mat(C.black)); k.group.add(mesh);
-    // The speaker sits on the sloped face.
-    const slope = Math.atan2(h * 0.65, d);
-    const cone = k.cyl(w * 0.22, w * 0.22, 0.03, C.grille, 0, 0, 0);
-    cone.rotation.set(-Math.PI / 2 + slope, 0, 0);
-    cone.position.set(0, h * 0.52 * f, 0.02 * f);
-  },
+  wedge(k, s) { wedgeMonitor(k, Math.max(1.4, s.w), Math.max(1, Math.min(s.h, 1.8)), Math.max(1, s.d)); },
   speaker(k, s, o = {}) {
     const w = Math.max(1.2, s.w); const d = Math.max(1, s.d); const h = Math.max(1.5, s.h);
-    k.box(w, h, d, C.black, 0, 0, 0);
-    const rows = o.rows || 1;
-    for (let r = 0; r < rows; r += 1) { const cy = h * ((r + 0.5) / rows); const radius = Math.min(w * 0.3, h / rows * 0.36); k.cyl(radius, radius, 0.03, C.grille, 0, cy - 0.03, d / 2 + 0.02, [Math.PI / 2, 0, 0]); }
-    if (o.horn) k.box(w * 0.5, 0.3, 0.2, C.steel, 0, h * 0.8, d / 2 + 0.1);
+    if (o.sub) subCabinet(k, w, Math.min(h, 2.2), d, 0, 0, 0, { n: 1 }); else topCabinet(k, w, h, d, 0, 0, 0);
   },
-  stack(k, s) { const w = Math.max(1.4, s.w); const d = Math.max(1.2, s.d); SHEET.speaker({ ...k, box: (...a) => k.box(...a), cyl: (...a) => k.cyl(...a) }, { w, d, h: 2.6 }, { rows: 1 }); k.box(w * 0.85, 2.4, d * 0.85, C.black, 0, 2.6, 0); k.cyl(0.35, 0.35, 0.03, C.grille, 0, 3.6, d * 0.43 + 0.02, [Math.PI / 2, 0, 0]); },
+  stack(k, s) { const w = Math.max(1.4, s.w); const d = Math.max(1.2, s.d); subCabinet(k, w, 2.2, d, 0, 0, 0, { n: 1 }); topCabinet(k, w * 0.85, 2.4, d * 0.75, 0, 2.2, 0); },
   // The line-array / subwoofer / stacking icons from the icon sheet (recipes in stagePlotPaModels.js).
   paSheet(k, s) { buildPaSheetModel(k, s); },
   // A flown line array: hangs from a bar and chains well above the stage, cabinets curving down toward the audience.
@@ -320,10 +298,9 @@ const SHEET = {
   banjo(k) { k.tripod(0, 0, 0.9); k.pole(0, 0, 1.0, C.black, 0.03); k.cyl(0.5, 0.5, 0.2, C.cream, 0, 1.3, 0, [Math.PI / 2, 0, 0]); k.box(0.12, 2.4, 0.08, C.walnut, 0, 2.0, 0); },
   pedalSteel(k, s) { const w = Math.max(3, s.w); k.box(w, 0.25, 1.1, C.steel, 0, 2.0, 0); for (const x of [-w * 0.4, w * 0.4]) for (const z of [-0.4, 0.4]) k.box(0.08, 2.0, 0.08, C.black, x, 0, z); k.box(0.2, 0.7, 0.9, C.black, -w * 0.4, 0.8, 0); },
   wind(k, s, o = {}) {
-    k.tripod(0, 0, 0.9); k.pole(0, 0, 2.4, C.black, 0.03);
+    k.tripod(0, 0, 0.9); k.pole(0, 0, 2.1, C.black, 0.03);
     if (o.coil) { const t = new k.T.Mesh(new k.T.TorusGeometry(o.coil * k.f, 0.11 * k.f, 12, 28), k.mat(C.brass, { metalness: 0.5 })); t.position.set(0, 3.3 * k.f, 0); k.group.add(t); k.cyl(0.08, o.bell, o.coil * 1.1, C.brass, 0, 3.3, 0.1, [0, 0, 0], 20, { metalness: 0.5 }); return; }
-    const len = o.length || 2; const bell = k.cyl(0.07, o.bell || 0.18, len, o.color || C.ink, 0, 2.4, 0, [0, 0, o.tilt || 0.4], 16, o.brass ? { metalness: 0.5 } : undefined);
-    if (o.brass) bell.material = k.mat(C.brass, { metalness: 0.5 });
+    windInstrument(k, { length: o.length || 2.2, bell: o.bell || 0.18, brass: !!o.brass, color: o.color || C.ink, tilt: o.tilt || 0.3 });
   },
   micStand(k, s, o = {}) {
     const h = o.h || 4.8; k.tripod(0, 0, 0.9); k.pole(0, 0, h, C.black, 0.03);
@@ -395,7 +372,7 @@ const matchers = [
   [/^bass-cabinet$/, (k, s) => SHEET.amp(k, s, { cones: 2 })], [/^(guitar-amp|combo-amp)$/, (k, s) => SHEET.amp(k, s, { cones: 1 })], [/^(bass-amp)$/, (k, s) => SHEET.amp(k, s, { cones: 2 })], [/^keyboard-amp$/, (k, s) => SHEET.amp(k, s, { cones: 1 })], [/^amp-rack$/, SHEET.rack],
   [/^led-wall$/, SHEET.led], [/^truss-structure$/, SHEET.trussStructure],
   [/^pa-(ground-stack|flown-array)$/, (k, s) => SHEET.pa(k, s)], [/^pa-(large|compact|j-curve|flown|constant|line-array|column|horizontal|array|side-fill-line|delay-array|sub|stack|stacking|pole|dual-pole|front-fill-lip|stage-apron|drum-fill|side-fill-stack|ground-stack-line|delay-tower)/, SHEET.paSheet], [/^pa-front-fill$/, SHEET.frontFill],
-  [/^(pa-speaker|side-fill)$/, (k, s) => SHEET.speaker(k, s, { rows: 2, horn: true })], [/^delay-speaker$/, (k, s) => SHEET.speaker(k, s, { rows: 1, horn: true })], [/^subwoofer$/, (k, s) => SHEET.speaker(k, { ...s, h: 2.6 }, { rows: 1 })], [/^speaker-stack$/, SHEET.stack], [/^line-array$/, SHEET.array],
+  [/^(pa-speaker|side-fill)$/, (k, s) => SHEET.speaker(k, s, { rows: 2, horn: true })], [/^delay-speaker$/, (k, s) => SHEET.speaker(k, s, { rows: 1, horn: true })], [/^subwoofer$/, (k, s) => SHEET.speaker(k, { ...s, h: 2.6 }, { rows: 1, sub: true })], [/^speaker-stack$/, SHEET.stack], [/^line-array$/, SHEET.array],
   [/^(keyboard|synthesizer)$/, SHEET.keys], [/^double-keyboard-stand$/, SHEET.doubleKeys], [/^organ$/, SHEET.organ], [/^grand-piano$/, SHEET.piano], [/^accordion$/, (k, s) => SHEET.guitar(k, s, { color: C.red, scale: 0.9 })],
   [/^(electric-guitar|mandolin)$/, (k, s) => SHEET.guitar(k, s, { color: C.red, scale: 0.9 })], [/^acoustic-guitar$/, (k, s) => SHEET.guitar(k, s, { color: C.wood })], [/^bass-guitar$/, (k, s) => SHEET.guitar(k, s, { color: C.blue, scale: 1.15 })], [/^ukulele$/, (k, s) => SHEET.guitar(k, s, { color: C.wood, scale: 0.6 })],
   [/^upright-bass$/, SHEET.uprightBass], [/^cello$/, SHEET.cello], [/^(violin|viola)$/, (k, s) => SHEET.violin(k, s, { scale: 1 })], [/^harp$/, SHEET.harp], [/^banjo$/, SHEET.banjo], [/^pedal-steel$/, SHEET.pedalSteel],

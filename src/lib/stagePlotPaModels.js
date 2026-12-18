@@ -7,7 +7,7 @@ const P = { body: '#1f2937', ink: '#0b1220', grille: '#374151', steel: '#94a3b8'
 const rot90 = [Math.PI / 2, 0, 0];
 
 // A front-facing speaker cone: surround ring, dark cone, dust cap.
-function driver(k, r, x, y, z) {
+export function driver(k, r, x, y, z) {
   const put = (radius, thick, color, dz) => k.cyl(radius, radius, thick, color, x, y - thick / 2, z + dz, rot90, 28);
   put(r, 0.04, P.ring, 0); put(r * 0.84, 0.06, P.cone, 0.004); put(r * 0.3, 0.08, P.cap, 0.008);
 }
@@ -259,4 +259,67 @@ export function buildPaSheetModel(k, s) {
       cursor += 2.2 + 1.6;
     }
   }
+}
+
+// Builds whatever `fn` adds into its own group (centred where it was drawn), so it can be moved or tilted as one piece.
+function inGroup(k, fn, position, rotation = [0, 0, 0]) {
+  const before = k.group.children.length;
+  fn();
+  const group = new k.T.Group();
+  for (const part of k.group.children.slice(before)) group.add(part);
+  group.position.set(position[0] * k.f, position[1] * k.f, position[2] * k.f); group.rotation.set(...rotation);
+  k.group.add(group);
+  return group;
+}
+
+// A guitar / bass amp or cabinet: tolex body, grille cloth with piping, speaker rings, control panel with knobs on
+// top, a carry handle and chrome corners.
+export function ampCabinet(k, w, h, d, { cones = 1, panel = true } = {}) {
+  k.box(w, h, d, P.body, 0, 0.06, 0);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(0.1, 0.06, 0.1, P.ink, sx * (w / 2 - 0.1), 0, sz * (d / 2 - 0.1));
+  k.box(w * 0.92, h * 0.74, 0.04, P.grille, 0, h * 0.1, d / 2 + 0.01);
+  k.box(w * 0.94, 0.03, 0.05, P.chrome, 0, h * 0.84, d / 2 + 0.03); k.box(w * 0.94, 0.03, 0.05, P.chrome, 0, h * 0.09, d / 2 + 0.03);
+  for (let i = 0; i < cones; i += 1) { const r = Math.min((w * 0.9) / cones * 0.4, h * 0.3); driver(k, r, ((i + 0.5) / cones - 0.5) * w * 0.86, h * 0.47, d / 2 + 0.04); }
+  if (panel) {
+    k.box(w * 0.92, 0.1, d * 0.3, P.steel, 0, h + 0.06, d * 0.32);
+    for (let i = 0; i < 6; i += 1) k.cyl(0.05, 0.05, 0.06, P.ink, (i - 2.5) * w * 0.14, h + 0.16, d * 0.36, null, 10);
+  }
+  k.box(w * 0.3, 0.05, 0.05, P.ink, 0, h + 0.2, -d * 0.1);
+  for (const sx of [-1, 1]) k.box(0.05, 0.14, 0.05, P.ink, sx * w * 0.15, h + 0.06, -d * 0.1);
+  for (const sx of [-1, 1]) for (const sy of [0.12, h - 0.06]) k.box(0.08, 0.08, 0.08, P.chrome, sx * (w / 2), sy, d / 2);
+}
+
+// A floor monitor wedge: a low front and tall back, a grille on the sloped face with a woofer and a horn.
+export function wedgeMonitor(k, w, h, d) {
+  const T = k.T; const f = k.f;
+  const shape = new T.Shape();
+  shape.moveTo(-d / 2 * f, 0); shape.lineTo(d / 2 * f, 0); shape.lineTo(d / 2 * f, h * f); shape.lineTo(-d / 2 * f, h * 0.32 * f); shape.closePath();
+  const geometry = new T.ExtrudeGeometry(shape, { depth: w * f, bevelEnabled: false });
+  geometry.rotateY(Math.PI / 2); geometry.translate(-(w * f) / 2, 0, 0);
+  k.group.add(new T.Mesh(geometry, k.mat(P.body)));
+  const run = Math.hypot(d, h * 0.68); const slope = Math.atan2(h * 0.68, d);
+  const normal = [Math.sin(slope) * 0.03, Math.cos(slope) * 0.03];
+  inGroup(k, () => {
+    k.box(w * 0.92, 0.04, run * 0.94, P.grille, 0, 0, 0);
+    const r = Math.min(w * 0.27, run * 0.28);
+    k.cyl(r, r, 0.04, P.ring, 0, 0.03, run * 0.1, null, 28); k.cyl(r * 0.84, r * 0.84, 0.05, P.cone, 0, 0.035, run * 0.1, null, 28); k.cyl(r * 0.3, r * 0.3, 0.07, P.cap, 0, 0.04, run * 0.1, null, 14);
+    k.box(w * 0.3, 0.05, run * 0.14, P.steel, 0, 0.03, -run * 0.34);
+  }, [0, h * 0.66 + normal[1], -d * 0.02 + normal[0]], [slope, 0, 0]);
+}
+
+// An instrument on a stand: woodwinds are a tube with keys and a flared bell; brass has a second tube, valves and a bell.
+export function windInstrument(k, { length = 2.2, bell = 0.2, brass = false, color = '#111827', tilt = 0.3 } = {}) {
+  const body = brass ? '#d4a017' : color; const extra = brass ? { metalness: 0.6 } : { metalness: 0.2 };
+  inGroup(k, () => {
+    const L = length;
+    k.cyl(0.05, 0.05, L * 0.82, body, 0, -L / 2 + L * 0.18, 0, null, 14, extra);
+    k.cyl(0.05, bell, L * 0.18, body, 0, -L / 2, 0, null, 20, extra);
+    k.cyl(0.03, 0.03, 0.16, '#cbd5e1', 0, L / 2 - 0.02, 0, null, 8);
+    if (brass) {
+      k.cyl(0.04, 0.04, L * 0.55, body, 0.13, -L * 0.2, 0, null, 12, extra);
+      for (let i = 0; i < 3; i += 1) { k.cyl(0.035, 0.035, 0.28, '#cbd5e1', 0.06 + i * 0.07, L * 0.12, 0.04, null, 10); k.cyl(0.05, 0.05, 0.04, '#f8fafc', 0.06 + i * 0.07, L * 0.12 + 0.28, 0.04, null, 10); }
+    } else {
+      for (let i = 0; i < 6; i += 1) k.sphere(0.045, '#cbd5e1', 0.06, -L * 0.3 + i * 0.22 * (L / 2.4), 0.02);
+    }
+  }, [0, 2.1 + length / 2 * Math.cos(tilt), 0], [0, 0, tilt]);
 }
