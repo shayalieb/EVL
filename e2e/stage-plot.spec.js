@@ -1222,6 +1222,23 @@ test.describe('LED screens, trusses and small gear', () => {
     await expect(page.getByTestId('stageplot-3d-canvas')).toBeVisible({ timeout: 15000 });
   });
 
+  test('LED walls and trusses show on the flat plot as line work that does not cover the gear', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await page.getByTestId('stageplot-led-button').click();
+    await page.getByTestId('led-apply-button').click();
+    await page.getByTestId('stageplot-truss-button').click();
+    await page.getByTestId('truss-structure-perimeter').click();
+    await page.getByTestId('truss-apply-button').click();
+    await expect.poll(async () => (await getPlot(page, eventId)).pages[0].scene.elements?.length ?? 0).toBe(2);
+    // A mic placed in the middle of the stage, inside the perimeter truss, is still selectable.
+    const canvas = await placeVocalMic(page);
+    await selectPlacedMic(page, canvas);
+    await waitForAutosave(page);
+    expect(((await getPlot(page, eventId)).pages[0].scene.elements || []).length).toBe(3);
+  });
+
   test('items are hung from a truss: choose what, how many, how far apart, and custom positions', async ({ page }) => {
     await signIn(page);
     const eventId = await createEvent(page);

@@ -5,6 +5,7 @@ import { computeDragSnap, SNAP_THRESHOLD_PX } from './alignment';
 import { useSvgImage, useCanvasImage, preloadIconRegistry } from './useSvgImage';
 import { stagePlotNotesToPlainText } from '../stagePlotNotes';
 import { defaultRealSize } from './iconSizes';
+import { isPlanStructure, ledPlan, pxPerFoot, trussPlan } from '../stagePlotStructurePlan';
 import { stagePixelGeometry, stageOutlinePoints, thrustRectPx } from './stageGeometry';
 import { zoneLocalOutline, zoneCentre } from './zoneShapes';
 import { seatingLayout, sectionCapacity } from './seating';
@@ -127,7 +128,44 @@ function LinearIconGraphic({ linearKind, width, isSelected }) {
 // labeled box for anything unregistered (e.g. the internal canvas-engine
 // demo page's placeholder icon set), so this component works whether or
 // not a real icon set is wired up.
-function ElementShape({ element, icon, number, isSelected, isMultiSelected, onSelect, onEdit, onDragStart, onDragEnd, dragBoundFunc, shapeRef, unitScale }) {
+// An LED wall or truss structure in plan view: line work only, so a big perimeter truss or a backdrop never hides the
+// gear on the stage; it is selected by clicking its lines.
+function StructurePlan({ element, ppf, isSelected }) {
+  const glow = isSelected ? { shadowColor: '#4f46e5', shadowBlur: 8, shadowOpacity: 0.7 } : {};
+  if (element.iconId === 'led-wall') {
+    const plan = ledPlan(element.led, ppf);
+    if (plan.kind === 'arc') {
+      const flat = plan.points.flat();
+      return (
+        <>
+          <Line points={flat} stroke="#1e293b" strokeWidth={plan.thick} lineCap="butt" lineJoin="round" hitStrokeWidth={Math.max(plan.thick, 12)} {...glow} />
+          <Line points={flat} stroke="#c084fc" strokeWidth={2} listening={false} />
+        </>
+      );
+    }
+    return (
+      <>
+        <Rect x={-plan.width / 2} y={-plan.thick / 2} width={plan.width} height={plan.thick} fill="#1e293b" stroke="#4f46e5" strokeWidth={1} hitStrokeWidth={8} {...glow} />
+        <Line points={[-plan.width / 2, plan.thick / 2, plan.width / 2, plan.thick / 2]} stroke="#c084fc" strokeWidth={2} listening={false} />
+        {plan.width / plan.cols >= 4 && plan.ticks.map((x) => <Line key={x} points={[x, -plan.thick / 2 - 4, x, -plan.thick / 2]} stroke="#64748b" strokeWidth={1} listening={false} />)}
+      </>
+    );
+  }
+  const plan = trussPlan(element.truss, ppf);
+  return (
+    <>
+      {plan.lines.map((l, i) => (
+        <Line key={`l${i}`} points={[l.x1, l.y1, l.x2, l.y2]} stroke="#6366f1" opacity={l.rung ? 0.25 : 0.4} strokeWidth={l.rung ? Math.max(2, plan.width * 0.6) : plan.width} lineCap="round" hitStrokeWidth={Math.max(plan.width, 12)} {...glow} />
+      ))}
+      {plan.lines.map((l, i) => <Line key={`c${i}`} points={[l.x1, l.y1, l.x2, l.y2]} stroke="#312e81" strokeWidth={1} dash={[4, 3]} listening={false} />)}
+      {plan.towers.map((t, i) => <Rect key={`t${i}`} x={t.x - 4} y={t.y - 4} width={8} height={8} fill="#475569" stroke="#fff" strokeWidth={1} listening={false} />)}
+      {plan.hoists.map((h, i) => <Circle key={`h${i}`} x={h.x} y={h.y} radius={3.5} fill="#dc2626" stroke="#fff" strokeWidth={1} listening={false} />)}
+      {plan.hangs.map((h, i) => <Circle key={`g${i}`} x={h.x} y={h.y} radius={2} fill="#f59e0b" stroke="#92400e" strokeWidth={0.5} listening={false} />)}
+    </>
+  );
+}
+
+function ElementShape({ element, icon, number, isSelected, isMultiSelected, onSelect, onEdit, onDragStart, onDragEnd, dragBoundFunc, shapeRef, unitScale, ppf }) {
   const isLinear = !!icon?.linearKind;
   // Older scenes stored size as Group scale factors. New edits store actual
   // dimensions so an icon is rendered at its final resolution instead of
@@ -196,6 +234,8 @@ function ElementShape({ element, icon, number, isSelected, isMultiSelected, onSe
       )}
       {linearWidth != null ? (
         <LinearIconGraphic linearKind={icon.linearKind} width={linearWidth} isSelected={isSelected} />
+      ) : isPlanStructure(element) ? (
+        <StructurePlan element={element} ppf={ppf} isSelected={isSelected} />
       ) : icon && image ? (
         <KonvaImage
           image={image}
@@ -1151,7 +1191,7 @@ const CanvasStage = forwardRef(function CanvasStage({
             />
           )}
 
-          {scene.elements.filter((el) => visibleLayerIds.has(el.layerId)).map((el) => (
+          {scene.elements.filter((el) => visibleLayerIds.has(el.layerId)).sort((a, b) => Number(isPlanStructure(b)) - Number(isPlanStructure(a))).map((el) => (
             <ElementShape
               key={el.id}
               element={el}
@@ -1182,6 +1222,7 @@ const CanvasStage = forwardRef(function CanvasStage({
               }}
               shapeRef={(node) => { if (node) shapeRefs.current[el.id] = node; else delete shapeRefs.current[el.id]; }}
               unitScale={scene.scalePxPerUnit}
+              ppf={pxPerFoot(scene)}
             />
           ))}
 

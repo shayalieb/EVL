@@ -2,6 +2,7 @@ import { stagePixelGeometry, stageOutlinePoints, thrustRectPx } from './canvasEn
 import { zoneLocalOutline, zoneCentre } from './canvasEngine/zoneShapes.js';
 import { seatingLayout, sectionCapacity } from './canvasEngine/seating.js';
 import { stagePlotNotesToPlainText } from './stagePlotNotes.js';
+import { isPlanStructure, ledPlan, pxPerFoot, trussPlan } from './stagePlotStructurePlan.js';
 
 // A true vector (SVG) drawing of one page, built from the scene itself rather than from a screenshot, so it stays
 // sharp at any size and opens in Illustrator, Inkscape or a browser. Mirrors what the canvas draws: stage shape and
@@ -15,6 +16,23 @@ const NOTE_HEIGHT = 60;
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[char]));
 const num = (value) => Math.round(value * 100) / 100;
+
+// LED walls and trusses are drawn as plan-view line work (see stagePlotStructurePlan.js).
+function structureSvg(element, ppf) {
+  if (element.iconId === 'led-wall') {
+    const plan = ledPlan(element.led, ppf);
+    if (plan.kind === 'arc') {
+      const d = plan.points.map(([x, y], i) => `${i ? 'L' : 'M'}${num(x)} ${num(y)}`).join(' ');
+      return `<path d="${d}" fill="none" stroke="#1e293b" stroke-width="${num(plan.thick)}" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#c084fc" stroke-width="2"/>`;
+    }
+    return `<rect x="${num(-plan.width / 2)}" y="${num(-plan.thick / 2)}" width="${num(plan.width)}" height="${num(plan.thick)}" fill="#1e293b" stroke="#4f46e5"/><line x1="${num(-plan.width / 2)}" y1="${num(plan.thick / 2)}" x2="${num(plan.width / 2)}" y2="${num(plan.thick / 2)}" stroke="#c084fc" stroke-width="2"/>`;
+  }
+  const plan = trussPlan(element.truss, ppf);
+  return plan.lines.map((l) => `<line x1="${num(l.x1)}" y1="${num(l.y1)}" x2="${num(l.x2)}" y2="${num(l.y2)}" stroke="#6366f1" stroke-opacity="0.4" stroke-width="${num(l.rung ? Math.max(2, plan.width * 0.6) : plan.width)}" stroke-linecap="round"/><line x1="${num(l.x1)}" y1="${num(l.y1)}" x2="${num(l.x2)}" y2="${num(l.y2)}" stroke="#312e81" stroke-width="1" stroke-dasharray="4 3"/>`).join('')
+    + plan.towers.map((t) => `<rect x="${num(t.x - 4)}" y="${num(t.y - 4)}" width="8" height="8" fill="#475569" stroke="#fff"/>`).join('')
+    + plan.hoists.map((h) => `<circle cx="${num(h.x)}" cy="${num(h.y)}" r="3.5" fill="#dc2626" stroke="#fff"/>`).join('')
+    + plan.hangs.map((h) => `<circle cx="${num(h.x)}" cy="${num(h.y)}" r="2" fill="#f59e0b" stroke="#92400e" stroke-width="0.5"/>`).join('');
+}
 
 // Icon markup is hand-authored inline SVG from our own registry; this only sizes it and drops anything scriptable.
 function embedIcon(svg, width, height) {
@@ -117,8 +135,8 @@ export function buildStagePlotSvg(scene, { icons = {}, elementNumbers = {}, titl
     parts.push(`<polyline points="${points.join(' ')}" fill="none" stroke="${esc(stroke.color || '#1e293b')}" stroke-width="${num(stroke.strokeWidth || 2)}" stroke-linecap="round" stroke-linejoin="round"${stroke.kind === 'arrow' ? ' marker-end="url(#arrow)"' : ''}/>`);
   }
 
-  // Icons.
-  for (const element of (scene.elements || []).filter(isVisible)) {
+  // Icons (LED walls and trusses first, as line work, so they sit behind the gear).
+  for (const element of (scene.elements || []).filter(isVisible).sort((a, b) => Number(isPlanStructure(b)) - Number(isPlanStructure(a)))) {
     const icon = icons[element.iconId];
     const linear = !!icon?.linearKind;
     const width = linear ? Math.max(40, element.width || LINEAR_DEFAULT_WIDTH) : Math.max(element.realWidth ? 8 : 20, element.realWidth ? element.realWidth * g.scale : element.width || ICON_SIZE * (element.scaleX || 1));
@@ -128,7 +146,7 @@ export function buildStagePlotSvg(scene, { icons = {}, elementNumbers = {}, titl
     const labelY = linear ? LINEAR_HEIGHT / 2 + 12 : height / 2 + 12;
     const reach = Math.hypot(width, height) / 2 + 24;
     grow(element.x - reach, element.y - reach, element.x + reach, element.y + reach);
-    const body = linear
+    const body = isPlanStructure(element) ? structureSvg(element, pxPerFoot(scene)) : linear
       ? `<rect x="${num(-width / 2)}" y="${num(-height / 2)}" width="${num(width)}" height="${num(height)}" fill="#e2e8f0" stroke="#475569" stroke-width="1.5" rx="2"/>`
       : icon?.svg ? embedIcon(icon.svg, width, height) : `<rect x="-20" y="-20" width="40" height="40" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2" rx="4"/>`;
     // The label and number stay upright however the icon is turned.
