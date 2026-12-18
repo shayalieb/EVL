@@ -152,8 +152,10 @@ const SHEET = {
       k.group.add(mesh);
     };
     const chordOffsets = type.chords === 3 ? [[-type.w / 2, -type.h / 2], [type.w / 2, -type.h / 2], [0, type.h / 2]] : [[-type.w / 2, -type.h / 2], [type.w / 2, -type.h / 2], [type.w / 2, type.h / 2], [-type.w / 2, type.h / 2]];
+    const supportHeight = (x, z) => s.towerBases?.find((base) => Math.abs(base.x - x) < 1e-6 && Math.abs(base.z - z) < 1e-6)?.y ?? 0;
     for (const r of layout.runs) {
       const a = new T.Vector3(...r.a); const b = new T.Vector3(...r.b);
+      if (r.kind === 'tower') a.y = supportHeight(a.x, a.z) + 0.12;
       const dir = b.clone().sub(a); const length = dir.length();
       if (length < 1e-6) continue;
       dir.normalize();
@@ -180,9 +182,14 @@ const SHEET = {
     for (const joint of layout.joints) {
       const size = type.w * (joint.kind === 'splice' ? 1.08 : 1.22);
       const height = joint.kind === 'splice' ? type.h * 1.08 : type.h * 1.22;
-      k.box(joint.kind === 'splice' ? 0.16 : size, height, joint.kind === 'splice' ? size : size, joint.kind === 'splice' ? C.chrome : C.ink, joint.x, joint.y - height / 2, joint.z);
+      const tower = layout.runs.find((r) => r.kind === 'tower' && Math.abs(r.a[0] - joint.x) < 1e-6 && Math.abs(r.a[2] - joint.z) < 1e-6 && joint.y < r.b[1]);
+      const jointY = tower ? joint.y + supportHeight(joint.x, joint.z) * (1 - joint.y / tower.b[1]) : joint.y;
+      k.box(joint.kind === 'splice' ? 0.16 : size, height, size, joint.kind === 'splice' ? C.chrome : C.ink, joint.x, jointY - height / 2, joint.z);
     }
-    for (const base of layout.bases) k.box(2, 0.12, 2, C.steel, base.x, 0, base.z);
+    for (const base of layout.bases) {
+      const plate = k.box(2, 0.12, 2, C.steel, base.x, supportHeight(base.x, base.z), base.z);
+      plate.name = 'RIG_truss_base';
+    }
     for (const hoist of layout.hoists) {
       k.box(0.5, 0.6, 0.5, C.red, hoist.x, hoist.y + type.h / 2 + 0.1, hoist.z);
       bar([hoist.x, hoist.y + type.h / 2 + 0.7, hoist.z], [hoist.x, Math.max(hoist.y + 6, 26), hoist.z], 0.03, C.chrome);
@@ -455,6 +462,6 @@ export function buildInstrumentModel(T, item, perFoot) {
   if (!entry) return null;
   const k = kit(T, perFoot);
   const toFeet = (value) => value / perFoot;
-  entry[1](k, { w: toFeet(item.width), d: toFeet(item.depth), h: toFeet(item.height), iconId: resolvedId, pa: item.pa, led: item.led, truss: item.truss });
+  entry[1](k, { w: toFeet(item.width), d: toFeet(item.depth), h: toFeet(item.height), iconId: resolvedId, pa: item.pa, led: item.led, truss: item.truss, towerBases: item.towerBases });
   return k.group;
 }

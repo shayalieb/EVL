@@ -9,7 +9,7 @@ const labelClass = 'block text-xs font-semibold text-slate-500 mb-1';
 const emptyForm = {
   name: '', address1: '', address2: '', city: '', state: '', zip: '',
   contactName: '', contactPhone: '', contactPhoneExt: '', contactEmail: '', locationNote: '', loadInInfo: '',
-  stageWidth: '', stageDepth: '', stageUnit: 'ft', stageShape: 'rectangle', stageAudienceEdge: 'bottom',
+  stageWidth: '', stageDepth: '', stageHeight: '', stageUnit: 'ft', stageShape: 'rectangle', stageAudienceEdge: 'bottom',
 };
 
 // Editing/deleting a saved venue here never touches past bookings/events —
@@ -38,6 +38,7 @@ export default function VenueModal({ open, onClose, venue, onSaved }) {
         loadInInfo: venue.loadInInfo || '',
         stageWidth: venue.stage ? String(venue.stage.width) : '',
         stageDepth: venue.stage ? String(venue.stage.depth) : '',
+        stageHeight: venue.stage?.deckHeight != null ? String(venue.stage.deckHeight) : '',
         stageUnit: venue.stage?.unit || 'ft',
         stageShape: venue.stage?.shape || 'rectangle',
         stageAudienceEdge: venue.stage?.audienceEdge || 'bottom',
@@ -56,13 +57,13 @@ export default function VenueModal({ open, onClose, venue, onSaved }) {
       setError('Venue name is required.');
       return;
     }
-    const { stageWidth, stageDepth, stageUnit, stageShape, stageAudienceEdge, ...fields } = form;
+    const { stageWidth, stageDepth, stageHeight, stageUnit, stageShape, stageAudienceEdge, ...fields } = form;
     const hasStage = stageWidth !== '' || stageDepth !== '';
     if (hasStage && !(Number(stageWidth) > 0 && Number(stageDepth) > 0)) {
       setError('Enter both a stage width and depth, or clear both.');
       return;
     }
-    const stage = hasStage ? { width: Number(stageWidth), depth: Number(stageDepth), unit: stageUnit, shape: stageShape, audienceEdge: stageAudienceEdge } : null;
+    const stage = hasStage ? { width: Number(stageWidth), depth: Number(stageDepth), ...(stageHeight !== '' ? { deckHeight: Number(stageHeight) } : {}), unit: stageUnit, shape: stageShape, audienceEdge: stageAudienceEdge } : null;
     try {
       const payload = { ...fields, ...(hasStage || venue?.stage ? { stage } : {}) };
       const record = venue ? await updateVenue(venue.id, payload) : await addVenue(payload);
@@ -173,6 +174,10 @@ export default function VenueModal({ open, onClose, venue, onSaved }) {
             <div>
               <label className={labelClass}>Depth</label>
               <input type="number" min="0" step="any" value={form.stageDepth} onChange={(e) => update('stageDepth', e.target.value)} data-testid="venue-modal-stage-depth-input" className={inputClass} />
+            </div>
+            <div>
+              <label className={labelClass}>Stage height above floor</label>
+              <input type="number" min="0" step="any" value={form.stageHeight} onChange={(e) => update('stageHeight', e.target.value)} data-testid="venue-modal-stage-height-input" className={inputClass} />
             </div>
             <div>
               <label className={labelClass}>Unit</label>

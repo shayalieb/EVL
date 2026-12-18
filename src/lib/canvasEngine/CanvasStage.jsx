@@ -4,6 +4,7 @@ import { gridLinePositions, snapPointToGrid } from './measurement';
 import { computeDragSnap, SNAP_THRESHOLD_PX } from './alignment';
 import { useSvgImage, useCanvasImage, preloadIconRegistry } from './useSvgImage';
 import { stagePlotNotesToPlainText } from '../stagePlotNotes';
+import { stagePlotPlanIcon } from '../stagePlotPlanIcon';
 import { defaultRealSize } from './iconSizes';
 import { isSystemElement } from './plotGroups';
 import { resolveOverlaps } from './overlap';
@@ -168,14 +169,14 @@ function StructurePlan({ element, ppf, isSelected }) {
   );
 }
 
-function ElementShape({ element, icon, number, isSelected, isMultiSelected, onSelect, onEdit, onDragStart, onDragEnd, dragBoundFunc, shapeRef, unitScale, ppf, faded = false }) {
+function ElementShape({ element, icon, number, isSelected, isMultiSelected, onSelect, onEdit, onDragStart, onDragEnd, dragBoundFunc, shapeRef, unitScale, ppf, planSymbols = false, faded = false }) {
   const isLinear = !!icon?.linearKind;
   // Older scenes stored size as Group scale factors. New edits store actual
   // dimensions so an icon is rendered at its final resolution instead of
   // stretching a fixed 56px bitmap (which made SVG strokes look heavier).
   const renderedWidth = isLinear ? null : Math.max(element.realWidth ? 8 : 20, element.realWidth ? element.realWidth * unitScale : element.width || ICON_SIZE * (element.scaleX || 1));
   const renderedHeight = isLinear ? null : Math.max(element.realDepth ? 8 : 20, element.realDepth ? element.realDepth * unitScale : element.height || ICON_SIZE * (element.scaleY || 1));
-  const image = useSvgImage(icon?.svg, renderedWidth, renderedHeight);
+  const image = useSvgImage(planSymbols ? stagePlotPlanIcon(icon, element.iconId) : icon?.svg, renderedWidth, renderedHeight);
   // Icon, label, and number badge all live inside one draggable/transformable
   // Group instead of as separate top-level siblings — Konva moves/transforms
   // a Group's whole subtree as one unit natively, which is what keeps the
@@ -401,6 +402,7 @@ const CanvasStage = forwardRef(function CanvasStage({
   onSelectStroke,
   stageRef,
   iconRegistry,
+  planSymbols = false,
   elementNumbers,
   elementContent,
   onUpdateElementContent,
@@ -1212,6 +1214,7 @@ const CanvasStage = forwardRef(function CanvasStage({
               key={el.id}
               element={el}
               icon={iconRegistry?.[el.iconId]}
+              planSymbols={planSymbols}
               number={elementNumbers?.[el.id]}
               faded={systemsView === 'focus' && isSystemElement(el, iconRegistry?.[el.iconId])}
               isSelected={!cleanRender && el.id === selectedElementId}

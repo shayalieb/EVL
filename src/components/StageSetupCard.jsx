@@ -48,6 +48,7 @@ export default function StageSetupCard({ scene, onApply, onSkip, venue }) {
   const [shape, setShape] = useState(current.shape);
   const [width, setWidth] = useState(current.width);
   const [depth, setDepth] = useState(current.depth);
+  const [deckHeight, setDeckHeight] = useState(current.deckHeight);
   const [audienceEdge, setAudienceEdge] = useState(current.audienceEdge);
   const [presetId, setPresetId] = useState('');
 
@@ -56,6 +57,7 @@ export default function StageSetupCard({ scene, onApply, onSkip, venue }) {
     const factor = next === 'm' ? 0.3048 : 1 / 0.3048;
     setWidth(Math.round(width * factor * 2) / 2);
     setDepth(Math.round(depth * factor * 2) / 2);
+    setDeckHeight(Math.round(deckHeight * factor * 100) / 100);
     setUnit(next);
   }
 
@@ -69,7 +71,7 @@ export default function StageSetupCard({ scene, onApply, onSkip, venue }) {
   function apply() {
     const w = Math.max(1, Number(width) || current.width);
     const d = Math.max(1, Number(depth) || current.depth);
-    onApply((scene0) => applyStageToScene(scene0, { width: w, depth: d, unit, shape, audienceEdge }));
+    onApply((scene0) => applyStageToScene(scene0, { width: w, depth: d, deckHeight: Math.max(0, Number(deckHeight) || 0), unit, shape, audienceEdge }));
   }
 
   return (
@@ -169,6 +171,9 @@ export default function StageSetupCard({ scene, onApply, onSkip, venue }) {
               </select>
             </label>
           </div>
+          <label className="block text-[11px] text-slate-500">Stage height above floor ({unit})
+            <input type="number" min="0" step="any" value={deckHeight} onChange={(e) => setDeckHeight(e.target.value)} className={fieldClass} data-testid="stage-setup-height-input" />
+          </label>
         </div>
 
         <div className="flex flex-col items-center justify-between gap-2">

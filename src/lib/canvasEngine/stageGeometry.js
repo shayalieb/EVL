@@ -87,7 +87,10 @@ export function presetSize(preset, unit) {
 }
 
 export function stageDefinition(scene) {
-  return { ...DEFAULT_STAGE, ...(scene?.stage || {}) };
+  const stage = { ...DEFAULT_STAGE, ...(scene?.stage || {}) };
+  const defaultHeight = scene?.unit === 'm' ? 3 / 3.28084 : scene?.unit === 'in' ? 36 : 3;
+  const height = stage.deckHeight == null ? defaultHeight : Number(stage.deckHeight);
+  return { ...stage, deckHeight: Number.isFinite(height) && height >= 0 ? height : defaultHeight };
 }
 
 export function stagePixelGeometry(scene) {
@@ -110,6 +113,7 @@ export function convertStageUnits(scene, nextUnit) {
       ...stage,
       width: Math.round(stage.width * factor * 100) / 100,
       depth: Math.round(stage.depth * factor * 100) / 100,
+      deckHeight: Math.round(stage.deckHeight * factor * 100) / 100,
       safeArea: Math.round(stage.safeArea * factor * 100) / 100,
       ...(stage.thrustWidth ? { thrustWidth: Math.round(stage.thrustWidth * factor * 100) / 100 } : {}),
       ...(stage.thrustDepth ? { thrustDepth: Math.round(stage.thrustDepth * factor * 100) / 100 } : {}),

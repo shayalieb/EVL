@@ -14,6 +14,11 @@ export function sanitizeVenueStage(value) {
   if (!UNITS.includes(value.unit) || !SHAPES.includes(value.shape) || !EDGES.includes(value.audienceEdge)) return undefined;
   if (value.note != null && (typeof value.note !== 'string' || value.note.length > 300)) return undefined;
   const stage = { width: Math.round(width * 100) / 100, depth: Math.round(depth * 100) / 100, unit: value.unit, shape: value.shape, audienceEdge: value.audienceEdge };
+  if (value.deckHeight != null) {
+    const deckHeight = Number(value.deckHeight);
+    if (!Number.isFinite(deckHeight) || deckHeight < 0 || deckHeight > 2000) return undefined;
+    stage.deckHeight = Math.round(deckHeight * 100) / 100;
+  }
   if (typeof value.note === 'string' && value.note.trim()) stage.note = value.note.trim();
   return stage;
 }
