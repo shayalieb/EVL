@@ -13,7 +13,7 @@ function driver(k, r, x, y, z) {
 }
 
 // A subwoofer cabinet: body, trim rails, front baffle, `n` cones, side handles, and a feature per type.
-function subCabinet(k, w, h, d, x, y, z, { n = 1, feature = '' } = {}) {
+export function subCabinet(k, w, h, d, x, y, z, { n = 1, feature = '' } = {}) {
   k.box(w, h, d, P.body, x, y, z);
   k.box(w + 0.03, 0.06, d + 0.03, P.trim, x, y, z); k.box(w + 0.03, 0.06, d + 0.03, P.trim, x, y + h - 0.06, z);
   for (const side of [-1, 1]) {
@@ -45,7 +45,7 @@ function subCabinet(k, w, h, d, x, y, z, { n = 1, feature = '' } = {}) {
 
 // One line-array module: a wedge (taller at the front) with a horn slot, two low-frequency cones and rigging plates.
 // Built around its own centre, then tilted (front down for a hung array) as one piece.
-function lineModule(k, w, h, d, x, yc, z, tilt) {
+export function lineModule(k, w, h, d, x, yc, z, tilt) {
   const T = k.T; const f = k.f;
   const before = k.group.children.length;
   const sh = new T.Shape();
@@ -65,6 +65,22 @@ function lineModule(k, w, h, d, x, yc, z, tilt) {
   for (const part of k.group.children.slice(before)) group.add(part);
   group.position.set(x * f, yc * f, z * f); group.rotation.x = tilt;
   k.group.add(group);
+}
+
+// A point-source top: a trapezoid-faced two-way box with a horn and a woofer, or a tall column (stick) array.
+export function topCabinet(k, w, h, d, x, y, z) {
+  if (h > 4 && w < 1.2) {
+    k.box(w, h, d, P.body, x, y, z); k.box(w * 0.86, h * 0.94, 0.04, P.grille, x, y + h * 0.03, z + d / 2 + 0.02);
+    for (let i = 0; i < 8; i += 1) driver(k, w * 0.2, x, y + h * ((i + 0.5) / 8), z + d / 2 + 0.05);
+    k.box(w * 1.4, 0.08, d * 1.3, P.trim, x, y, z); return;
+  }
+  k.box(w, h, d, P.body, x, y, z);
+  k.box(w + 0.03, 0.06, d + 0.03, P.trim, x, y, z); k.box(w + 0.03, 0.06, d + 0.03, P.trim, x, y + h - 0.06, z);
+  k.box(w * 0.92, h * 0.88, 0.05, P.grille, x, y + h * 0.06, z + d / 2 + 0.015);
+  driver(k, Math.min(w * 0.36, h * 0.2), x, y + h * 0.3, z + d / 2 + 0.04);
+  k.box(w * 0.5, h * 0.26, 0.12, P.ink, x, y + h * 0.58, z + d / 2 + 0.06);
+  k.box(w * 0.5, h * 0.05, 0.13, P.steel, x, y + h * 0.7, z + d / 2 + 0.07);
+  for (const side of [-1, 1]) k.box(0.05, 0.1, Math.min(0.7, d * 0.4), P.chrome, x + side * (w / 2 + 0.02), y + h * 0.55, z);
 }
 
 const CURVES = { c: (i) => 0.05 + i * 0.045, j: (i) => 0.02 + i * i * 0.012 + i * 0.01, k: (i) => 0.08 + i * 0.07, g: (i) => -0.02 - i * 0.015 };

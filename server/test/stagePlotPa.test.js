@@ -123,3 +123,27 @@ test('3D: stacked subs beside a flown array build and stand where they were plac
     assert.ok(new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3()).y > 3);
   }
 });
+
+test('a hung array can be straight, gently curved or a J-curve, and bends forward as it comes down', () => {
+  const base = { deployment: 'flown', topKind: 'lineLarge', cabs: 10 };
+  const straight = paLayout({ ...base, curve: 'straight' });
+  const gentle = paLayout({ ...base, curve: 'gentle' });
+  const jcurve = paLayout({ ...base, curve: 'jcurve' });
+  const lines = (layout) => layout.boxes.filter((b) => b.kind === 'line');
+  assert.ok(lines(straight).every((b) => b.tilt === 0 && b.z === 0), 'straight has no splay');
+  for (const layout of [gentle, jcurve]) {
+    const tilts = lines(layout).map((b) => b.tilt);
+    assert.equal(tilts[0], 0, 'the top box hangs straight');
+    assert.ok(tilts.every((t, i) => i === 0 || t > tilts[i - 1]), 'each box splays more than the one above');
+    assert.ok(lines(layout).at(-1).z > 0, 'the bottom swings toward the audience');
+  }
+  // A J-curve stays straighter at the top and ends more bent than the even curve.
+  assert.ok(lines(jcurve)[3].tilt < lines(gentle)[3].tilt);
+  assert.ok(lines(jcurve).at(-1).tilt > lines(gentle).at(-1).tilt);
+  assert.ok(jcurve.depth > straight.depth, 'a curved array takes more depth');
+  // The saved choice is kept, and an older plot without one gets the even curve (or a J-curve for that box).
+  assert.equal(normalizePa({ ...base, curve: 'jcurve' }).curve, 'jcurve');
+  assert.equal(normalizePa({ deployment: 'flown' }).curve, 'gentle');
+  assert.equal(normalizePa({ deployment: 'flown', topKind: 'lineJCurve' }).curve, 'jcurve');
+  assert.match(JSON.stringify(paDescribe({ ...base, curve: 'jcurve' })), /j-curve/);
+});

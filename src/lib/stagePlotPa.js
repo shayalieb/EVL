@@ -31,6 +31,22 @@ export const PA_DEPLOYMENTS = [
   { id: 'flownStack', label: 'Flown array + stacked subs', blurb: 'A hung line array with the subs stacked beside it, on the floor or up on the stage.' },
 ];
 
+// How a hung line array bends so the sound reaches everyone: straight for a short throw, an even (constant) curve,
+// or a J-curve (nearly straight at the top for the back of the room, bending hard at the bottom for the front rows).
+export const PA_CURVES = [
+  { id: 'straight', label: 'Straight', blurb: 'No splay between boxes: a long, narrow throw.' },
+  { id: 'gentle', label: 'Gentle curve', blurb: 'An even bend from top to bottom: a smooth spread for most rooms.' },
+  { id: 'jcurve', label: 'J-curve', blurb: 'Straight at the top for the back, bending down at the bottom to cover the front rows.' },
+];
+
+// The splay of box `i` of `count` as an angle from vertical (radians); the front of the box tips down.
+export function curveAngle(curve, i, count) {
+  const u = count > 1 ? i / (count - 1) : 0;
+  if (curve === 'straight') return 0;
+  if (curve === 'jcurve') return u * u * 0.62;
+  return u * 0.34;
+}
+
 export const PA_SUB_SPOTS = [
   { id: 'floor', label: 'On the floor, beside the stage' },
   { id: 'stage', label: 'On the stage, at the downstage ends' },
@@ -53,7 +69,7 @@ const MAX_STACK = 3;
 
 export const PA_DEFAULTS = {
   deployment: 'ground', side: 'lr', topKind: 'lineCompact', tops: 3, subKind: 'sub18', subs: 2, subArrangement: 'stacked', subSpot: 'floor',
-  cabs: 8, flyHeight: 14, hungSubs: 0, groundSubs: 0, frontFills: 0, delays: false,
+  cabs: 8, curve: '', flyHeight: 14, hungSubs: 0, groundSubs: 0, frontFills: 0, delays: false,
 };
 
 const clamp = (value, [min, max], fallback) => { const n = Math.round(Number(value)); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback; };
@@ -72,6 +88,7 @@ export function normalizePa(raw, iconId = '') {
     subSpot: base.subSpot === 'stage' ? 'stage' : 'floor',
     subsOnly: !!base.subsOnly,
     cabs: clamp(base.cabs, PA_LIMITS.cabs, PA_DEFAULTS.cabs),
+    curve: PA_CURVES.some((c) => c.id === base.curve) ? base.curve : base.topKind === 'lineJCurve' ? 'jcurve' : 'gentle',
     flyHeight: clamp(base.flyHeight, PA_LIMITS.flyHeight, PA_DEFAULTS.flyHeight),
     hungSubs: clamp(base.hungSubs, PA_LIMITS.hungSubs, 0),
     groundSubs: clamp(base.groundSubs, PA_LIMITS.subs, 0),
@@ -119,9 +136,16 @@ export function paLayout(config) {
   if (cfg.deployment === 'flown' || cfg.deployment === 'flownStack') {
     const columnTop = cfg.flyHeight + cfg.cabs * top.h;
     // The hung array: first box at the top, curving down toward the audience.
-    for (let i = 0; i < cfg.cabs; i += 1) boxes.push({ kind: top.line ? 'line' : 'top', x: 0, y: columnTop - (i + 1) * top.h, z: 0, w: top.w, h: top.h, d: top.d, tilt: top.line ? 0.03 * i : 0 });
+    // Each box hangs from the one above, so a curved array bends forward as it comes down.
+    let cursor = columnTop; let zacc = 0;
+    for (let i = 0; i < cfg.cabs; i += 1) {
+      const a = top.line ? curveAngle(cfg.curve, i, cfg.cabs) : 0;
+      const drop = top.h * Math.cos(a);
+      boxes.push({ kind: top.line ? 'line' : 'top', x: 0, y: cursor - drop, z: zacc + (top.h / 2) * Math.sin(a), w: top.w, h: top.h, d: top.d, tilt: a });
+      cursor -= drop; zacc += top.h * Math.sin(a) * 0.9;
+    }
     const barTop = columnTop + 0.3;
-    let width = top.w; let depth = top.d;
+    let width = top.w; let depth = top.d + zacc;
     if (cfg.hungSubs > 0) {
       const columns = spread(cfg.hungSubs, MAX_STACK);
       const z = -(top.d / 2 + sub.d / 2 + 0.4);
@@ -129,7 +153,7 @@ export function paLayout(config) {
         const x = (c - (columns.length - 1) / 2) * sub.w;
         for (let i = 0; i < count; i += 1) boxes.push({ kind: 'sub', x, y: columnTop - (i + 1) * sub.h, z, w: sub.w, h: sub.h, d: sub.d, tilt: 0 });
       });
-      width = Math.max(width, columns.length * sub.w); depth = top.d + sub.d + 0.4;
+      width = Math.max(width, columns.length * sub.w); depth = top.d + zacc + sub.d + 0.4;
     }
     rigging.push({ x: 0, y: columnTop, z: -0.2, w: width * 1.05, h: 0.3, d: 1.2 });
     for (const dx of [-0.38, 0.38]) rigging.push({ x: dx * width, y: barTop, z: -0.2, w: 0.06, h: 24 - barTop > 2 ? 24 - barTop : 4, d: 0.06 });
@@ -193,7 +217,7 @@ export function paDescribe(config) {
   const subCount = cfg.deployment === 'flown' ? cfg.hungSubs + cfg.groundSubs : stackedFly ? cfg.hungSubs + cfg.subs : cfg.subs;
   const parts = [];
   if (cfg.subsOnly) return `${plural(cfg.subs, sub.short)} stacked ${cfg.subSpot === 'stage' ? 'on the stage' : 'on the floor'}`;
-  if (cfg.deployment === 'flown' || stackedFly) parts.push(`${plural(cfg.cabs, top.line ? 'box' : 'top')} (${top.short}) flown at ${cfg.flyHeight} ft`);
+  if (cfg.deployment === 'flown' || stackedFly) parts.push(`${plural(cfg.cabs, top.line ? 'box' : 'top')} (${top.short}) flown at ${cfg.flyHeight} ft${top.line ? `, ${(PA_CURVES.find((c) => c.id === cfg.curve) || PA_CURVES[1]).label.toLowerCase()}` : ''}`);
   else parts.push(plural(cfg.tops, top.short));
   if (subCount) parts.push(plural(subCount, sub.short) + (cfg.deployment === 'flown' && cfg.hungSubs && cfg.groundSubs ? ` (${cfg.hungSubs} hung, ${cfg.groundSubs} ground)` : stackedFly ? `${cfg.hungSubs ? ` (${cfg.hungSubs} hung, ${cfg.subs} stacked` : ' (stacked'} ${cfg.subSpot === 'stage' ? 'on the stage' : 'on the floor'})` : cfg.deployment === 'flown' && cfg.hungSubs ? ' hung' : ''));
   return parts.join(' + ');

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Modal from './ui/Modal';
 import { STAGE_PLOT_ICONS } from '../lib/canvasEngine/stagePlotIcons';
 import { PA_TOP_ICONS, PA_SUB_ICONS } from '../lib/canvasEngine/paIcons';
+import { PA_CURVES, curveAngle } from '../lib/stagePlotPa';
 import {
   PA_DEFAULTS, PA_DEPLOYMENTS, PA_LIMITS, PA_SIDES, PA_SUBS, PA_SUB_ARRANGEMENTS, PA_SUB_SPOTS, PA_TOPS,
   normalizePa, paCounts, paDescribe, paLayout,
@@ -14,8 +15,8 @@ const PRESETS = [
   { id: 'theatre', label: 'Band / theatre', blurb: 'Larger array stacked on two dual 18" subs', cfg: { deployment: 'ground', topKind: 'lineCompact', tops: 4, subKind: 'subDual18', subs: 2, subArrangement: 'stacked' } },
   { id: 'festival', label: 'Outdoor stage', blurb: 'Large-format array on a sub stack', cfg: { deployment: 'ground', topKind: 'lineLarge', tops: 3, subKind: 'subDual18', subs: 3, subArrangement: 'stacked' } },
   { id: 'flown-club', label: 'Flown, mid-size room', blurb: 'Six compact boxes flown, two subs stacked below', cfg: { deployment: 'flown', topKind: 'lineCompact', cabs: 6, flyHeight: 12, hungSubs: 0, groundSubs: 2, subKind: 'sub18' } },
-  { id: 'flown-stacked', label: 'Flown array, stacked subs', blurb: 'Eight large boxes flown, a column of dual 18" subs stacked on the floor beside the stage', cfg: { deployment: 'flownStack', topKind: 'lineLarge', cabs: 8, flyHeight: 14, subKind: 'subDual18', subs: 3, subArrangement: 'stacked', subSpot: 'floor' } },
-  { id: 'flown-concert', label: 'Flown concert rig', blurb: 'Twelve large boxes with hung subs and a ground sub row', cfg: { deployment: 'flown', topKind: 'lineLarge', cabs: 12, flyHeight: 20, hungSubs: 4, groundSubs: 4, subKind: 'subDual18', subArrangement: 'row' } },
+  { id: 'flown-stacked', label: 'Flown array, stacked subs', blurb: 'Eight large boxes flown, a column of dual 18" subs stacked on the floor beside the stage', cfg: { curve: 'jcurve', deployment: 'flownStack', topKind: 'lineLarge', cabs: 8, flyHeight: 14, subKind: 'subDual18', subs: 3, subArrangement: 'stacked', subSpot: 'floor' } },
+  { id: 'flown-concert', label: 'Flown concert rig', blurb: 'Twelve large boxes with hung subs and a ground sub row', cfg: { curve: 'jcurve', deployment: 'flown', topKind: 'lineLarge', cabs: 12, flyHeight: 20, hungSubs: 4, groundSubs: 4, subKind: 'subDual18', subArrangement: 'row' } },
 ];
 
 const fieldClass = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-700';
@@ -84,6 +85,26 @@ function IconChoice({ label, options, icons, value, onChange, testId }) {
   );
 }
 
+// A side-on sketch of a hung array with the chosen bend, so the options read at a glance.
+function CurveSketch({ curve }) {
+  const count = 8; const w = 12; const h = 5;
+  let y = 4; let z = 0;
+  const boxes = [];
+  for (let i = 0; i < count; i += 1) {
+    const a = curveAngle(curve, i, count);
+    const cx = 10 + z; const top = y;
+    boxes.push(<g key={i} transform={`rotate(${(a * 180) / Math.PI} ${cx} ${top + h / 2})`}><rect x={cx - w / 2} y={top} width={w} height={h - 0.6} rx="0.8" fill="#2dd4bf" stroke="#0f766e" strokeWidth="0.6" /></g>);
+    y += h * Math.cos(a); z += h * Math.sin(a) * 0.9;
+  }
+  return (
+    <svg viewBox="0 0 40 50" className="h-24 w-20" aria-hidden="true">
+      <line x1="10" y1="0" x2="10" y2="4" stroke="#475569" strokeWidth="0.8" />
+      {boxes}
+      <path d={`M${14 + z} ${y - 2} l14 ${6 + (curve === 'straight' ? 0 : 8)}`} stroke="#6366f1" strokeWidth="0.8" strokeDasharray="1.5 1.5" fill="none" />
+    </svg>
+  );
+}
+
 // Builds a PA system for the plot, or edits the one selected. The result is real placement: ground stacks go on the
 // floor beside the stage, flown arrays hang at its downstage ends, and the 3D view builds the actual cabinets.
 export default function StagePlotPaModal({ open, onClose, onApply, initial = null, editing = false, hasSystem = false }) {
@@ -144,6 +165,20 @@ export default function StagePlotPaModal({ open, onClose, onApply, initial = nul
           )}
 
           {!cfg.subsOnly && <IconChoice label={flown ? 'Array boxes — type' : 'Tops — type'} options={PA_TOPS} icons={PA_TOP_ICONS} value={cfg.topKind} onChange={(topKind) => patch({ topKind })} testId="pa-top-kind" />}
+          {flown && !cfg.subsOnly && top.line && (
+            <div>
+              <div className={labelClass}>Array curve — how the boxes bend to spread the sound</div>
+              <div className="mt-1 grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Array curve">
+                {PA_CURVES.map((curve) => (
+                  <button key={curve.id} type="button" role="radio" aria-checked={cfg.curve === curve.id} onClick={() => patch({ curve: curve.id })} data-testid={`pa-curve-${curve.id}`}
+                    className={`flex flex-col items-center gap-1 rounded-lg border p-2 text-center ${cfg.curve === curve.id ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
+                    <CurveSketch curve={curve.id} />
+                    <span><span className="block text-sm font-semibold text-slate-800">{curve.label}</span><span className="block text-[11px] leading-tight text-slate-500">{curve.blurb}</span></span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {!cfg.subsOnly && <div className="grid gap-3 sm:grid-cols-2">
             {flown ? (
               <NumberField label="Boxes in the array (per side)" value={cfg.cabs} limits={PA_LIMITS.cabs} onChange={num('cabs')} testId="pa-cabs-input" hint="Typically 4–16 for a mid to large room" />

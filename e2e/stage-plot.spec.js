@@ -1157,12 +1157,16 @@ test.describe('PA systems', () => {
     await expect(page.getByTestId('stageplot-icon-pa-sub-cardioid')).toBeVisible();
     await page.getByTestId('stageplot-icon-category-select').selectOption('All');
     await page.getByTestId('stageplot-pa-button').click();
+    await page.getByTestId('pa-deployment-flown').click();
+    await page.getByTestId('pa-curve-jcurve').click();
+    await expect(page.getByTestId('pa-summary')).toContainText('J-curve'.toLowerCase());
+    await page.getByTestId('pa-deployment-ground').click();
     await page.getByTestId('pa-top-kind-column').click();
     await page.getByTestId('pa-sub-kind-subDual15').click();
     await expect(page.getByTestId('pa-top-kind-column')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('pa-summary')).toContainText('dual 15" sub');
     await page.getByTestId('pa-apply-button').click();
-    await expect.poll(async () => (await getPlot(page, eventId)).pages[0].scene.elements?.some((e) => e.pa?.topKind === 'column' && e.pa?.subKind === 'subDual15')).toBe(true);
+    await expect.poll(async () => (await getPlot(page, eventId)).pages[0].scene.elements?.some((e) => e.pa?.topKind === 'column' && e.pa?.subKind === 'subDual15' && e.pa?.curve === 'jcurve')).toBe(true);
   });
 
   test('a flown array with stacked subs puts the array in the air and the subs on the floor or the stage, and the 3D view is full screen with names that can be hidden', async ({ page }) => {
