@@ -118,3 +118,18 @@ test('all 408 extracted icons appear in the picker and resolve to actual 3D equi
     assert.ok(palette.has(id), `${id} existing plot tool remains available`);
   }
 });
+
+test('all new icons supply a transparent artwork texture for the illustrated stage view', async () => {
+  const { equipmentArtwork, showsIllustratedEquipment, artworkDimensions } = await import('../../src/lib/stagePlotArtwork.js');
+  for (const icon of PRODUCTION_ICONS) {
+    const texture = equipmentArtwork(icon, MODEL_REFERENCE_SVGS);
+    assert.ok(texture?.startsWith('data:image/png;base64,'), icon.id);
+    if (icon.reference) assert.equal(texture, equipmentArtwork({ svg: MODEL_REFERENCE_SVGS[icon.reference] }));
+  }
+  assert.equal(showsIllustratedEquipment('artwork', 'audience'), true);
+  assert.equal(showsIllustratedEquipment('artwork', 'angle'), true);
+  for (const view of ['top', 'side']) assert.equal(showsIllustratedEquipment('artwork', view), false);
+  assert.equal(showsIllustratedEquipment('models', 'audience'), false);
+  const size = artworkDimensions({ min: { y: 2 }, max: { y: 6 } }, 0.5, { width: 2, depth: 2 });
+  assert.deepEqual(size, { width: 2, height: 4, base: 2 });
+});
