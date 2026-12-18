@@ -18,6 +18,7 @@ import { useContractorHydration } from '../lib/useContractorHydration';
 import { querySetListLibrary } from '../lib/setListLibrary';
 import { useServerList } from '../lib/useServerList';
 import { setListRecipientGroups } from '../lib/setListRecipients';
+import { useAgencyBrandingResolver } from '../lib/useAgencyBranding';
 
 // Resources-section ListView for reusable set lists (band/orchestra only —
 // gated at the nav item in AppLayout.jsx and the route in App.jsx). Editing
@@ -26,6 +27,7 @@ import { setListRecipientGroups } from '../lib/setListRecipients';
 export default function SetListLibraryPage() {
   const { setListLibrary, updateSetListLibraryItem, deleteSetListLibraryItem, events, loadEvent, contractors } = useData();
   const { can, currentUser } = useAuth();
+  const brandingFor = useAgencyBrandingResolver(currentUser?.businessInfo, currentUser?.planTier === 'agency');
   const { showToast } = useToast();
   const canEdit = can('manageEvents');
   const [modalOpen, setModalOpen] = useState(false);
@@ -106,7 +108,7 @@ export default function SetListLibraryPage() {
         eventName: event?.name || setList.name,
         eventDate: event?.eventDate,
         setLists: [setList],
-        businessInfo: currentUser?.businessInfo,
+        businessInfo: brandingFor(event?.groupId),
       });
     } catch (err) {
       showToast(err.message || 'Failed to export PDF', 'error');
@@ -138,10 +140,10 @@ export default function SetListLibraryPage() {
     const { setList, event } = emailTarget;
     setSendingEmail(true);
     try {
-      const fromName = currentUser.businessInfo?.name || `${currentUser.firstName} ${currentUser.lastName}`;
+      const fromName = brandingFor(event.groupId)?.name || `${currentUser.firstName} ${currentUser.lastName}`;
       const { successCount, total } = await sendSetListEmail({
         eventId: event.id, eventName: event.name, eventDate: event.eventDate, setList,
-        recipientIds, contractors, subject, body, fromName, businessInfo: currentUser?.businessInfo,
+        recipientIds, contractors, subject, body, fromName, businessInfo: brandingFor(event.groupId),
       });
       if (successCount === total) {
         showToast(`Sent to ${successCount} band member${successCount === 1 ? '' : 's'}`);
@@ -163,7 +165,7 @@ export default function SetListLibraryPage() {
   }
 
   const emailDraft = emailTarget
-    ? renderSetListEmail(emailTarget.event.name, emailTarget.event.eventDate, emailTarget.setList, currentUser?.businessInfo)
+    ? renderSetListEmail(emailTarget.event.name, emailTarget.event.eventDate, emailTarget.setList, brandingFor(emailTarget.event.groupId))
     : null;
   const emailRecipientGroups = useMemo(() => emailTarget ? setListRecipientGroups(emailTarget.event, contractors, currentUser?.inquiryStatuses || []) : { confirmed: [], tentative: [], missingEmailCount: 0 }, [emailTarget, contractors, currentUser?.inquiryStatuses]);
   const emailBandMembers = emailRecipientGroups.confirmed;

@@ -37,6 +37,7 @@ import { getEvent } from '../lib/events';
 import { useContractorHydration } from '../lib/useContractorHydration';
 import { isValidEmailAddress } from '../lib/format';
 import { getStagePlotShare } from '../lib/stagePlotShare';
+import { useAgencyBranding } from '../lib/useAgencyBranding';
 
 const inputClass = 'w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';
 
@@ -60,6 +61,7 @@ export default function StagePlotEditorPage({ onClose } = {}) {
   const { contractors, stagePlotLibrary, refreshStagePlotLibrary, saveStagePlotToLibrary, searchVenues, addVenue, updateVenue } = useData();
   const { showToast } = useToast();
   const [event, setEvent] = useState(null);
+  const businessInfo = useAgencyBranding(event?.groupId, currentUser?.businessInfo, currentUser?.planTier === 'agency');
   const [savedVenue, setSavedVenue] = useState(null);
   const [changeoverOpen, setChangeoverOpen] = useState(false);
   const SECTIONS = ['plot', 'production', 'backline', 'advancing', 'sent'];
@@ -281,7 +283,7 @@ export default function StagePlotEditorPage({ onClose } = {}) {
       if (!latestPlot) return;
       const shareState = await getStagePlotShare(eventId).catch(() => null);
       const revisionLabel = shareState?.share?.publishedRevisionNumber ? `Revision ${shareState.share.publishedRevisionNumber}${shareState.hasUnpublishedChanges ? ' — Draft changes not published' : ''}` : 'Draft — not published';
-      await generateStagePlotPdf({ eventId, eventName: event?.name, event, stagePlot: { ...latestPlot, revisionLabel }, businessInfo: currentUser?.businessInfo, mode });
+      await generateStagePlotPdf({ eventId, eventName: event?.name, event, stagePlot: { ...latestPlot, revisionLabel }, businessInfo, mode });
     } catch (err) {
       showToast(err.message || 'Could not export the stage plot', 'error');
     } finally {
@@ -460,7 +462,7 @@ export default function StagePlotEditorPage({ onClose } = {}) {
   const rosterContractors = (event?.contractorBookings || [])
     .map((b) => contractors.find((c) => c.id === b.contractorId))
     .filter((c) => isValidEmailAddress(c?.email));
-  const fromName = currentUser.businessInfo?.name || `${currentUser.firstName} ${currentUser.lastName}`;
+  const fromName = businessInfo?.name || `${currentUser.firstName} ${currentUser.lastName}`;
   // Every thread for this event, not just current roster members — removing
   // someone from the roster shouldn't erase their email history here, since
   // getThreadSummaries (server/src/routes/stagePlots.js) already returns
@@ -705,7 +707,7 @@ export default function StagePlotEditorPage({ onClose } = {}) {
         event={event}
         stagePlot={emailStagePlot || plot}
         rosterContractors={rosterContractors}
-        businessInfo={currentUser?.businessInfo}
+        businessInfo={businessInfo}
         fromName={fromName}
         onSent={refreshThreadSummaries}
       />

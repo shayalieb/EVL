@@ -217,3 +217,30 @@ test('inbox search works for words, addresses and phone digits', { timeout: 60_0
   assert.deepEqual(await find('1230001'), ['Text messages']);
   assert.deepEqual(await find('(555) 123'), ['Text messages']);
 });
+
+test('record email: a booking or event in a managed group is sent on that group\'s stationery and logo', { timeout: 120_000 }, async () => {
+  await resetAllTables(prisma);
+  const a = await seedTenant(rawPrisma, 'A', 'band_orchestra');
+  const cookie = await login(a);
+  const clientId = a.ids.get('Client');
+  await rawPrisma.client.update({ where: { id: clientId }, data: { email: 'casey@example.test' } });
+  await rawPrisma.accountData.upsert({ where: { accountId: a.account.id }, update: { data: { businessInfo: { name: 'Agency Co', logo: 'https://logos.test/agency.png' } } }, create: { accountId: a.account.id, data: { businessInfo: { name: 'Agency Co', logo: 'https://logos.test/agency.png' } } } });
+  const group = await rawPrisma.agencyGroup.create({ data: { accountId: a.account.id, name: 'The Blue Band', logo: 'https://logos.test/blue.png', stationery: { businessName: 'The Blue Band LLC' } } });
+  const mk = (kind, body) => send('POST', `/api/${kind}`, { cookie, body });
+  assert.equal((await mk('bookings', { id: 'gb-1', eventName: 'Group one', clientId, groupId: group.id })).status, 201);
+  assert.equal((await mk('bookings', { id: 'gb-2', eventName: 'No group', clientId })).status, 201);
+  const csrf = cookie.split('; ').find((c) => c.startsWith('csrf_token='))?.split('=')[1];
+  const sendTo = async (id) => {
+    const f = new FormData();
+    f.append('to', 'casey@example.test'); f.append('subject', 'Hello'); f.append('bodyHtml', '<p>Hi</p>');
+    const r = await fetch(`${baseUrl}/api/record-email/booking/${id}/send`, { method: 'POST', headers: { cookie, 'x-csrf-token': csrf, 'x-forwarded-for': ip() }, body: f });
+    assert.equal(r.status, 201);
+    return sentMail.at(-1);
+  };
+  const grouped = await sendTo('gb-1');
+  assert.ok(grouped.html.includes('logos.test/blue.png'), 'the group logo is used');
+  assert.ok(!grouped.html.includes('logos.test/agency.png'));
+  assert.ok(String(grouped.from).includes('The Blue Band LLC'), `from ${grouped.from}`);
+  const plain = await sendTo('gb-2');
+  assert.ok(plain.html.includes('logos.test/agency.png'), 'a booking with no group keeps the account letterhead');
+});

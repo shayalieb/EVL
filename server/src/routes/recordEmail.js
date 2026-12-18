@@ -7,6 +7,7 @@ import { asyncHandler } from '../lib/asyncHandler.js';
 import { attachMembership, effectivePermissions } from '../lib/membership.js';
 import { emailSendLimiter } from '../lib/emailSendPolicy.js';
 import { resolveFromHeader, sendMail, buildActionEmailHtml } from '../lib/mailer.js';
+import { brandingForGroupId } from '../lib/groupBranding.js';
 import { normalizeValidEmail } from '../lib/emailAddress.js';
 import { sanitizeNoteHtml, noteHtmlToText } from '../lib/richNote.js';
 
@@ -31,8 +32,8 @@ async function loadRecord(req, res, { manage = false } = {}) {
   if (!can(req, manage ? cfg.manage : cfg.view)) { res.status(403).json({ error: 'Not authorized.' }); return null; }
   const where = { id: req.params.id, accountId: req.membership.accountId };
   const record = req.params.type === 'booking'
-    ? await prisma.booking.findFirst({ where, select: { id: true, eventName: true, clientId: true } })
-    : await prisma.event.findFirst({ where, select: { id: true, name: true, clientId: true, contactEmail: true, contractorBookings: true } });
+    ? await prisma.booking.findFirst({ where, select: { id: true, eventName: true, clientId: true, groupId: true } })
+    : await prisma.event.findFirst({ where, select: { id: true, name: true, clientId: true, contactEmail: true, contractorBookings: true, groupId: true } });
   if (!record) { res.status(404).json({ error: 'Record not found.' }); return null; }
   return record;
 }
@@ -140,7 +141,7 @@ router.post('/:type/:id/send', requireCsrfHeader, asyncHandler(async (req, res, 
     threadId = thread.id;
   }
   const accountData = await prisma.accountData.findUnique({ where: { accountId } });
-  const businessInfo = accountData?.data?.businessInfo || {};
+  const businessInfo = await brandingForGroupId(accountId, record.groupId, accountData?.data?.businessInfo);
   const from = await resolveFromHeader({ accountId, fromName: businessInfo.name, localPart: 'hello' });
   const files = req.files || [];
   const tracking = { accountId, sentByUserId: req.session.userId, anyRecipient: true, cc, ...(threadId ? { threadId } : req.params.type === 'booking' ? { bookingId: record.id } : { eventId: record.id }),

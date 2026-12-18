@@ -10,6 +10,7 @@ import Pagination from '../components/ui/Pagination';
 import BookkeeperExportModal from '../components/BookkeeperExportModal';
 import { authorizeFinancialExport, createFinancialExpense, financialReceiptUrl, getFinancialReports, getFinancialSummary, listContractorPaymentRequests, listFinancialTransactions, reverseFinancialTransaction, reviewContractorPaymentRequest, updateContractorPayment, uploadFinancialReceipt } from '../lib/financials';
 import { exportFinancialReportCsv, exportFinancialReportPdf } from '../lib/financialReportExports';
+import { useAgencyBrandingResolver } from '../lib/useAgencyBranding';
 
 const inputClass = 'w-full min-h-11 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100';
 const categories = [
@@ -106,6 +107,7 @@ function PaymentRequestQueue({ data, loading, status, setStatus, search, setSear
 
 export default function FinancialsPage() {
   const { currentUser, can } = useAuth();
+  const brandingFor = useAgencyBrandingResolver(currentUser?.businessInfo, currentUser?.planTier === 'agency');
   const { showToast } = useToast();
   const { groups, selectedGroup } = useAgencyGroup();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -198,7 +200,7 @@ export default function FinancialsPage() {
   async function exportPdf() {
     if (!visibleReports) return;
     setExporting(true);
-    try { await authorizeFinancialExport(reportTab, 'pdf', { from, to, groupId }); await exportFinancialReportPdf({ tab: reportTab, reports: visibleReports, businessInfo: currentUser?.businessInfo, groupName: groups.find((group) => group.id === groupId)?.name, from, to }); }
+    try { await authorizeFinancialExport(reportTab, 'pdf', { from, to, groupId }); await exportFinancialReportPdf({ tab: reportTab, reports: visibleReports, businessInfo: brandingFor(groupId), groupName: groups.find((group) => group.id === groupId)?.name, from, to }); }
     catch { setError('The PDF could not be generated.'); }
     finally { setExporting(false); }
   }

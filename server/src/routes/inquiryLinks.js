@@ -8,6 +8,7 @@ import { requireAuth } from '../middleware/requireAuth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { attachMembership, effectivePermissions } from '../lib/membership.js';
 import { sendMail, resolveFromHeader, escapeHtml, buildActionEmailHtml } from '../lib/mailer.js';
+import { brandingForGroupId } from '../lib/groupBranding.js';
 import { hashToken, generateToken } from '../lib/resetToken.js';
 import { normalizeValidEmail } from '../lib/emailAddress.js';
 import { withSerializableTransaction } from '../lib/serializableTransaction.js';
@@ -47,9 +48,9 @@ function serializeForOwner(link) {
 // Shared by POST / (initial send) and POST /:id/regenerate (resend after a
 // lost/expired link) — only sent if a recipient email is on file, since an
 // inquiry link is often handed out mid-phone-call with no email on hand yet.
-async function emailInquiryLink({ accountId, recipientEmail, recipientName, inquiryUrl }) {
+async function emailInquiryLink({ accountId, groupId = null, recipientEmail, recipientName, inquiryUrl }) {
   const accountData = await prisma.accountData.findUnique({ where: { accountId } });
-  const businessInfo = accountData?.data?.businessInfo || {};
+  const businessInfo = await brandingForGroupId(accountId, groupId, accountData?.data?.businessInfo);
   const fromName = businessInfo.name || 'GigWorks';
   await sendMail({
     tracking: { accountId },
@@ -125,7 +126,7 @@ router.post('/', asyncHandler(async (req, res) => {
   let emailError = null;
   if (normalizedRecipientEmail) {
     try {
-      await emailInquiryLink({ accountId: req.membership.accountId, recipientEmail: normalizedRecipientEmail, recipientName, inquiryUrl });
+      await emailInquiryLink({ accountId: req.membership.accountId, groupId: linkGroupId, recipientEmail: normalizedRecipientEmail, recipientName, inquiryUrl });
       await prisma.inquiryLink.update({ where: { id: link.id }, data: { sentAt: new Date() } });
       emailSent = true;
     } catch (err) {
@@ -211,7 +212,7 @@ router.post('/:id/regenerate', asyncHandler(async (req, res) => {
   let emailError = null;
   if (link.recipientEmail) {
     try {
-      await emailInquiryLink({ accountId: req.membership.accountId, recipientEmail: link.recipientEmail, recipientName: link.recipientName, inquiryUrl });
+      await emailInquiryLink({ accountId: req.membership.accountId, groupId: link.groupId, recipientEmail: link.recipientEmail, recipientName: link.recipientName, inquiryUrl });
       await prisma.inquiryLink.update({ where: { id: link.id }, data: { sentAt: new Date() } });
       emailSent = true;
     } catch (err) {
@@ -419,7 +420,7 @@ publicInquiryLinksRouter.get('/:token', asyncHandler(async (req, res) => {
 
   const accountData = await prisma.accountData.findUnique({ where: { accountId: link.accountId } });
   res.json({
-    businessInfo: accountData?.data?.businessInfo || null,
+    businessInfo: link.groupId ? await brandingForGroupId(link.accountId, link.groupId, accountData?.data?.businessInfo) : (accountData?.data?.businessInfo || null),
     eventTypes: accountData?.data?.eventTypes || [],
   });
 }));

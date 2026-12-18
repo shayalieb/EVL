@@ -10,6 +10,7 @@ import { generateToken, hashToken } from '../lib/resetToken.js';
 import { normalizeValidEmail } from '../lib/emailAddress.js';
 import { buildActionEmailHtml, escapeHtml, resolveFromHeader, sendMail } from '../lib/mailer.js';
 import { normalizePrepFormSubmission } from '../lib/prepForms.js';
+import { brandingForGroupId } from '../lib/groupBranding.js';
 
 const router = Router();
 router.use(requireAuth, asyncHandler(attachMembership));
@@ -59,7 +60,7 @@ router.post('/:eventId/email', asyncHandler(async (req, res) => {
     link = await prisma.eventPrepFormLink.create({ data: { accountId: event.accountId, eventId: event.id, tokenHash: hashToken(token), publicToken: token } });
   }
   const accountData = await prisma.accountData.findUnique({ where: { accountId: event.accountId } });
-  const businessInfo = accountData?.data?.businessInfo || {};
+  const businessInfo = await brandingForGroupId(event.accountId, event.groupId, accountData?.data?.businessInfo);
   const bandName = businessInfo.name || 'the band';
   try {
     await sendMail({
@@ -94,7 +95,7 @@ async function publicContext(token) {
     prisma.accountData.findUnique({ where: { accountId: link.accountId } }),
   ]);
   if (!event || event.accountId !== link.accountId || event.deletedAt) return null;
-  return { link, event, businessInfo: accountData?.data?.businessInfo || {} };
+  return { link, event, businessInfo: await brandingForGroupId(link.accountId, event.groupId, accountData?.data?.businessInfo) };
 }
 
 publicPrepFormsRouter.get('/:token', asyncHandler(async (req, res) => {

@@ -3,6 +3,7 @@ import { prisma } from './prisma.js';
 import { normalizeValidEmail } from './emailAddress.js';
 import { escapeHtml, resolveFromHeader, buildActionEmailHtml, sendMail } from './mailer.js';
 import { statusBucket } from './inquiryStatusBucket.js';
+import { brandingForGroupId } from './groupBranding.js';
 
 class AssistantEmailDraftError extends Error {
   name = 'AssistantEmailDraftError';
@@ -156,7 +157,8 @@ export async function buildAssistantEmailDraft(accountId, type, input, db = pris
 
 export async function sendAssistantPricingEmail({ accountId, userId, bookingId, message }) {
   const accountData = await prisma.accountData.findUnique({ where: { accountId }, select: { data: true } });
-  const businessInfo = accountData?.data?.businessInfo || {};
+  const booking = bookingId ? await prisma.booking.findFirst({ where: { id: bookingId, accountId }, select: { groupId: true } }) : null;
+  const businessInfo = await brandingForGroupId(accountId, booking?.groupId, accountData?.data?.businessInfo);
   const from = await resolveFromHeader({ accountId, fromName: businessInfo.name, localPart: 'hello' });
   const body = textToHtml(message.body);
   try {

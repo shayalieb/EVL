@@ -10,6 +10,7 @@ import { normalizeValidEmail } from '../lib/emailAddress.js';
 import { generateToken, hashToken } from '../lib/resetToken.js';
 import { statusBucket } from '../lib/inquiryStatusBucket.js';
 import { hasContractorConfirmationButton, renderContractorConfirmationButton } from '../lib/contractorConfirmationButton.js';
+import { brandingForGroupId, groupIdForRecord } from '../lib/groupBranding.js';
 
 const router = Router();
 router.use(requireAuth, asyncHandler(attachMembership));
@@ -111,7 +112,7 @@ export async function sendContractorEmail({ accountId, userId, payload, expected
     if (template?.fromLocalPart) localPart = template.fromLocalPart;
     if (template?.fromDisplayName) effectiveFromName = template.fromDisplayName;
   }
-  const businessInfo = accountData?.data?.businessInfo || {};
+  const businessInfo = await brandingForGroupId(accountId, await groupIdForRecord(accountId, { eventId }), accountData?.data?.businessInfo);
   const fromAddress = await resolveFromHeader({ accountId, fromName: effectiveFromName, localPart });
   const headers = lastMessage?.resendMessageId
     ? { 'In-Reply-To': lastMessage.resendMessageId, References: lastMessage.resendMessageId }

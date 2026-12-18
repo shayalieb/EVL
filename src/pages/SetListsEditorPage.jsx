@@ -18,6 +18,7 @@ import SearchInput from '../components/ui/SearchInput';
 import { useContractorHydration } from '../lib/useContractorHydration';
 import { matchesSearch } from '../lib/search';
 import { setListRecipientGroups } from '../lib/setListRecipients';
+import { useAgencyBranding } from '../lib/useAgencyBranding';
 
 const inputClass = 'w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';
 
@@ -48,6 +49,7 @@ export default function SetListsEditorPage({ onClose } = {}) {
   const { contractors, setListLibrary, setListLibraryLoading } = useData();
   const { showToast } = useToast();
   const [event, setEvent] = useState(null);
+  const businessInfo = useAgencyBranding(event?.groupId, currentUser?.businessInfo, currentUser?.planTier === 'agency');
   const [askConfirm, confirmDialog] = useConfirm();
   const [eventLoading, setEventLoading] = useState(true);
   const [eventError, setEventError] = useState('');
@@ -281,7 +283,7 @@ export default function SetListsEditorPage({ onClose } = {}) {
   }
 
   async function handleExportPdf() {
-    await generateSetListPdf({ eventName: event?.name, eventDate: event?.eventDate, setLists, businessInfo: currentUser?.businessInfo });
+    await generateSetListPdf({ eventName: event?.name, eventDate: event?.eventDate, setLists, businessInfo });
   }
 
   function handleDone() {
@@ -300,13 +302,13 @@ export default function SetListsEditorPage({ onClose } = {}) {
         uploadedDraftDocuments.current.clear();
         setEvent(savedBeforeSend);
       }
-      const fromName = currentUser.businessInfo?.name || `${currentUser.firstName} ${currentUser.lastName}`;
+      const fromName = businessInfo?.name || `${currentUser.firstName} ${currentUser.lastName}`;
       // Scoped to just the active set list, not the whole book — same
       // reasoning as why Email is a per-set-list action while Download PDF
       // exports every set list at once.
       const { successCount, total } = await sendSetListEmail({
         eventId, eventName: event?.name, eventDate: event?.eventDate, setList: activeSetList,
-        recipientIds, contractors, subject, body, fromName, businessInfo: currentUser?.businessInfo,
+        recipientIds, contractors, subject, body, fromName, businessInfo,
       });
       if (successCount === total) {
         showToast(`Sent to ${successCount} band member${successCount === 1 ? '' : 's'}`);
@@ -339,7 +341,7 @@ export default function SetListsEditorPage({ onClose } = {}) {
   if (eventLoading) return <div className="p-6 text-sm text-slate-500">Loading…</div>;
   if (!event) return <div className="mx-auto max-w-xl p-6 text-center"><p className="font-semibold text-slate-700">Set Lists could not be opened</p><p className="mt-1 text-sm text-slate-500">{eventError}</p><Link to="/events" className="mt-4 inline-block text-sm font-semibold text-indigo-600 hover:underline">Back to Events</Link></div>;
 
-  const emailDraft = activeSetList ? renderSetListEmail(event.name, event.eventDate, activeSetList, currentUser?.businessInfo) : null;
+  const emailDraft = activeSetList ? renderSetListEmail(event.name, event.eventDate, activeSetList, businessInfo) : null;
   // Download PDF exports every set list in the book at once (unlike Email,
   // scoped to just the active one) — gated on any of them having a song,
   // not just the active tab.

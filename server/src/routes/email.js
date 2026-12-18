@@ -6,6 +6,7 @@ import { attachMembership } from '../lib/membership.js';
 import { resolveFromHeader, sendMail, buildActionEmailHtml, buildInlineImageAttachments, buildPdfAttachments } from '../lib/mailer.js';
 import { emailSendLimiter, requireEmailSendPermission } from '../lib/emailSendPolicy.js';
 import { normalizeValidEmail } from '../lib/emailAddress.js';
+import { brandingForGroupId, groupIdForRecord } from '../lib/groupBranding.js';
 
 const router = Router();
 router.use(requireAuth, asyncHandler(attachMembership));
@@ -39,7 +40,7 @@ router.post('/send', requireEmailSendPermission, emailSendLimiter, asyncHandler(
   let data, error;
   try {
     const accountData = await prisma.accountData.findUnique({ where: { accountId: req.membership.accountId } });
-    const businessInfo = accountData?.data?.businessInfo || {};
+    const businessInfo = await brandingForGroupId(req.membership.accountId, await groupIdForRecord(req.membership.accountId, { bookingId }), accountData?.data?.businessInfo);
     const from = await resolveFromHeader({ accountId: req.membership.accountId, fromName, localPart: 'hello' });
     // bodyHtml, not escapeHtml(body) — this is already-composed HTML from the
     // client (a proposal cover note, etc.), same trust boundary as every

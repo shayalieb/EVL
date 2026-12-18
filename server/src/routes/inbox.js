@@ -13,6 +13,7 @@ import { plainEmailHtml } from '../lib/inboxContent.js';
 import { getResendClient } from '../lib/resend.js';
 import { sanitizeNoteHtml, noteHtmlToText } from '../lib/richNote.js';
 import { sendClientText, MessagingError } from '../lib/clientMessaging.js';
+import { brandingForGroupId, groupIdForRecord } from '../lib/groupBranding.js';
 
 const router = Router();
 router.use(requireAuth, asyncHandler(attachMembership), requireEmailSendPermission);
@@ -132,7 +133,7 @@ router.post('/:id/reply', requireCsrfHeader, emailSendLimiter, asyncHandler(asyn
   const domain = await resolveReplyDomain(thread.accountId);
   if (!domain) return res.status(409).json({ error: 'Configure a receiving domain in Email Domain settings before replying from the inbox.' });
   const accountData = await prisma.accountData.findUnique({ where: { accountId: thread.accountId } });
-  const businessInfo = accountData?.data?.businessInfo || {};
+  const businessInfo = await brandingForGroupId(thread.accountId, await groupIdForRecord(thread.accountId, { bookingId: thread.bookingId, eventId: thread.eventId }), accountData?.data?.businessInfo);
   const from = await resolveFromHeader({ accountId: thread.accountId, fromName: businessInfo.name, localPart: 'hello' });
   const files = req.files || [];
   const htmlBody = richHtml || plainEmailHtml(body);

@@ -9,6 +9,7 @@ import { createWithPreservedId } from '../lib/idPreservingCreate.js';
 import { paginationFromRequest, paginatedResponse, listPageFromRequest, listPageResponse } from '../lib/pagination.js';
 import { hashToken, generateToken } from '../lib/resetToken.js';
 import { sendMail, resolveFromHeader, escapeHtml, buildActionEmailHtml } from '../lib/mailer.js';
+import { brandingForGroupId } from '../lib/groupBranding.js';
 import { normalizeValidEmail } from '../lib/emailAddress.js';
 
 const router = Router();
@@ -179,7 +180,7 @@ router.post('/bulk-email', bulkEmailLimiter, asyncHandler(async (req, res) => {
   if (!effectivePermissions(req.membership).manageContractors) {
     return res.status(403).json({ error: 'Not authorized.' });
   }
-  const { contractorIds, subject, body, fromName } = req.body || {};
+  const { contractorIds, subject, body, fromName, groupId } = req.body || {};
   if (!Array.isArray(contractorIds) || !contractorIds.length) {
     return res.status(400).json({ error: 'Select at least one contractor.' });
   }
@@ -199,7 +200,7 @@ router.post('/bulk-email', bulkEmailLimiter, asyncHandler(async (req, res) => {
   let from, html;
   try {
     const accountData = await prisma.accountData.findUnique({ where: { accountId: req.membership.accountId } });
-    const businessInfo = accountData?.data?.businessInfo || {};
+    const businessInfo = await brandingForGroupId(req.membership.accountId, typeof groupId === 'string' ? groupId : null, accountData?.data?.businessInfo);
     from = await resolveFromHeader({ accountId: req.membership.accountId, fromName, localPart: 'hello' });
     html = buildActionEmailHtml({ businessInfo, bodyHtml: body });
   } catch {
