@@ -10,6 +10,7 @@ import {
   applyStagePlotLibraryItem, proposeStagePlotAiItems, confirmStagePlotAiItems,
 } from '../lib/stagePlots';
 import { generateStagePlotPdf } from '../lib/stagePlotPdf';
+import { generateTechPackPdf } from '../lib/stagePlotTechPack';
 import { getThreadSummaries } from '../lib/email/threads';
 import StagePlotPageEditor from '../components/StagePlotPageEditor';
 import StagePlotChannelList from '../components/StagePlotChannelList';
@@ -283,7 +284,9 @@ export default function StagePlotEditorPage({ onClose } = {}) {
       if (!latestPlot) return;
       const shareState = await getStagePlotShare(eventId).catch(() => null);
       const revisionLabel = shareState?.share?.publishedRevisionNumber ? `Revision ${shareState.share.publishedRevisionNumber}${shareState.hasUnpublishedChanges ? ' — Draft changes not published' : ''}` : 'Draft — not published';
-      await generateStagePlotPdf({ eventId, eventName: event?.name, event, stagePlot: { ...latestPlot, revisionLabel }, businessInfo, mode });
+      const options = { eventId, eventName: event?.name, event, stagePlot: { ...latestPlot, revisionLabel }, businessInfo, mode };
+      if (mode === 'techpack') await generateTechPackPdf(options);
+      else await generateStagePlotPdf(options);
     } catch (err) {
       showToast(err.message || 'Could not export the stage plot', 'error');
     } finally {
@@ -504,6 +507,7 @@ export default function StagePlotEditorPage({ onClose } = {}) {
             <HeaderMenuItem onClick={openSaveToLibrary} testId="stageplot-save-to-library-button">Save to library</HeaderMenuItem>
           </HeaderMenu>
           <HeaderMenu label={exporting ? 'Exporting…' : 'Download'} testId="stageplot-download-menu" disabled={exporting}>
+            <HeaderMenuItem onClick={() => handleExportPdf('techpack')} testId="stageplot-export-techpack-button">Tech pack (to-scale plot, lists, truss)</HeaderMenuItem>
             <HeaderMenuItem onClick={() => handleExportPdf('combined')} testId="stageplot-export-pdf-button">Rider as one PDF</HeaderMenuItem>
             <HeaderMenuItem onClick={() => handleExportPdf('separate')} testId="stageplot-export-separate-pdfs-button">Rider as separate PDFs</HeaderMenuItem>
             <HeaderMenuItem onClick={() => handleExportImage('png')} testId="stageplot-export-png-button">This page as PNG</HeaderMenuItem>

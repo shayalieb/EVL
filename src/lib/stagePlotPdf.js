@@ -39,6 +39,18 @@ function technicalDetails(channel) {
   return getStagePlotTechnicalDetailLines(channel).map(({ heading, value }) => `${heading}: ${value}`).join('\n');
 }
 
+// The cover rows shared by the rider and the tech pack: when, where and who to call. Empty rows are dropped.
+export function eventDetailRows({ event, stagePlot, businessInfo }) {
+  const venue = event?.venue || {};
+  return [
+    ['Date', formatEventDate(event?.eventDate)], ['Performance', [formatEventTime(event?.startTime), formatEventTime(event?.endTime)].filter(Boolean).join(' – ')], ['Venue', venue.name],
+    ['Address', [venue.address1, venue.address2, venue.city, venue.state, venue.zip].filter(Boolean).join(', ')], ['Load-in', venue.loadInInfo],
+    ['Venue production contact', [venue.contactName, venue.contactPhone, venue.contactEmail].filter(Boolean).join(' · ')], ['Day-of contact', [event?.contactPhone, event?.contactEmail].filter(Boolean).join(' · ')], ['Artist contact', [businessInfo?.name, businessInfo?.phone, businessInfo?.email].filter(Boolean).join(' · ')],
+    ['Confirmed with venue', advancingSummary(stagePlot.advancing)],
+    ['Hospitality', stagePlot.riderNotes?.hospitality], ['Rider notes', stagePlot.riderNotes?.general],
+  ].filter(([, value]) => value);
+}
+
 // jsPDF pulls in html2canvas/DOMPurify (~450KB) even though we only use its
 // plain drawing API — lazy-load it so that weight isn't in the main bundle.
 // `include` lets a caller (the Stage Plot email composer) build a PDF with
@@ -66,14 +78,7 @@ async function buildStagePlotDoc({ eventId, eventName, event, stagePlot, busines
     y = drawHeaderRule(doc, { layout, accentRgb, marginX, pageWidth, y });
     doc.setFontSize(18); doc.setTextColor(30); doc.text('Technical Production Package', marginX, y); y += 8;
     doc.setFontSize(12); doc.text(`${eventName || event?.name || 'Event'}${stagePlot.revisionLabel ? ` · ${stagePlot.revisionLabel}` : ''}`, marginX, y); y += 8;
-    const venue = event?.venue || {};
-    const details = [
-      ['Date', formatEventDate(event?.eventDate)], ['Performance', [formatEventTime(event?.startTime), formatEventTime(event?.endTime)].filter(Boolean).join(' – ')], ['Venue', venue.name],
-      ['Address', [venue.address1, venue.address2, venue.city, venue.state, venue.zip].filter(Boolean).join(', ')], ['Load-in', venue.loadInInfo],
-      ['Venue production contact', [venue.contactName, venue.contactPhone, venue.contactEmail].filter(Boolean).join(' · ')], ['Day-of contact', [event?.contactPhone, event?.contactEmail].filter(Boolean).join(' · ')], ['Artist contact', [businessInfo?.name, businessInfo?.phone, businessInfo?.email].filter(Boolean).join(' · ')],
-      ['Confirmed with venue', advancingSummary(stagePlot.advancing)],
-      ['Hospitality', stagePlot.riderNotes?.hospitality], ['Rider notes', stagePlot.riderNotes?.general],
-    ].filter(([, value]) => value);
+    const details = eventDetailRows({ event, stagePlot, businessInfo });
     autoTable(doc, { startY: y, margin: { left: marginX }, body: details, ...tableStyle });
     const schedule = (event?.schedule || []).filter((item) => item.time || item.name || item.details);
     if (schedule.length) autoTable(doc, { startY: doc.lastAutoTable.finalY + 8, margin: { left: marginX }, head: [['Time', 'Schedule', 'Details']], body: schedule.map((item) => [formatEventTime(item.time), item.name || '', item.details || '']), ...tableStyle });

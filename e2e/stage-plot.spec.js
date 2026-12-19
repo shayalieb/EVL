@@ -375,6 +375,16 @@ test.describe('advancing and monitor mixes', () => {
 });
 
 test.describe('rider export', () => {
+  test('the tech pack downloads with a to-scale plot and lists', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page, 'Tech Pack Gig');
+    await openEditor(page, eventId);
+    await placeVocalMic(page);
+    const download = page.waitForEvent('download', { timeout: 30_000 });
+    await menuItem(page, 'stageplot-download-menu', 'stageplot-export-techpack-button');
+    expect((await download).suggestedFilename()).toMatch(/Tech-Pack-Gig.*-Tech-Pack\.pdf$/);
+  });
+
   test('the rider downloads as one PDF or as separate PDFs, with monitor mixes', async ({ page }) => {
     await signIn(page);
     const eventId = await createEvent(page, 'Rider Gig');

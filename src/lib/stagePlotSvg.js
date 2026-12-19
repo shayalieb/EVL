@@ -146,8 +146,11 @@ export function buildStagePlotSvg(scene, { icons = {}, elementNumbers = {}, titl
     const label = element.label || icon?.label || element.iconId || '';
     const rotation = element.rotation || 0;
     const labelY = linear ? LINEAR_HEIGHT / 2 + 12 : height / 2 + 12;
-    const reach = Math.hypot(width, height) / 2 + 24;
-    grow(element.x - reach, element.y - reach, element.x + reach, element.y + reach);
+    // Reserve the turned footprint (not a circle round it), so one long item does not shrink the whole drawing.
+    const turn = (rotation * Math.PI) / 180;
+    const reachX = (Math.abs(width * Math.cos(turn)) + Math.abs(height * Math.sin(turn))) / 2 + 48;
+    const reachY = (Math.abs(width * Math.sin(turn)) + Math.abs(height * Math.cos(turn))) / 2 + 24;
+    grow(element.x - reachX, element.y - reachY, element.x + reachX, element.y + reachY);
     const body = isPlanStructure(element) ? structureSvg(element, pxPerFoot(scene)) : linear
       ? `<rect x="${num(-width / 2)}" y="${num(-height / 2)}" width="${num(width)}" height="${num(height)}" fill="#e2e8f0" stroke="#475569" stroke-width="1.5" rx="2"/>`
       : icon?.svg ? embedIcon(stagePlotPlanIcon(icon, element.iconId), width, height) : `<rect x="-20" y="-20" width="40" height="40" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2" rx="4"/>`;
