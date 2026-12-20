@@ -67,3 +67,25 @@ settings, indexes, Redis, or regional placement.
   database record.
 - Send SIGTERM during traffic: the process must stop accepting new requests,
   finish active requests, close Redis/PostgreSQL, and exit within ten seconds.
+
+## A day in the life, with shared accounts
+
+`npm run test:day` (in `server/`) creates many separate accounts in a disposable database and replays a working day
+for each through the real API: clients, bookings, contracts signed by both sides, events, contractor and client
+payments, reminders, Settings and reports. A few accounts are shared by three people who act on the same records
+at the same moment: signing one contract, recording one payment, adding to one booking's notes and saving
+Settings together. Afterwards it checks that no money was counted twice, no event was made twice and no edit was
+lost. It exits non-zero on any failed check or server error and writes a JSON report.
+
+```sh
+createdb evl_load_test && (cd server && DATABASE_URL=postgresql://localhost/evl_load_test npx prisma migrate deploy)
+# Start the API with email, payment, AI and storage keys blanked, then:
+DATABASE_URL=postgresql://localhost/evl_load_test LOAD_TEST_BASE_URL=http://127.0.0.1:4150 \
+DAY_ACCOUNTS=300 DAY_SHARED=30 DAY_RAMP_MS=0 npm run test:day
+```
+
+It refuses a database whose name lacks `test`, `load`, `staging`, `scratch` or `bleed`, and a remote server unless
+`LOAD_TEST_ALLOW_REMOTE=true`. Public signup is switched off in the app, so owners and team members are created
+directly in the database; the signup form itself is not exercised.
+
+`e2e/slow-network.spec.js` covers the typing screens on a slow or dropped connection.

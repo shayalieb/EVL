@@ -12,6 +12,7 @@
     "test": "node --test",
     "test:integration": "node --test --test-concurrency=1 integration-tests/*.integration.js",
     "test:load": "node scripts/loadTest.js",
+    "test:day": "node scripts/dayInTheLife.js",
     "test:smoke": "node scripts/smokeTest.js",
     "audit:prod": "npm audit --omit=dev --audit-level=high",
     "start": "prisma migrate deploy && node src/index.js",
