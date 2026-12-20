@@ -2834,7 +2834,7 @@ export default function BookingFormPage() {
                         {proposalTemplates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                       </select>
                     )}
-                    {savingProposalTemplateAs ? (
+                    {(can('manageEmailTemplates') || can('manageSettings')) && (savingProposalTemplateAs ? (
                       <div className="flex items-center gap-1">
                         <input
                           autoFocus
@@ -2858,7 +2858,7 @@ export default function BookingFormPage() {
                       >
                         Save as Template
                       </button>
-                    )}
+                    ))}
                   </div>
                   <SectionsEditor
                     sections={form.proposal.sections || []}
@@ -3147,7 +3147,7 @@ export default function BookingFormPage() {
                       {contractTemplates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                     </select>
                   )}
-                  {savingContractTemplateAs ? (
+                  {(can('manageEmailTemplates') || can('manageSettings')) && (savingContractTemplateAs ? (
                     <div className="flex items-center gap-1">
                       <input
                         autoFocus
@@ -3171,7 +3171,7 @@ export default function BookingFormPage() {
                     >
                       Save as Template
                     </button>
-                  )}
+                  ))}
                 </div>
                 <SectionsEditor sections={contractSections} onChange={(next) => { setContractDirty(true); setContractSections(next); }} />
               </CollapsibleSection>

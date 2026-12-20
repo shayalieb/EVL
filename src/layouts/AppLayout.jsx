@@ -49,7 +49,7 @@ const NAV_GROUPS = [
 ];
 
 export default function AppLayout() {
-  const { currentUser, logout, sizeWarning, can } = useAuth();
+  const { currentUser, logout, sizeWarning, saveError, dismissSaveError, can } = useAuth();
   const { groups: agencyGroups, isAgency, loading: groupsLoading, selectedGroupId, selectedGroup, setSelectedGroupId, pathFor } = useAgencyGroup();
   const [sizeWarningDismissed, setSizeWarningDismissed] = useState(false);
   const [designPartnerNoticeDismissed, setDesignPartnerNoticeDismissed] = useState(false);
@@ -480,6 +480,12 @@ export default function AppLayout() {
         </nav>
 
         <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 p-4 sm:p-6 overflow-y-auto">
+          {saveError && (
+            <div role="alert" data-testid="account-save-error-banner" className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+              <span>That change was not saved. {saveError}</span>
+              <button type="button" onClick={dismissSaveError} className="shrink-0 text-red-600 hover:text-red-800 font-semibold" aria-label="Dismiss">✕</button>
+            </div>
+          )}
           {sizeWarning && !sizeWarningDismissed && (
             <div data-testid="account-size-warning-banner" className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
               <span>{sizeWarning.message}</span>

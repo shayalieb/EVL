@@ -157,10 +157,8 @@ export default function TemplatesTab() {
     proposalTemplates, addProposalTemplate, updateProposalTemplate, removeProposalTemplate,
     contractTemplates, addContractTemplate, updateContractTemplate, removeContractTemplate,
   } = useData();
-  // Proposal/contract templates feed the same composers BookingFormPage.jsx
-  // gates on manageBookings, not manageEmailTemplates (that's specifically
-  // for contractor-outreach email content, a different capability).
-  const canEdit = can('manageBookings');
+  // The same rule the server applies to saving them (server/src/routes/accountData.js).
+  const canEdit = can('manageEmailTemplates') || can('manageSettings');
   const [expandedProposalId, setExpandedProposalId] = useState(null);
   const [expandedContractId, setExpandedContractId] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null); // { kind: 'proposal' | 'contract', template }
@@ -173,7 +171,7 @@ export default function TemplatesTab() {
   // mechanism is retired. Only runs if there's actual content to carry over
   // and no named templates exist yet — never overwrites/duplicates.
   useEffect(() => {
-    if (migratedRef.current || !currentUser) return;
+    if (migratedRef.current || !currentUser || !canEdit) return;
     migratedRef.current = true;
     if (contractTemplates.length === 0 && currentUser.contractTemplate?.sections?.length > 0) {
       addContractTemplate({

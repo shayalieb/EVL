@@ -184,6 +184,7 @@ export function AuthProvider({ children }) {
   // dismissible banner (AppLayout) rather than a toast, since it'd otherwise
   // refire on every autosave once an account crosses the threshold.
   const [sizeWarning, setSizeWarning] = useState(null);
+  const [saveError, setSaveError] = useState(null);
 
   const hydrate = useCallback(async (user) => {
     let blob;
@@ -481,6 +482,7 @@ export function AuthProvider({ children }) {
       });
       versionRef.current = res.version;
       setSizeWarning(res.sizeWarning || null);
+      setSaveError(null);
     } catch (err) {
       if (err.status === 409 && attempt < 3) {
         const fresh = { ...(err.body?.data || {}), ...safePatch };
@@ -490,6 +492,10 @@ export function AuthProvider({ children }) {
         return;
       }
       console.error('Failed to save account data', err);
+      setSaveError(err.message);
+      // Put back what is really stored, so the screen never shows a change that was not kept.
+      const stored = await apiFetch('/account-data').catch(() => null);
+      if (stored?.data) { versionRef.current = stored.version; setLocalBlob(stored.data); }
     }
   }, []);
 
@@ -605,6 +611,8 @@ export function AuthProvider({ children }) {
     resetPassword,
     completeAgreementSigning,
     sizeWarning,
+    saveError,
+    dismissSaveError: () => setSaveError(null),
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -302,3 +302,13 @@ test('a view-only member is not offered buttons that would be refused', async ({
   await expect(page.getByText('Create your first follow-up reminder').or(page.getByRole('table'))).toBeVisible();
   await expect(page.getByRole('button', { name: '+ Add Reminder' })).toHaveCount(0);
 });
+
+test('templates are editable by whoever the server lets save them', async ({ page }) => {
+  await createMember({ manageBookings: true, manageEmailTemplates: false, manageSettings: false });
+  await signIn(page, MEMBER.email, MEMBER.password);
+  await page.goto('/settings?tab=templates');
+  await expect(page.getByRole('button', { name: '+ New Template' }).first()).toBeDisabled();
+  await prisma.membership.updateMany({ where: { user: { email: MEMBER.email } }, data: { permissions: { manageEmailTemplates: true } } });
+  await page.reload();
+  await expect(page.getByRole('button', { name: '+ New Template' }).first()).toBeEnabled();
+});

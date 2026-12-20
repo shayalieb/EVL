@@ -251,3 +251,25 @@ test('a view-only member can read but not add reminders or contact notes', async
   assert.equal((await call('/api/email/threads/log', { cookie: viewer, method: 'POST', json: { eventId: 'e', contractorId: 'c', note: 'n' } })).status, 403);
   assert.equal((await call('/api/reminders', { cookie: helper, method: 'POST', json: reminder })).status, 201);
 });
+
+test('shared settings can be added to by the work that needs it, and no further', async () => {
+  const { account } = await identity({ email: 'owner@example.com' });
+  const stored = { businessInfo: { name: 'Co' }, eventTypes: ['Wedding'], inquiryStatuses: [{ id: 'p', label: 'Pending' }], contractorTypes: ['DJ'], proposalTemplates: [], emailTemplates: [] };
+  await prisma.accountData.create({ data: { accountId: account.id, data: stored } });
+  const events = await member(account, 'events@example.com', { ...emptyPermissions(), manageEvents: true });
+  const booker = await member(account, 'booker@example.com', { ...emptyPermissions(), manageBookings: true });
+  const writer = await member(account, 'writer@example.com', { ...emptyPermissions(), manageEmailTemplates: true });
+  const save = async (cookie, patch) => {
+    const row = await prisma.accountData.findUniqueOrThrow({ where: { accountId: account.id } });
+    return (await call('/api/account-data', { cookie, method: 'PUT', json: { data: { ...row.data, ...patch(row.data) }, version: row.version } })).status;
+  };
+  assert.equal(await save(events, (d) => ({ inquiryStatuses: [...d.inquiryStatuses, { id: 'a', label: 'Added' }] })), 200);
+  assert.equal(await save(booker, (d) => ({ eventTypes: [...d.eventTypes, 'Gala'] })), 200);
+  assert.equal(await save(events, () => ({ inquiryStatuses: [] })), 403, 'removing is a settings change');
+  assert.equal(await save(booker, () => ({ eventTypes: ['Renamed', 'Gala'] })), 403, 'so is renaming');
+  assert.equal(await save(booker, (d) => ({ contractorTypes: [...d.contractorTypes, 'Band'] })), 403);
+  assert.equal(await save(booker, () => ({ proposalTemplates: [{ id: 't' }] })), 403);
+  assert.equal(await save(booker, () => ({ businessInfo: { name: 'Mine' } })), 403);
+  assert.equal(await save(writer, () => ({ proposalTemplates: [{ id: 't' }] })), 200);
+  assert.equal(await save(writer, (d) => ({ eventTypes: [...d.eventTypes, 'x'] })), 403);
+});

@@ -26,6 +26,26 @@ function sizeWarningFor(data) {
   };
 }
 
+const TEMPLATE_KEYS = new Set(['emailTemplates', 'proposalTemplates', 'contractTemplates']);
+// Pick-lists that grow during ordinary work: a new event type typed on a booking, the "Added" status a
+// contractor gets on an event, a new contractor category. Whoever does that work may add to the list;
+// renaming and removing entries stays with the settings permission.
+const APPENDABLE_BY = {
+  eventTypes: ['manageBookings', 'manageEvents'],
+  inquiryStatuses: ['manageEvents'],
+  contractorTypes: ['manageContractors'],
+};
+
+function onlyAppends(previous, next) {
+  const before = previous || [];
+  return Array.isArray(next) && next.length >= before.length && before.every((item, index) => isDeepStrictEqual(item, next[index]));
+}
+
+function mayChange(permissions, key, previous, next) {
+  if (TEMPLATE_KEYS.has(key)) return permissions.manageEmailTemplates;
+  return !!APPENDABLE_BY[key]?.some((permission) => permissions[permission]) && onlyAppends(previous, next);
+}
+
 router.get('/', asyncHandler(async (req, res) => {
   const row = await prisma.accountData.findUnique({ where: { accountId: req.membership.accountId } });
   res.json({ data: row?.data ?? null, version: row?.version ?? null, sizeWarning: sizeWarningFor(row?.data) });
@@ -35,12 +55,11 @@ router.get('/', asyncHandler(async (req, res) => {
 // account with no row yet). Updates are conditioned on it so two team
 // members saving near-simultaneously can't silently clobber one another —
 // see AccountData.version's doc comment in schema.prisma.
-// This blob holds both Settings' (businessInfo, status pipelines, etc.) and
-// Email Templates' content undifferentiated, so either permission is
-// accepted — a member with neither can't write any of it.
+// This blob holds Settings (business info, status pipelines and so on) and templates undifferentiated.
+// The settings permission may change all of it; everyone else only the parts their own work touches.
 router.put('/', asyncHandler(async (req, res) => {
   const permissions = effectivePermissions(req.membership);
-  if (!permissions.manageSettings && !permissions.manageEmailTemplates) {
+  if (!permissions.manageSettings && !permissions.manageEmailTemplates && !Object.values(APPENDABLE_BY).flat().some((permission) => permissions[permission])) {
     return res.status(403).json({ error: 'Not authorized.' });
   }
   const { data, version } = req.body || {};
@@ -48,14 +67,12 @@ router.put('/', asyncHandler(async (req, res) => {
     return res.status(400).json({ error: 'data is required.' });
   }
 
-  // Template editors submit the full cached blob, but may only change
-  // template fields. Validate against the stored snapshot before writing.
+  // Clients submit the full cached blob, so what actually changed is worked out against what is stored.
   if (!permissions.manageSettings) {
     const existing = await prisma.accountData.findUnique({ where: { accountId: req.membership.accountId } });
-    const allowed = new Set(['emailTemplates', 'proposalTemplates', 'contractTemplates']);
     const previous = existing?.data || {};
     const keys = new Set([...Object.keys(previous), ...Object.keys(data)]);
-    if ([...keys].some((key) => !allowed.has(key) && !isDeepStrictEqual(previous[key], data[key]))) {
+    if ([...keys].some((key) => !isDeepStrictEqual(previous[key], data[key]) && !mayChange(permissions, key, previous[key], data[key]))) {
       return res.status(403).json({ error: 'Settings changes require settings permission.' });
     }
   }

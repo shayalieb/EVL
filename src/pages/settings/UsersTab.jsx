@@ -18,7 +18,7 @@ const PERMISSION_FIELDS = [
   { key: 'manageVenues', label: 'Manage Venues' },
   { key: 'manageBookings', label: 'Manage Bookings' },
   { key: 'manageEvents', label: 'Manage Events' },
-  { key: 'manageEmailTemplates', label: 'Manage Email Templates' },
+  { key: 'manageEmailTemplates', label: 'Manage Email, Proposal & Contract Templates' },
   { key: 'manageOfferings', label: 'Manage Offerings' },
   { key: 'manageSettings', label: 'Manage Business Info & Custom Fields' },
   { key: 'viewFinancials', label: 'View Financials' },
