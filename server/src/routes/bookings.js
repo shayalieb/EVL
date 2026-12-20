@@ -4,7 +4,7 @@ import { viewGuard } from '../lib/viewAccess.js';
 import { prisma } from '../lib/prisma.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
-import { attachMembership, effectivePermissions } from '../lib/membership.js';
+import { RECORD_PAYMENT_MESSAGE, attachMembership, effectivePermissions } from '../lib/membership.js';
 import { createWithPreservedId } from '../lib/idPreservingCreate.js';
 import { unreadByRecord } from '../lib/inboxNotify.js';
 import { paginationFromRequest, paginatedResponse, listPageFromRequest, listPageResponse } from '../lib/pagination.js';
@@ -218,6 +218,7 @@ router.post('/', asyncHandler(async (req, res) => {
   // passes raw historical records straight through to this route.
   if (data.venue === undefined) data.venue = {};
   if (data.schedule === undefined) data.schedule = [];
+  if (data.depositPaid && !effectivePermissions(req.membership).recordFinancialTransactions) return res.status(403).json({ error: RECORD_PAYMENT_MESSAGE });
   if (data.activityLog === undefined) data.activityLog = [];
   if (data.history === undefined) data.history = [];
 
@@ -245,6 +246,9 @@ router.patch('/:id', asyncHandler(async (req, res) => {
   if (data.groupId && !await prisma.agencyGroup.findFirst({ where: { id: data.groupId, accountId: req.membership.accountId, active: true } })) return res.status(400).json({ error: 'Invalid managed group.' });
   { const referenceError = await clientReferenceError(req.membership.accountId, data.clientId, existing.clientId); if (referenceError) return res.status(400).json({ error: referenceError }); }
   if (data.groupId === '') data.groupId = null;
+  if (data.depositPaid !== undefined && !!data.depositPaid !== !!existing.depositPaid && !effectivePermissions(req.membership).recordFinancialTransactions) {
+    return res.status(403).json({ error: RECORD_PAYMENT_MESSAGE });
+  }
 
   // A caller that says which version it edited is refused if the booking has changed since.
   const expected = req.body?.expectedUpdatedAt;

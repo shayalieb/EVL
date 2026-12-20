@@ -294,3 +294,11 @@ test('saving your profile changes your own name, not the account\'s', async ({ p
     await prisma.accountData.update({ where: { accountId }, data: { data: row.data } });
   }
 });
+
+test('a view-only member is not offered buttons that would be refused', async ({ page }) => {
+  await createMember({ manageContractors: false, manageClients: false, manageVenues: false, manageBookings: false, manageEvents: false, manageEmailTemplates: false, manageOfferings: false, manageSettings: false, recordFinancialTransactions: false, viewFinancials: false, exportFinancialReports: false, closeOutGigs: false });
+  await signIn(page, MEMBER.email, MEMBER.password);
+  await page.goto('/reminders');
+  await expect(page.getByText('Create your first follow-up reminder').or(page.getByRole('table'))).toBeVisible();
+  await expect(page.getByRole('button', { name: '+ Add Reminder' })).toHaveCount(0);
+});

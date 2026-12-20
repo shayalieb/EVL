@@ -2117,6 +2117,7 @@ export default function EventFormPage() {
                       {entries.map(({ booking: bk, index: i }) => (
                         <ContractorPickerRow
                           key={bk.contractorId}
+                          canRecordPayment={can('recordFinancialTransactions')}
                           booking={bk}
                           eventName={form.name}
                           eventDate={form.eventDate}
@@ -2574,7 +2575,7 @@ export default function EventFormPage() {
                             ? `due in ${depositInfo.daysUntilDue} day${depositInfo.daysUntilDue === 1 ? '' : 's'} (${formatEventDate(depositInfo.dueDate)})`
                             : 'due'}
                         </span>
-                        {!depositInfo.paid && (
+                        {!depositInfo.paid && can('recordFinancialTransactions') && (
                           <button
                             type="button"
                             onClick={handleMarkDepositPaid}

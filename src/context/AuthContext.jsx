@@ -527,6 +527,13 @@ export function AuthProvider({ children }) {
     return !!serverUser.permissions?.[key];
   }, [serverUser]);
 
+  // Mirrors canContribute on the server: someone who can only look cannot write reminders.
+  const canContribute = useCallback(() => {
+    if (!serverUser) return false;
+    if (serverUser.role === 'owner' || serverUser.role === 'admin') return true;
+    return Object.entries(serverUser.permissions || {}).some(([key, on]) => on && (key.startsWith('manage') || key === 'recordFinancialTransactions' || key === 'closeOutGigs'));
+  }, [serverUser]);
+
   const changePassword = useCallback(async ({ currentPassword, newPassword }) => {
     if (!serverUser) return { ok: false, error: 'Not signed in.' };
     try {
@@ -592,6 +599,7 @@ export function AuthProvider({ children }) {
     logout,
     updateCurrentUser,
     updateProfile,
+    canContribute,
     changePassword,
     requestPasswordReset,
     resetPassword,

@@ -4,7 +4,7 @@ import { viewGuard } from '../lib/viewAccess.js';
 import { prisma } from '../lib/prisma.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
-import { attachMembership, effectivePermissions } from '../lib/membership.js';
+import { RECORD_PAYMENT_MESSAGE, attachMembership, effectivePermissions } from '../lib/membership.js';
 import { createWithPreservedId } from '../lib/idPreservingCreate.js';
 import { unreadByRecord } from '../lib/inboxNotify.js';
 import { paginationFromRequest, paginatedResponse, listPageFromRequest, listPageResponse } from '../lib/pagination.js';
@@ -288,10 +288,22 @@ router.post('/', asyncHandler(async (req, res) => {
   if (data.history === undefined) data.history = [];
   if (data.setLists === undefined) data.setLists = [];
   data.noOutsideContractorsNeeded = await normalizeStaffingFlag(data.accountId, data.noOutsideContractorsNeeded, data.contractorBookings);
+  if (!effectivePermissions(req.membership).recordFinancialTransactions && changesContractorPayments(data.contractorBookings, [])) {
+    return res.status(403).json({ error: RECORD_PAYMENT_MESSAGE });
+  }
 
   const event = await createWithPreservedId(prisma.event, data, req.membership.accountId);
   res.status(201).json({ event: serializeEvent(event) });
 }));
+
+// Assignments have no id of their own; the contractor identifies them (as in financials.js).
+const assignmentKey = (booking) => booking.id || booking.contractorId;
+const paidAmountOf = (booking) => (booking?.paymentStatus === 'paid' ? Number(booking.paidAmount) || 0 : 0);
+// Saving an event sends every contractor back, so only a change in what has been paid counts as recording money.
+function changesContractorPayments(next, current) {
+  const before = new Map((current || []).map((booking) => [assignmentKey(booking), booking]));
+  return (next || []).some((booking) => dollarsToCents(paidAmountOf(booking)) !== dollarsToCents(paidAmountOf(before.get(assignmentKey(booking)))));
+}
 
 const STALE_EVENT = 'This event was updated by someone else. Reload it before saving.';
 
@@ -330,22 +342,24 @@ router.patch('/:id', asyncHandler(async (req, res) => {
     data.noOutsideContractorsNeeded = await normalizeStaffingFlag(existing.accountId, effectiveNoOutsideStaffing, effectiveBookings);
   }
 
+  if (data.contractorBookings !== undefined && !effectivePermissions(req.membership).recordFinancialTransactions && changesContractorPayments(data.contractorBookings, existing.contractorBookings)) {
+    return res.status(403).json({ error: RECORD_PAYMENT_MESSAGE });
+  }
+
   const event = await prisma.$transaction(async (tx) => {
     // Only write over the version that was just read, so two saves at once cannot both post the same payment.
     const { count } = await tx.event.updateMany({ where: { id: existing.id, updatedAt: existing.updatedAt }, data });
     if (!count) return null;
     const saved = await tx.event.findUnique({ where: { id: existing.id } });
     if (data.contractorBookings !== undefined) {
-      // Assignments have no id of their own; the contractor identifies them (as in financials.js).
-      const assignmentKey = (booking) => booking.id || booking.contractorId;
       const previousById = new Map((existing.contractorBookings || []).map((booking) => [assignmentKey(booking), booking]));
       const contractorIds = [...new Set((data.contractorBookings || []).map((booking) => booking.contractorId).filter(Boolean))];
       const contractors = contractorIds.length ? await tx.contractor.findMany({ where: { accountId: existing.accountId, id: { in: contractorIds } }, select: { id: true, firstName: true, lastName: true } }) : [];
       const contractorById = new Map(contractors.map((contractor) => [contractor.id, contractor]));
       for (const booking of data.contractorBookings || []) {
         const previous = previousById.get(assignmentKey(booking));
-        const oldPaid = previous?.paymentStatus === 'paid' ? Number(previous.paidAmount) || 0 : 0;
-        const newPaid = booking.paymentStatus === 'paid' ? Number(booking.paidAmount) || 0 : 0;
+        const oldPaid = paidAmountOf(previous);
+        const newPaid = paidAmountOf(booking);
         const deltaCents = dollarsToCents(newPaid) - dollarsToCents(oldPaid);
         if (deltaCents === 0) continue;
         const postingDate = booking.paidAt ? new Date(`${booking.paidAt}T12:00:00.000Z`) : new Date();

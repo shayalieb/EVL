@@ -3622,7 +3622,7 @@ export default function BookingFormPage() {
                   </div>
                   <div className="flex items-end pb-2.5">
                     <label className="flex items-center gap-1.5 text-sm text-slate-600">
-                      <input type="checkbox" checked={form.depositPaid} onChange={(e) => update('depositPaid', e.target.checked)} data-testid="booking-form-deposit-paid-checkbox" />
+                      <input type="checkbox" checked={form.depositPaid} disabled={!can('recordFinancialTransactions')} title={can('recordFinancialTransactions') ? undefined : 'Needs the Record Financial Transactions permission'} onChange={(e) => update('depositPaid', e.target.checked)} data-testid="booking-form-deposit-paid-checkbox" />
                       Deposit paid
                     </label>
                   </div>
@@ -3908,7 +3908,7 @@ export default function BookingFormPage() {
                       const payLink = lastInvoicePayLink?.invoiceId === inv.id ? lastInvoicePayLink.link : null;
                       // Draft included so a business that never connects Stripe can still
                       // track invoices by hand, without going through the Stripe-gated Send.
-                      const canMarkPayment = ['draft', 'sent', 'partial', 'paid'].includes(inv.status);
+                      const canMarkPayment = can('recordFinancialTransactions') && ['draft', 'sent', 'partial', 'paid'].includes(inv.status);
                       return (
                         <div key={inv.id} data-testid="booking-form-invoice-row" className="border border-slate-200 rounded-lg p-4">
                           <div className="flex items-center justify-between flex-wrap gap-3">

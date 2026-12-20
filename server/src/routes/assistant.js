@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
-import { attachMembership, effectivePermissions } from '../lib/membership.js';
+import { attachMembership, canContribute, effectivePermissions } from '../lib/membership.js';
 import { createRateLimiter } from '../lib/rateLimiter.js';
 import { emailSendLimiter, requireEmailSendPermission } from '../lib/emailSendPolicy.js';
 import { sendContractorEmail } from './emailThreads.js';
@@ -232,7 +232,7 @@ router.put('/training/:guideId', asyncHandler(async (req, res) => {
 // Reminder.relatedType's vocabulary — used to build a "View" link the same
 // way relatedRecordPath already does for reminders.
 const ACTION_HANDLERS = {
-  create_reminder: { handler: (req, fields, db) => createReminderAction(req.membership.accountId, req.session.userId, fields, db), targetType: null },
+  create_reminder: { handler: (req, fields, db) => createReminderAction(req.membership.accountId, req.session.userId, fields, db), requireContribute: true, targetType: null },
   add_client: { handler: (req, fields, db) => addClientAction(req.membership.accountId, fields, db), requirePermission: 'manageClients', targetType: 'client' },
   update_client: { handler: (req, fields, db) => updateClientAction(req.membership.accountId, fields, db), requirePermission: 'manageClients', targetType: 'client' },
   add_contractor: { handler: (req, fields, db) => addContractorAction(req.membership.accountId, fields, db), requirePermission: 'manageContractors', targetType: 'contractor' },
@@ -244,7 +244,7 @@ const ACTION_HANDLERS = {
   update_event: { handler: (req, fields, db) => updateEventAction(req.membership.accountId, fields, db), requirePermission: 'manageEvents', targetType: 'event' },
   // Invoice actions report back on the booking they belong to; sending also emails the invoice once saved.
   send_invoice: { handler: (req, fields, db) => sendInvoiceAction(req.membership.accountId, fields, db), requirePermission: 'manageBookings', targetType: 'booking' },
-  record_invoice_payment: { handler: (req, fields, db) => recordInvoicePaymentAction(req.membership.accountId, req.session.userId, fields, db), requirePermission: 'manageBookings', targetType: 'booking' },
+  record_invoice_payment: { handler: (req, fields, db) => recordInvoicePaymentAction(req.membership.accountId, req.session.userId, fields, db), requirePermission: 'recordFinancialTransactions', targetType: 'booking' },
   void_invoice: { handler: (req, fields, db) => voidInvoiceAction(req.membership.accountId, fields, db), requirePermission: 'manageBookings', targetType: 'booking' },
   send_proposal: { handler: (req, fields, db) => sendProposalAction(req.membership.accountId, req.session.userId, fields, db), requirePermission: 'manageBookings', targetType: 'booking' },
   send_contract: { handler: (req, fields, db) => sendContractAction(req.membership.accountId, req.session.userId, fields, db), requirePermission: 'manageBookings', targetType: 'booking' },
@@ -266,6 +266,7 @@ router.post('/confirm-action', assistantLimiter, asyncHandler(async (req, res) =
       if (!action) throw new Error('Unknown action type.');
       const permissions = effectivePermissions(req.membership);
       const needed = action.permissionFrom ? action.permissionFrom(proposal.fields) || 'manageSettings' : action.requirePermission;
+      if (action.requireContribute && !canContribute(req.membership)) throw Object.assign(new Error('Not authorized.'), { status: 403 });
       if (needed && ![needed].flat().every((permission) => permissions[permission])) throw Object.assign(new Error('Not authorized.'), { status: 403 });
       if (LEGAL_ACK_TYPES.has(proposal.type) && req.body?.acknowledged !== true) throw Object.assign(new Error(LEGAL_ACK_MESSAGE), { status: 400 });
       const fields = { ...proposal.fields };

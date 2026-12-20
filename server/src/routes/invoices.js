@@ -4,7 +4,7 @@ import { viewGuard } from '../lib/viewAccess.js';
 import { prisma } from '../lib/prisma.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
-import { attachMembership, effectivePermissions } from '../lib/membership.js';
+import { RECORD_PAYMENT_MESSAGE, attachMembership, effectivePermissions } from '../lib/membership.js';
 import { sendMail, resolveFromHeader, escapeHtml, buildActionEmailHtml } from '../lib/mailer.js';
 import { hashToken, generateToken } from '../lib/resetToken.js';
 import { paidCheckoutSessionMatchesInvoice } from '../lib/invoicePaymentVerification.js';
@@ -398,8 +398,8 @@ function runInTransaction(db, work) {
 }
 
 router.post('/:id/mark-payment', asyncHandler(async (req, res) => {
-  if (!effectivePermissions(req.membership).manageBookings) {
-    return res.status(403).json({ error: 'Not authorized.' });
+  if (!effectivePermissions(req.membership).recordFinancialTransactions) {
+    return res.status(403).json({ error: RECORD_PAYMENT_MESSAGE });
   }
   try {
     const updated = await markInvoicePayment(prisma, { accountId: req.membership.accountId, invoiceId: req.params.id, actorUserId: req.session.userId, input: req.body });

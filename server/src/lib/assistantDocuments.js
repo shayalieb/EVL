@@ -62,7 +62,7 @@ export const assistantDocumentTools = [
 export const assistantDocumentPermissions = {
   find_invoices: ['viewFinancials'],
   propose_send_invoice: ['manageBookings'],
-  propose_record_invoice_payment: ['manageBookings'],
+  propose_record_invoice_payment: ['recordFinancialTransactions'],
   propose_void_invoice: ['manageBookings'],
   propose_convert_booking_to_event: ['manageBookings', 'manageEvents'],
 };

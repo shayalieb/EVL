@@ -20,7 +20,8 @@ const tomorrow = () => { const d = new Date(); d.setDate(d.getDate() + 1); retur
 // contractors on it…) appear underneath, read-only, each linking back to its
 // source — so nothing has to be hunted for on another page.
 export default function NotesPanel({ type, id, name, canEdit, onChanged, bare = false, prefix = type, followUps: showFollowUps = true, compact = false }) {
-  const { currentUser, role } = useAuth();
+  const { currentUser, role, canContribute } = useAuth();
+  const mayRemind = canContribute();
   const [data, setData] = useState({ notes: [], related: [] });
   const [followUps, setFollowUps] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -116,7 +117,7 @@ export default function NotesPanel({ type, id, name, canEdit, onChanged, bare = 
         <div>
           <div className="flex items-center justify-between mb-2">
             <h4 className="text-sm font-bold text-slate-700">Follow-ups</h4>
-            {canEdit && !followOpen && <button type="button" onClick={() => setFollowOpen(true)} data-testid={`${prefix}-add-followup-button`} className="text-sm font-semibold text-indigo-600 hover:text-indigo-700">+ Add follow-up</button>}
+            {canEdit && mayRemind && !followOpen && <button type="button" onClick={() => setFollowOpen(true)} data-testid={`${prefix}-add-followup-button`} className="text-sm font-semibold text-indigo-600 hover:text-indigo-700">+ Add follow-up</button>}
           </div>
           {followUps.length === 0 && !followOpen && <p className="text-sm text-slate-400">No follow-ups scheduled.</p>}
           <ul className="space-y-1">
@@ -125,7 +126,7 @@ export default function NotesPanel({ type, id, name, canEdit, onChanged, bare = 
               return (
                 <li key={r.id} data-testid={`${prefix}-followup-item`} className="flex items-start justify-between gap-2 text-sm">
                   <div className="min-w-0"><span className={`font-semibold ${overdue ? 'text-rose-600' : 'text-slate-700'}`}>{formatWhen(r.remindAt)}{overdue ? ' · overdue' : ''}</span><span className="text-slate-500"> — {r.note}</span></div>
-                  {canEdit && <button type="button" onClick={() => run(() => completeReminder(r.id, true))} className="shrink-0 text-xs font-semibold text-emerald-600 hover:text-emerald-700">Done</button>}
+                  {canEdit && mayRemind && <button type="button" onClick={() => run(() => completeReminder(r.id, true))} className="shrink-0 text-xs font-semibold text-emerald-600 hover:text-emerald-700">Done</button>}
                 </li>
               );
             })}

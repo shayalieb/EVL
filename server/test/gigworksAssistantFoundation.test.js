@@ -194,7 +194,9 @@ test('invoice and conversion tools follow their module permissions', () => {
   assert.equal(finance.includes('find_invoices'), true);
   assert.equal(finance.includes('propose_send_invoice'), false);
   const bookings = assistantToolNamesForPermissions({ manageBookings: true });
-  for (const name of ['propose_send_invoice', 'propose_record_invoice_payment', 'propose_void_invoice']) assert.equal(bookings.includes(name), true);
+  for (const name of ['propose_send_invoice', 'propose_void_invoice']) assert.equal(bookings.includes(name), true);
+  assert.equal(bookings.includes('propose_record_invoice_payment'), false, 'recording money needs its own permission');
+  assert.equal(assistantToolNamesForPermissions({ recordFinancialTransactions: true }).includes('propose_record_invoice_payment'), true);
   assert.equal(bookings.includes('propose_convert_booking_to_event'), false, 'converting also needs manageEvents');
   assert.equal(assistantToolNamesForPermissions({ manageBookings: true, manageEvents: true }).includes('propose_convert_booking_to_event'), true);
 });

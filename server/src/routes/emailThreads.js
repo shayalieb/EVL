@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
-import { attachMembership } from '../lib/membership.js';
+import { attachMembership, effectivePermissions } from '../lib/membership.js';
 import { resolveFromHeader, resolveReplyDomain, sendMail, buildActionEmailHtml, buildInlineImageAttachments, buildPdfAttachments } from '../lib/mailer.js';
 import { downloadFileBuffer } from '../lib/fileStorage.js';
 import { emailSendLimiter, requireEmailSendPermission } from '../lib/emailSendPolicy.js';
@@ -219,6 +219,8 @@ router.post('/send', requireEmailSendPermission, emailSendLimiter, asyncHandler(
 // same thread as a manual EmailMessage — reuses the existing model instead
 // of a parallel table since `direction` is a plain string, not an enum.
 router.post('/log', asyncHandler(async (req, res) => {
+  const permissions = effectivePermissions(req.membership);
+  if (!permissions.manageEvents && !permissions.manageBookings) return res.status(403).json({ error: 'Not authorized.' });
   const { eventId, contractorId, channel, note } = req.body || {};
   if (!eventId?.trim() || !contractorId?.trim() || !note?.trim()) {
     return res.status(400).json({ error: 'eventId, contractorId, and note are required.' });

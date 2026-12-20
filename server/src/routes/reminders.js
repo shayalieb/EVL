@@ -4,12 +4,17 @@ import { Router } from 'express';
 import { prisma } from '../lib/prisma.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
-import { attachMembership } from '../lib/membership.js';
+import { attachMembership, canContribute } from '../lib/membership.js';
 import { randomUUID } from 'node:crypto';
 import { nextRecurringDate } from '../lib/reminderRecurrence.js';
 
 const router = Router();
 router.use(requireAuth, asyncHandler(attachMembership));
+// Anyone may read reminders; changing them takes permission to change something.
+router.use((req, res, next) => {
+  if (req.method !== 'GET' && !canContribute(req.membership)) return res.status(403).json({ error: 'Your access is view only.' });
+  next();
+});
 
 // Reminders are shared for reading, but a member may only change their own. Owners and admins manage
 // all of them. System-generated reminders (a proposal was accepted, an inquiry awaits review) belong

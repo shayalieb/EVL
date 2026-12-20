@@ -65,6 +65,16 @@ export function sanitizePermissions(input) {
   return safe;
 }
 
+export const RECORD_PAYMENT_MESSAGE = 'Recording a payment needs the "Record Financial Transactions" permission. Ask your account owner.';
+
+// Writing anything at all, such as a reminder, takes at least one permission to change or record something.
+// A member who can only look cannot.
+const CONTRIBUTOR_KEYS = PERMISSION_KEYS.filter((key) => key.startsWith('manage') || key === 'recordFinancialTransactions' || key === 'closeOutGigs');
+export function canContribute(membership) {
+  const permissions = effectivePermissions(membership);
+  return CONTRIBUTOR_KEYS.some((key) => permissions[key]);
+}
+
 // Owner/admin always have every permission regardless of what's stored;
 // the stored `permissions` JSON only has teeth for role === 'member'.
 export function effectivePermissions(membership) {
