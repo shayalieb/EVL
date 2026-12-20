@@ -2,7 +2,8 @@ import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import Badge from '../../components/ui/Badge';
 import { useToast } from '../../components/ui/Toast';
-import { enableEmailDomainReceiving, getEmailDomain, createEmailDomain, createCustomEmailDomain, verifyEmailDomain, replaceEmailDomain, cancelEmailDomainReplacement, removeEmailDomain, sendEmailDomainTest, updateEmailSenderAddress } from '../../lib/emailDomains';
+import useConfirm from '../../components/ui/useConfirm';
+import { checkEmailDomainDns, enableEmailDomainReceiving, getEmailDomain, createEmailDomain, createCustomEmailDomain, verifyEmailDomain, replaceEmailDomain, cancelEmailDomainReplacement, removeEmailDomain, sendEmailDomainTest, updateEmailSenderAddress } from '../../lib/emailDomains';
 import { DNS_PROVIDERS, DNS_PROVIDER_GUIDANCE, getDnsRecordPurpose, getDnsRecordStatus } from '../../lib/emailDomainDns';
 
 const inputClass = 'w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';
@@ -12,6 +13,9 @@ const STATUS_COLOR = { pending: '#eab308', verified: '#22c55e', failed: '#ef4444
 
 export default function EmailDomainTab() {
   const { showToast } = useToast();
+  const [askConfirm, confirmDialog] = useConfirm();
+  const [dnsCheck, setDnsCheck] = useState(null);
+  const [lookingUp, setLookingUp] = useState(false);
   const [testResult, setTestResult] = useState(null);
   const [domain, setDomain] = useState(null);
   const [rootDomain, setRootDomain] = useState('gigworks.io');
@@ -51,18 +55,35 @@ export default function EmailDomainTab() {
     }
   }
 
-  async function handleCreateCustom(e) {
-    e.preventDefault();
+  // A domain that already receives mail needs a deliberate second yes.
+  function handleDomainError(err, retry) {
+    if (err.body?.code !== 'DOMAIN_HAS_EMAIL') return showToast(err.message, 'error');
+    return askConfirm({ title: 'This domain already receives email', description: err.message, confirmLabel: 'Use it anyway', onConfirm: retry });
+  }
+
+  async function connectCustom(options) {
     setCreating(true);
     try {
-      const created = await createCustomEmailDomain(customDomain);
+      const created = await createCustomEmailDomain(customDomain, options);
       setDomain(created);
       showToast('Domain added — connect the DNS records below to enable sending and Inbox');
     } catch (err) {
-      showToast(err.message, 'error');
+      handleDomainError(err, () => connectCustom({ confirmExistingMail: true }));
     } finally {
       setCreating(false);
     }
+  }
+
+  function handleCreateCustom(e) {
+    e.preventDefault();
+    connectCustom();
+  }
+
+  async function handleDnsCheck() {
+    setLookingUp(true);
+    try { setDnsCheck(await checkEmailDomainDns()); }
+    catch (err) { showToast(err.message, 'error'); }
+    finally { setLookingUp(false); }
   }
 
   async function handleEnableReceiving() {
@@ -87,17 +108,22 @@ export default function EmailDomainTab() {
     }
   }
 
-  async function handleReplacement(e) {
+  function handleReplacement(e) {
     e.preventDefault();
+    startReplacement();
+  }
+
+  async function startReplacement(options) {
     setCreating(true);
     try {
-      const updated = await replaceEmailDomain(replacementDomain);
+      const updated = await replaceEmailDomain(replacementDomain, options);
       setDomain(updated);
+      setDnsCheck(null);
       setChanging(false);
       setReplacementDomain('');
       showToast('Replacement registered — your current verified domain remains active');
     } catch (err) {
-      showToast(err.message, 'error');
+      handleDomainError(err, () => startReplacement({ confirmExistingMail: true }));
     } finally {
       setCreating(false);
     }
@@ -121,6 +147,7 @@ export default function EmailDomainTab() {
     try {
       await removeEmailDomain();
       setDomain(null);
+      setDnsCheck(null);
       setChanging(false);
       showToast('Email domain removed');
     } catch (err) {
@@ -347,6 +374,17 @@ export default function EmailDomainTab() {
             </>
           )}
 
+          <div className="space-y-3">
+            <button type="button" onClick={handleDnsCheck} disabled={lookingUp} data-testid="settings-email-domain-check-dns-button" className="rounded-lg border border-indigo-300 px-4 py-2 text-sm font-semibold text-indigo-600 hover:bg-indigo-50 disabled:opacity-50">{lookingUp ? 'Looking up…' : 'Check my DNS'}</button>
+            {dnsCheck && <ul className="space-y-2" data-testid="settings-email-domain-dns-results">
+              {[...dnsCheck.records, dnsCheck.dmarc].map((item) => <li key={`${item.type}-${item.host}`} className={`rounded-lg border p-3 text-xs ${item.result === 'ok' ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}`}>
+                <p className="font-bold text-slate-800">{item.result === 'ok' ? '✓' : '!'} {item.type} · <span className="break-all font-mono">{item.host}</span></p>
+                <p className="mt-1 break-words text-slate-600">{item.message}</p>
+                {item.host === `_dmarc.${dnsCheck.domain}` && item.result === 'missing' && <p className="mt-1 break-all text-slate-700">Add a TXT record named <span className="font-mono">{item.host}</span> with the value <span className="font-mono">{item.expected}</span></p>}
+              </li>)}
+            </ul>}
+          </div>
+
           <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-4">
             {!hasPendingReplacement && !changing && <button type="button" onClick={() => setChanging(true)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Change domain</button>}
             {hasPendingReplacement && <button type="button" onClick={handleCancelReplacement} disabled={creating} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Cancel replacement</button>}
@@ -421,6 +459,7 @@ export default function EmailDomainTab() {
           )}
         </div>
       )}
+      {confirmDialog}
     </div>
   );
 }

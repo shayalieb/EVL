@@ -1,7 +1,9 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from './prisma.js';
-import { createResendDomain, verifyResendDomain, deleteResendDomain, enableResendDomainReceiving } from './resendDomains.js';
-import { addDnsRecords, ROOT_DOMAIN } from './godaddyDns.js';
+import { createResendDomain, getResendDomainStatus, verifyResendDomain, deleteResendDomain, enableResendDomainReceiving } from './resendDomains.js';
+import { addDnsRecords, deleteDnsRecord, ROOT_DOMAIN } from './godaddyDns.js';
+import { existingMailServers } from './dnsCheck.js';
+import { alertDomainBroken, brokeSince } from './emailDomainAlert.js';
 import { analyzeEmailDomainRecords } from './emailDomainHealth.js';
 
 const SUBDOMAIN_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -63,6 +65,36 @@ function normalizeRecordName(resendName, subdomain) {
   return name ? `${name}.${subdomain}` : subdomain;
 }
 
+// Adding our receiving record to a domain that already gets mail could divert that mail.
+async function assertNoOtherMail(domain, confirmed) {
+  if (confirmed) return;
+  const servers = await existingMailServers(domain);
+  if (!servers.length) return;
+  throw Object.assign(new Error(`${domain} already receives email (through ${servers[0]}). Adding our receiving record there could divert that mail. Use a subdomain such as mail.${domain} instead.`), { status: 409, code: 'DOMAIN_HAS_EMAIL' });
+}
+
+async function assertNoDomainYet(accountId) {
+  if (await prisma.emailDomain.findUnique({ where: { accountId } })) {
+    throw Object.assign(new Error('You already have an email domain. Change or remove it instead.'), { status: 409 });
+  }
+}
+
+// Takes our own records back out of the platform zone. Only names under this account's subdomain.
+async function removePlatformDnsRecords(domain, records) {
+  const suffix = `.${ROOT_DOMAIN}`;
+  if (!domain?.endsWith(suffix)) return;
+  const subdomain = domain.slice(0, -suffix.length);
+  const targets = new Map();
+  for (const record of records || []) {
+    const name = normalizeRecordName(record.name, subdomain);
+    if (name === subdomain || name.endsWith(`.${subdomain}`)) targets.set(`${record.type}/${name}`, [record.type, name]);
+  }
+  for (const [type, name] of targets.values()) {
+    // A record that will not delete must not stop the domain being removed.
+    await deleteDnsRecord(type, name).catch((error) => console.error('Could not remove a DNS record:', type, name, error.message));
+  }
+}
+
 async function saveEmailDomain({ accountId, domain, isCustomDomain, resendDomainId, dnsRecords }) {
   try {
     return await prisma.emailDomain.create({
@@ -84,6 +116,7 @@ export async function provisionEmailDomain(accountId, rawSubdomain) {
   const { valid, value: subdomain, error } = validateSubdomain(rawSubdomain);
   if (!valid) throw Object.assign(new Error(error), { status: 400 });
   const domain = `${subdomain}.${ROOT_DOMAIN}`;
+  await assertNoDomainYet(accountId);
 
   let resendDomainId, dnsRecords;
   try {
@@ -106,7 +139,9 @@ export async function provisionEmailDomain(accountId, rawSubdomain) {
   try {
     await addDnsRecords(godaddyRecords);
   } catch (err) {
-    throw Object.assign(new Error(err.message || 'Domain was registered with Resend but the DNS records could not be added.'), { status: 502 });
+    // Otherwise the half-made domain stays registered, using a plan slot and blocking a retry.
+    await deleteResendDomain(resendDomainId).catch(() => {});
+    throw Object.assign(new Error(err.message || 'The DNS records could not be added, so the domain was not set up.'), { status: 502 });
   }
 
   return saveEmailDomain({ accountId, domain, isCustomDomain: false, resendDomainId, dnsRecords });
@@ -116,9 +151,11 @@ export async function provisionEmailDomain(accountId, rawSubdomain) {
 // doesn't control that DNS, so the returned records are just saved for
 // display (see EmailDomainTab.jsx) as instructions for the business to add
 // themselves wherever their domain's DNS actually lives.
-export async function provisionCustomEmailDomain(accountId, rawDomain) {
+export async function provisionCustomEmailDomain(accountId, rawDomain, { confirmExistingMail = false } = {}) {
   const { valid, value: domain, error } = validateCustomDomain(rawDomain);
   if (!valid) throw Object.assign(new Error(error), { status: 400 });
+  await assertNoDomainYet(accountId);
+  await assertNoOtherMail(domain, confirmExistingMail);
 
   let resendDomainId, dnsRecords;
   try {
@@ -130,7 +167,9 @@ export async function provisionCustomEmailDomain(accountId, rawDomain) {
   return saveEmailDomain({ accountId, domain, isCustomDomain: true, resendDomainId, dnsRecords });
 }
 
-export async function refreshEmailDomainStatus(accountId) {
+// `recheck` asks the provider to verify again. The background check leaves a working domain alone,
+// because verifying again briefly marks its records pending.
+export async function refreshEmailDomainStatus(accountId, { recheck = true } = {}) {
   const existing = await prisma.emailDomain.findUnique({ where: { accountId } });
   if (!existing) return null;
   if (existing.pendingResendDomainId) {
@@ -166,24 +205,36 @@ export async function refreshEmailDomainStatus(accountId) {
       },
     });
     deleteResendDomain(oldResendDomainId).catch(() => {});
+    if (!existing.isCustomDomain) await removePlatformDnsRecords(existing.domain, existing.dnsRecords);
     return promoted;
   }
-  const { status, dnsRecords } = await verifyResendDomain(existing.resendDomainId);
+  const read = !recheck && existing.sendingStatus === 'verified' ? getResendDomainStatus : verifyResendDomain;
+  const { status, dnsRecords } = await read(existing.resendDomainId);
   const health = analyzeEmailDomainRecords(dnsRecords);
-  return prisma.emailDomain.update({
+  const broke = brokeSince(existing, health);
+  const updated = await prisma.emailDomain.update({
     where: { accountId },
     data: { status, dnsRecords, ...health, lastHealthCheckedAt: new Date(), verifiedAt: health.sendingStatus === 'verified' ? (existing.verifiedAt || new Date()) : existing.verifiedAt },
   });
+  await alertDomainBroken({ accountId, domain: existing.domain, broke }).catch((error) => console.error('Domain alert email failed:', error.message));
+  return updated;
 }
 
-export async function startCustomEmailDomainReplacement(accountId, rawDomain) {
+export async function startCustomEmailDomainReplacement(accountId, rawDomain, { confirmExistingMail = false } = {}) {
   const existing = await prisma.emailDomain.findUnique({ where: { accountId } });
   if (!existing) throw Object.assign(new Error('No email domain is configured yet.'), { status: 404 });
   const { valid, value: domain, error } = validateCustomDomain(rawDomain);
   if (!valid) throw Object.assign(new Error(error), { status: 400 });
   if (domain === existing.domain) throw Object.assign(new Error('That is already your active domain.'), { status: 400 });
 
-  const replacement = await createResendDomain(domain);
+  await assertNoOtherMail(domain, confirmExistingMail);
+
+  let replacement;
+  try {
+    replacement = await createResendDomain(domain);
+  } catch (err) {
+    throw Object.assign(new Error(err.message || 'Could not create the email domain.'), { status: 502 });
+  }
   try {
     const updated = await prisma.emailDomain.update({
       where: { accountId },
@@ -226,6 +277,7 @@ export async function removeEmailDomain(accountId) {
   await Promise.allSettled([
     existing.pendingResendDomainId && deleteResendDomain(existing.pendingResendDomainId),
     deleteResendDomain(existing.resendDomainId),
+    !existing.isCustomDomain && removePlatformDnsRecords(existing.domain, existing.dnsRecords),
   ].filter(Boolean));
 }
 

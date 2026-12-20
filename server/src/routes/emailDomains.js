@@ -5,6 +5,7 @@ import { attachMembership, requireRole } from '../lib/membership.js';
 import { enableCustomDomainReceiving, provisionEmailDomain, provisionCustomEmailDomain, refreshEmailDomainStatus, getEmailDomain, startCustomEmailDomainReplacement, cancelEmailDomainReplacement, removeEmailDomain, validateSenderLocalPart } from '../lib/emailDomains.js';
 import { ROOT_DOMAIN } from '../lib/godaddyDns.js';
 import { normalizeValidEmail } from '../lib/emailAddress.js';
+import { checkDomainDns } from '../lib/dnsCheck.js';
 import { resolveFromHeader, resolveReplyDomain, sendMail, buildActionEmailHtml } from '../lib/mailer.js';
 import { prisma } from '../lib/prisma.js';
 
@@ -26,7 +27,7 @@ router.post('/', requireRole('owner', 'admin'), asyncHandler(async (req, res) =>
     const domain = await provisionEmailDomain(req.membership.accountId, subdomain);
     res.status(201).json({ domain });
   } catch (err) {
-    if (err.status) return res.status(err.status).json({ error: err.message });
+    if (err.status) return res.status(err.status).json({ error: err.message, code: err.code });
     throw err;
   }
 }));
@@ -38,10 +39,10 @@ router.post('/', requireRole('owner', 'admin'), asyncHandler(async (req, res) =>
 router.post('/custom-domain', requireRole('owner', 'admin'), asyncHandler(async (req, res) => {
   const { domain } = req.body || {};
   try {
-    const created = await provisionCustomEmailDomain(req.membership.accountId, domain);
+    const created = await provisionCustomEmailDomain(req.membership.accountId, domain, { confirmExistingMail: req.body?.confirmExistingMail === true });
     res.status(201).json({ domain: created });
   } catch (err) {
-    if (err.status) return res.status(err.status).json({ error: err.message });
+    if (err.status) return res.status(err.status).json({ error: err.message, code: err.code });
     throw err;
   }
 }));
@@ -50,7 +51,7 @@ router.post('/enable-receiving', requireRole('owner', 'admin'), asyncHandler(asy
   try {
     res.json({ domain: await enableCustomDomainReceiving(req.membership.accountId) });
   } catch (err) {
-    if (err.status) return res.status(err.status).json({ error: err.message });
+    if (err.status) return res.status(err.status).json({ error: err.message, code: err.code });
     throw err;
   }
 }));
@@ -61,12 +62,21 @@ router.post('/verify', requireRole('owner', 'admin'), asyncHandler(async (req, r
   res.json({ domain });
 }));
 
+router.post('/check-dns', requireRole('owner', 'admin'), asyncHandler(async (req, res) => {
+  const existing = await getEmailDomain(req.membership.accountId);
+  if (!existing) return res.status(404).json({ error: 'No email domain configured yet.' });
+  // While a replacement is waiting, its records are the ones being set up.
+  const domain = existing.pendingDomain || existing.domain;
+  const records = (existing.pendingDomain ? existing.pendingDnsRecords : existing.dnsRecords) || [];
+  res.json({ check: await checkDomainDns(domain, records) });
+}));
+
 router.post('/replacement', requireRole('owner', 'admin'), asyncHandler(async (req, res) => {
   try {
-    const domain = await startCustomEmailDomainReplacement(req.membership.accountId, req.body?.domain);
+    const domain = await startCustomEmailDomainReplacement(req.membership.accountId, req.body?.domain, { confirmExistingMail: req.body?.confirmExistingMail === true });
     res.status(201).json({ domain });
   } catch (err) {
-    if (err.status) return res.status(err.status).json({ error: err.message });
+    if (err.status) return res.status(err.status).json({ error: err.message, code: err.code });
     throw err;
   }
 }));

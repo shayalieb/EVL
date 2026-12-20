@@ -10,8 +10,8 @@ export async function createEmailDomain(subdomain) {
   return data.domain;
 }
 
-export async function createCustomEmailDomain(domain) {
-  const data = await apiFetch('/email-domains/custom-domain', { method: 'POST', body: JSON.stringify({ domain }) });
+export async function createCustomEmailDomain(domain, { confirmExistingMail } = {}) {
+  const data = await apiFetch('/email-domains/custom-domain', { method: 'POST', body: JSON.stringify({ domain, confirmExistingMail }) });
   return data.domain;
 }
 
@@ -20,8 +20,8 @@ export async function verifyEmailDomain() {
   return data.domain;
 }
 
-export async function replaceEmailDomain(domain) {
-  const data = await apiFetch('/email-domains/replacement', { method: 'POST', body: JSON.stringify({ domain }) });
+export async function replaceEmailDomain(domain, { confirmExistingMail } = {}) {
+  const data = await apiFetch('/email-domains/replacement', { method: 'POST', body: JSON.stringify({ domain, confirmExistingMail }) });
   return data.domain;
 }
 
@@ -46,4 +46,10 @@ export async function sendEmailDomainTest(to) {
 export async function enableEmailDomainReceiving() {
   const data = await apiFetch('/email-domains/enable-receiving', { method: 'POST' });
   return data.domain;
+}
+
+// Looks up what is published right now and says which record needs fixing.
+export async function checkEmailDomainDns() {
+  const data = await apiFetch('/email-domains/check-dns', { method: 'POST' });
+  return data.check;
 }
