@@ -20,9 +20,9 @@ const MICS = {
 };
 function micStand(T, M, { boom = false, h = 4.6, mic = 'handheld', short = false, micTilt = 0 }) {
   const g = new T.Group(); const top = short ? 2.4 : h;
-  g.add(tripodBase(T, M, 0, 0, 0.95, 0.9), tube(T, M.chrome, V(0, 0.9, 0), V(0, top, 0), 0.025, 12, 'RIG_pole'));
+  g.add(tripodBase(T, M, 0, 0, 0.95, 0.9), tube(T, M.chrome, V(0, 0.9, 0), V(0, top, 0), 0.05, 12, 'RIG_pole'));
   const m = MICS[mic](T, M);
-  if (boom) { g.add(tube(T, M.chrome, V(0, top, 0.35), V(0, top + 0.4, -1.3), 0.018, 10, 'RIG_boom'), mesh(T, cyl(T, 0.1, 0.1, 0.2, 14), M.blackHardware, 0, top - 0.1, 0.38, 'RIG_counterweight')); m.position.set(0, top + 0.4, -1.3); m.rotation.x = -Math.PI / 2 + 0.5 + micTilt; }
+  if (boom) { g.add(tube(T, M.chrome, V(0, top, 0.35), V(0, top + 0.4, -1.3), 0.035, 10, 'RIG_boom'), mesh(T, cyl(T, 0.1, 0.1, 0.2, 14), M.blackHardware, 0, top - 0.1, 0.38, 'RIG_counterweight')); m.position.set(0, top + 0.4, -1.3); m.rotation.x = -Math.PI / 2 + 0.5 + micTilt; }
   else { g.add(mesh(T, cyl(T, 0.045, 0.045, 0.12, 12), M.blackHardware, 0, top, 0, 'RIG_clip')); m.position.set(0, top + 0.05, -0.04); m.rotation.x = -0.15 + micTilt; }
   g.add(tube(T, M.cable, V(0, 0.05, -.12), V(0, top-.1, -.04), .009, 8, 'CABLE_mic'));
   g.add(m, anchor(T, 'MIC_clip', m.position.x, m.position.y + 0.3, m.position.z, { type: 'mic' }), anchor(T, 'CBL_OUT_xlr', 0, 0.05, -0.2, { kind: 'audio' }));

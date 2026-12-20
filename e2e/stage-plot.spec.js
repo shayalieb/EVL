@@ -1614,3 +1614,66 @@ test.describe('placing and sizing', () => {
     await expect(input).toHaveValue('two vocal mics');
   });
 });
+
+test.describe('ease of use', () => {
+  const elements = async (page, eventId) => (await getPlot(page, eventId)).pages[0].scene.elements;
+
+  test('arrow keys nudge and the usual copy shortcuts work on the selected icon', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    const canvas = await placeVocalMic(page);
+    await selectPlacedMic(page, canvas);
+    await waitForAutosave(page);
+    const [before] = await elements(page, eventId);
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Shift+ArrowDown');
+    await waitForAutosave(page);
+    const [moved] = await elements(page, eventId);
+    expect([moved.x - before.x, moved.y - before.y]).toEqual([10, 40]);
+    await page.keyboard.press('ControlOrMeta+d');
+    await expect.poll(async () => (await elements(page, eventId)).length).toBe(2);
+    await page.keyboard.press('ControlOrMeta+c');
+    await page.keyboard.press('ControlOrMeta+v');
+    await expect.poll(async () => (await elements(page, eventId)).length).toBe(3);
+  });
+
+  test('a save that failed offline goes through when the connection returns', async ({ page, context }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await context.setOffline(true);
+    await placeVocalMic(page);
+    await expect(page.getByTestId('stageplot-save-status')).toContainText('retry', { timeout: 15_000 });
+    await context.setOffline(false);
+    await waitForAutosave(page);
+    expect(await elements(page, eventId)).toHaveLength(1);
+  });
+
+  test('a collision with another tab can keep both versions', async ({ page, context }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await waitForAutosave(page); // keeping the default stage is itself a change
+    const other = await context.newPage();
+    await openEditor(other, eventId, { keepSetupCard: true }); // already set up by the first tab
+    await placeVocalMic(page);
+    await waitForAutosave(page);
+    await placeVocalMic(other, { x: 420, y: 180 });
+    await other.getByTestId('stageplot-keep-copy-button').click();
+    await expect(other.getByTestId('stageplot-save-status')).toHaveText('Saved');
+    const { pages } = await getPlot(page, eventId);
+    expect(pages.sort((a, b) => a.order - b.order).map((p) => p.scene.elements.length)).toEqual([1, 1]);
+  });
+
+  test('on a phone the drawing comes before the gear list and both fit the width', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    const canvas = await page.locator('canvas').last().boundingBox();
+    const gear = await page.getByTestId('stageplot-icon-vocal-mic').boundingBox();
+    expect(canvas.y).toBeLessThan(gear.y);
+    expect(canvas.x + canvas.width).toBeLessThanOrEqual(391);
+  });
+});

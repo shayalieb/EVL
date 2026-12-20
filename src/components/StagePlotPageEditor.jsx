@@ -25,9 +25,11 @@ import { SYSTEM_VIEWS, hasSystemElements } from '../lib/canvasEngine/plotGroups'
 import { describeMoves, resolveOverlaps } from '../lib/canvasEngine/overlap';
 
 const AUTOSAVE_DELAY_MS = 2000;
-const MIN_STAGE_WIDTH = 420;
+const MIN_STAGE_WIDTH = 280;
 const DEFAULT_STAGE_WIDTH = 820;
 const STAGE_HEIGHT = 580;
+const PHONE_STAGE_HEIGHT = 360; // leaves room for the gear list under the drawing
+const SAVE_RETRY_MS = 20000;
 const smallButtonClass = 'px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:border-indigo-300 disabled:opacity-40 disabled:hover:border-slate-300';
 const segmentClass = 'border-r border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 last:border-r-0 hover:bg-slate-50';
 const segmentOnClass = '!bg-indigo-600 !text-white';
@@ -35,9 +37,9 @@ const segmentOnClass = '!bg-indigo-600 !text-white';
 // A labelled cluster of toolbar buttons, so the bar reads as a few clear sections instead of one long row.
 function ToolGroup({ label, children }) {
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1 max-sm:shrink-0">
       <span className="px-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">{label}</span>
-      <div className="flex flex-wrap items-center gap-1.5">{children}</div>
+      <div className="flex flex-wrap items-center gap-1.5 max-sm:flex-nowrap">{children}</div>
     </div>
   );
 }
@@ -121,7 +123,7 @@ function isTypingTarget(el) {
 const SNAP_STEPS = { ft: { size: 0.5, label: '6 in' }, m: { size: 0.1, label: '10 cm' }, in: { size: 6, label: '6 in' } };
 const SNAP_STORAGE_KEY = 'stageplot-snap';
 
-const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onSavePage, page, onSaved, selectedElementId, onSelectElement, onElementDeleted, onElementAdded, onCreateChannels, elementNumbers, elementContent, onUpdateElementContent }, ref) {
+const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onSavePage, onKeepAsNewPage, page, onSaved, selectedElementId, onSelectElement, onElementDeleted, onElementAdded, onCreateChannels, elementNumbers, elementContent, onUpdateElementContent }, ref) {
   const { showToast } = useToast();
   useStagePlotIconLibrary(); // pulls the stored icon library into the shared registry (re-renders when it changes)
   const initialScene = initialSceneForPage(page);
@@ -174,7 +176,8 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
     const resize = () => {
       const rect = container.getBoundingClientRect();
       setStageWidth(Math.max(MIN_STAGE_WIDTH, Math.floor(rect.width)));
-      if (rect.width > 0) setFitCanvasHeight(Math.min(1100, Math.max(STAGE_HEIGHT, Math.floor(window.innerHeight - (rect.top + window.scrollY) - 24))));
+      const shortest = window.innerWidth < 640 ? PHONE_STAGE_HEIGHT : STAGE_HEIGHT;
+      if (rect.width > 0) setFitCanvasHeight(Math.min(1100, Math.max(shortest, Math.floor(window.innerHeight - (rect.top + window.scrollY) - 24))));
     };
     resize();
     const observer = new ResizeObserver(resize);
@@ -268,6 +271,31 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
   // the API continuously instead of only after real edits.
   const persistRef = useRef(persist);
   persistRef.current = persist;
+
+  // A failed save tries again when the connection returns, and every so often in case no event says it did.
+  useEffect(() => {
+    if (saveStatus !== 'failed') return undefined;
+    const retry = () => persistRef.current();
+    window.addEventListener('online', retry);
+    const timer = setTimeout(retry, SAVE_RETRY_MS);
+    return () => { window.removeEventListener('online', retry); clearTimeout(timer); };
+  }, [saveStatus]);
+
+  const [keepingCopy, setKeepingCopy] = useState(false);
+  async function handleKeepAsNewPage() {
+    setKeepingCopy(true);
+    clearTimeout(saveTimer.current);
+    const wasDirty = dirtyRef.current;
+    dirtyRef.current = false; // switching pages must not try to save over the other version again
+    try {
+      const thumbnailBase64 = stageRef.current ? captureCleanThumbnail(stageRef.current, sceneRef.current) : undefined;
+      await onKeepAsNewPage(page.id, { scene: sceneRef.current, thumbnailBase64 });
+    } catch (err) {
+      dirtyRef.current = wasDirty;
+      setKeepingCopy(false);
+      showToast(err.message || 'Your version could not be saved. It is still here.', 'error');
+    }
+  }
 
   useImperativeHandle(ref, () => ({
     // A sharp, whole-plot PNG of this page for download (the autosaved thumbnail is deliberately small).
@@ -548,7 +576,11 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
     // deliberately invokes it twice in development to catch exactly this
     // (an earlier version pushed into `newElements` from inside the
     // updater, silently doubling every duplicate).
-    const clones = scene.elements.filter((e) => idSet.has(e.id)).map((e, i) => ({
+    await addCopies(sceneRef.current.elements.filter((e) => idSet.has(e.id)));
+  }
+
+  async function addCopies(originals) {
+    const clones = originals.map((e, i) => ({
       ...e,
       id: `el_${Date.now().toString(36)}_${Math.round(Math.random() * 1e6)}_${i}`,
       x: e.x + 24,
@@ -561,7 +593,30 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
     }
     setMultiSelectedIds(new Set(clones.map((e) => e.id)));
     onSelectElement(clones[clones.length - 1]?.id || null);
+    return clones;
   }
+
+  const clipboardRef = useRef([]);
+  const selectedIds = () => (multiSelectedIds.size > 0 ? [...multiSelectedIds] : selectedElementId ? [selectedElementId] : []);
+
+  // Arrows move by one snap step, or four with Shift.
+  function nudgeSelected(dx, dy, big) {
+    const ids = new Set(selectedIds());
+    const step = (SNAP_STEPS[scene.unit] || SNAP_STEPS.ft).size * scene.scalePxPerUnit * (big ? 4 : 1);
+    apply((s) => ({ ...s, elements: s.elements.map((e) => (ids.has(e.id) ? { ...e, x: e.x + dx * step, y: e.y + dy * step } : e)) }));
+  }
+
+  // The key handler is attached less often than the plot changes, so it reaches these through a ref.
+  const shortcutsRef = useRef({});
+  shortcutsRef.current = {
+    hasSelection: selectedIds().length > 0,
+    nudge: nudgeSelected,
+    duplicate: handleDuplicateSelected,
+    copy: () => { const ids = new Set(selectedIds()); clipboardRef.current = sceneRef.current.elements.filter((e) => ids.has(e.id)); },
+    // Pasting again steps on from the last copy, so copies do not pile up in one spot.
+    paste: async () => { clipboardRef.current = await addCopies(clipboardRef.current); },
+    canPaste: () => clipboardRef.current.length > 0,
+  };
 
   // Tapping a palette icon arms it for click-to-place — the touch-friendly
   // alternative to dragging, since native HTML5 drag-and-drop (the only
@@ -637,6 +692,24 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
         redo();
         return;
       }
+      const shortcuts = shortcutsRef.current;
+      const key = e.key.toLowerCase();
+      if (meta && (key === 'd' || key === 'c') && shortcuts.hasSelection && !(key === 'c' && window.getSelection()?.toString())) {
+        e.preventDefault();
+        if (key === 'd') shortcuts.duplicate(); else shortcuts.copy();
+        return;
+      }
+      if (meta && key === 'v' && shortcuts.canPaste()) {
+        e.preventDefault();
+        shortcuts.paste();
+        return;
+      }
+      const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (arrow && !meta && shortcuts.hasSelection) {
+        e.preventDefault();
+        shortcuts.nudge(arrow[0], arrow[1], e.shiftKey);
+        return;
+      }
       if (e.key === 'Delete' || e.key === 'Backspace') {
         if (multiSelectedIds.size > 0 || selectedElementId || selectedAnnotationId || selectedStrokeId) {
           e.preventDefault();
@@ -686,7 +759,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
           onSkip={() => apply((s) => ({ ...s, stage: { ...stageDefinition(s), configured: true } }))}
         />
       )}
-      <div className="mb-3 flex flex-wrap items-start gap-x-4 gap-y-2" data-testid="stageplot-toolbar">
+      <div className="mb-3 flex flex-wrap items-start gap-x-4 gap-y-2 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:pb-1" data-testid="stageplot-toolbar">
         <ToolGroup label="Stage">
           <button
             type="button"
@@ -860,7 +933,11 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
           {saveStatus === 'saving' ? 'Saving…' : saveStatus === 'unsaved' ? 'Unsaved changes…' : saveStatus === 'failed' ? (
             <button type="button" className="font-semibold text-amber-600 underline" onClick={() => persistRef.current()}>Couldn't save — retry</button>
           ) : saveStatus === 'conflict' ? (
-            <button type="button" className="font-semibold text-red-600 underline" onClick={() => { if (window.confirm('Someone else saved this page. Reloading shows their version and discards your unsaved changes here.')) window.location.reload(); }}>Updated elsewhere — reload</button>
+            <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+              <span className="font-semibold text-red-600">Updated elsewhere.</span>
+              <button type="button" disabled={keepingCopy} data-testid="stageplot-keep-copy-button" className="font-semibold text-indigo-700 underline disabled:opacity-50" onClick={handleKeepAsNewPage}>{keepingCopy ? 'Saving…' : 'Keep mine as a new page'}</button>
+              <button type="button" className="font-semibold text-red-600 underline" onClick={() => { if (window.confirm('Someone else saved this page. Reloading shows their version and discards your unsaved changes here.')) window.location.reload(); }}>Discard mine and reload</button>
+            </span>
           ) : 'Saved'}
         </span>
       </div>
@@ -921,8 +998,8 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
         </aside>
       )}
 
-      <div className="flex gap-4 w-full min-w-0">
-        <div className={`w-44 shrink-0 space-y-4 ${focusMode && gearHidden ? 'hidden' : ''}`}>
+      <div className="flex gap-4 w-full min-w-0 max-sm:flex-col-reverse">
+        <div className={`w-44 shrink-0 space-y-4 max-sm:w-full max-sm:max-h-56 max-sm:overflow-y-auto ${focusMode && gearHidden ? 'hidden' : ''}`}>
           <CanvasIconPalette
             icons={stagePlotPaletteIcons()}
             title="Gear"

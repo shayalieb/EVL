@@ -258,6 +258,17 @@ export default function StagePlotEditorPage({ onClose } = {}) {
     setActivePageId(page.id);
   }
 
+  // Two people edited the same page: this version goes on a page of its own, and the other one stays where it is.
+  async function handleKeepAsNewPage(oldPageId, { scene, thumbnailBase64 }) {
+    const page = await addStagePlotPage(eventId);
+    await saveStagePlotPage(eventId, page.id, { scene, thumbnailBase64, expectedUpdatedAt: page.updatedAt });
+    const fresh = await getOrCreateStagePlot(eventId);
+    try { sessionStorage.removeItem(`gigworks:stage-plot-recovery:${oldPageId}`); } catch { /* storage is best-effort */ }
+    setPlot(fresh);
+    setActivePageId(page.id);
+    showToast('Your version is saved on its own page. The other version is unchanged.');
+  }
+
   async function handleDeletePage(pageId) {
     if (!plot || plot.pages.length <= 1) return;
     // The server's orphaned-channel cleanup (stagePlots.js) reads this
@@ -614,6 +625,7 @@ export default function StagePlotEditorPage({ onClose } = {}) {
             key={activePage.id}
             venue={venueName ? { name: venueName, stage: savedVenue?.stage || null, canSave: true, onSave: handleSaveVenueStage } : null}
             onSavePage={(pageId, patch) => saveStagePlotPage(eventId, pageId, patch)}
+            onKeepAsNewPage={handleKeepAsNewPage}
             onCreateChannels={handleCreateChannels}
             page={activePage}
             onSaved={(patch) => handlePageSaved(activePage.id, patch)}

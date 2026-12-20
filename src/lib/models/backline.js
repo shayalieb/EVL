@@ -139,10 +139,10 @@ export function boomStandModel(T, s, f = 1, { short = false } = {}) {
   const root = new T.Group(); root.name = s.iconId || 'boom-mic-stand';
   const top = short ? 2.4 : 4.9;
   root.add(tripodLegs(T, M, 0, 0, 0.95, 0.9));
-  root.add(tube(T, M.chrome, V(0, 0.9, 0), V(0, top, 0), 0.025, 12, 'RIG_pole'));
+  root.add(tube(T, M.chrome, V(0, 0.9, 0), V(0, top, 0), 0.05, 12, 'RIG_pole'));
   root.add(mesh(T, geo(T, 'knobc', () => new T.CylinderGeometry(0.05, 0.05, 0.08, 10)), M.blackHardware, 0, top - 0.5, 0.0, 'RIG_clutch'));
   const boomEnd = V(0, top + 0.55, -1.4);
-  root.add(tube(T, M.chrome, V(0, top, 0.35), boomEnd, 0.018, 10, 'RIG_boom'));
+  root.add(tube(T, M.chrome, V(0, top, 0.35), boomEnd, 0.035, 10, 'RIG_boom'));
   root.add(mesh(T, geo(T, 'weight', () => new T.CylinderGeometry(0.1, 0.1, 0.2, 14)), M.blackHardware, 0, top - 0.12, 0.38, 'RIG_counterweight'));
   const axis = new T.Vector3(0, .24, -.97);
   const clip = new T.Vector3(...boomEnd);
