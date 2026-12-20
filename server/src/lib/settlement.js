@@ -57,7 +57,7 @@ export function buildSettlement({ event, booking = null, invoices = [], contract
   const received = collected + depositOutsideInvoices;
   const balanceDue = Math.max(0, totalDue - received);
 
-  const expenses = (event.otherExpenses || []).map((expense) => ({ description: expense.description || expense.name || expense.category || 'Expense', amount: cents(expense.amount), isPaid: !!expense.paid }));
+  const expenses = (event.otherExpenses || []).map((expense) => ({ description: expense.name || expense.label || expense.description || 'Expense', amount: cents(expense.amount), isPaid: !!expense.paid }));
   const musicianPay = sum(musicians, (row) => row.total);
   const expenseTotal = sum(expenses, (row) => row.amount);
   const baseAmount = { full: totalDue, band_fee: bandFee, musician_pay: musicianPay }[commission.base];
