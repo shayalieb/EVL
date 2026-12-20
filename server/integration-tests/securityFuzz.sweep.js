@@ -172,7 +172,7 @@ for (const vertical of ['band_orchestra']) {
       return response;
     }
 
-    for (const route of unauth.filter(onlyNewForVertical)) {
+    for (const route of unauth) {
       const path = pathFor(route, tenantB);
       const writing = route.method !== 'GET' && route.method !== 'DELETE';
       // Query-slot payloads.
@@ -288,6 +288,7 @@ const MEMBER_MAY_WRITE = new Set([
   // delete another person's reminder is a product decision, recorded in the security report rather than asserted here.
   'PATCH /api/reminders/:id', 'PATCH /api/reminders/:id/complete', 'DELETE /api/reminders/:id',
   'DELETE /api/assistant/messages', // clears the assistant chat history
+  'POST /api/ai/briefing/summary', // summarizes only what the member may see; with no permissions that is nothing
 ]);
 const MEMBER_MAY_CHANGE = /^(Reminder|AssistantMessage|EmailThread|EmailMessage|AssistantAction|AssistantProposal|AssistantTrainingProgress):/;
 
