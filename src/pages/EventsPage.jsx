@@ -22,8 +22,8 @@ import { useContractorHydration } from '../lib/useContractorHydration';
 import { eventCostingStatus } from '../lib/eventCosting';
 
 const VIEW_TABS = [
-  { id: 'list', label: 'List View' },
-  { id: 'calendar', label: 'Calendar View' },
+  { id: 'list', label: 'List' },
+  { id: 'calendar', label: 'Calendar' },
   { id: 'completed', label: 'Completed' },
 ];
 
@@ -37,7 +37,7 @@ function formatDateWithWeekday(dateStr) {
 export default function EventsPage() {
   const {
     contractors, inquiryStatuses, eventStatuses, eventTypes,
-    deleteEvent, completeEvent, restoreEvent, completeBooking,
+    deleteEvent, completeEvent, restoreEvent, restoreDeletedEvent, completeBooking,
     computeEventTotalCost, computeVendorStatus, getContractorById,
   } = useData();
   const { can } = useAuth();
@@ -59,6 +59,7 @@ export default function EventsPage() {
   const [calendarEvents, setCalendarEvents] = useState([]);
   const [calendarLoading, setCalendarLoading] = useState(false);
   const [calendarError, setCalendarError] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
 
   async function handleDelete() {
     await deleteEvent(deleteTarget.id);
@@ -96,9 +97,19 @@ export default function EventsPage() {
     showToast('Event restored to active');
   }
 
+  async function handleUndelete(evt) {
+    try {
+      await restoreDeletedEvent(evt.id);
+      refresh();
+      showToast('Event restored');
+    } catch (err) {
+      showToast(err.message || 'Could not restore the event', 'error');
+    }
+  }
+
   const hasFilters = !!(search || statusFilter || vendorFilter || eventTypeFilter || contractorsFilter);
   const { items: pagedEvents, pageCount, pageSize, total: totalItems, loading, error, refresh } = useServerList(
-    () => queryEvents({ page, pageSize: 25, view: activeTab === 'completed' ? 'completed' : 'active', search, groupId, status: statusFilter, vendor: vendorFilter, eventType: eventTypeFilter, contractors: contractorsFilter, sort, direction: sort === 'createdAt' || sort === 'updatedAt' ? 'desc' : 'asc' }),
+    () => queryEvents({ page, pageSize: 25, view: ['completed', 'deleted'].includes(activeTab) ? activeTab : 'active', search, groupId, status: statusFilter, vendor: vendorFilter, eventType: eventTypeFilter, contractors: contractorsFilter, sort, direction: sort === 'createdAt' || sort === 'updatedAt' ? 'desc' : 'asc' }),
     [page, activeTab, search, groupId, statusFilter, vendorFilter, eventTypeFilter, contractorsFilter, sort],
   );
   useContractorHydration([...pagedEvents, ...calendarEvents].flatMap((event) => (event.contractorBookings || []).map((booking) => booking.contractorId)));
@@ -144,50 +155,55 @@ export default function EventsPage() {
       </div>
 
       <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
-        <Tabs tabs={VIEW_TABS} activeTab={activeTab} onChange={setActiveTab} />
+        <Tabs tabs={canEdit ? [...VIEW_TABS, { id: 'deleted', label: 'Deleted' }] : VIEW_TABS} activeTab={activeTab} onChange={setActiveTab} />
         <div className="flex items-center gap-2 flex-wrap">
           <SearchInput value={search} onChange={setSearch} placeholder="Search events…" className="w-56" testId="events-search-input" />
-          <FilterSelect
-            value={statusFilter}
-            onChange={setStatusFilter}
-            allLabel="All Statuses"
-            options={eventStatuses.map((s) => ({ value: s.id, label: s.label }))}
-            testId="events-status-filter"
-          />
-          <FilterSelect
-            value={vendorFilter}
-            onChange={setVendorFilter}
-            allLabel="All Vendor Statuses"
-            options={[
-              { value: 'confirmed', label: 'Confirmed' },
-              { value: 'pending', label: 'Pending' },
-              { value: 'none', label: 'None' },
-            ]}
-            testId="events-vendor-filter"
-          />
-          <FilterSelect
-            value={eventTypeFilter}
-            onChange={setEventTypeFilter}
-            allLabel="All Event Types"
-            options={eventTypes.map((t) => ({ value: t, label: t }))}
-            testId="events-event-type-filter"
-          />
-          <FilterSelect
-            value={contractorsFilter}
-            onChange={setContractorsFilter}
-            allLabel="All Contractor Counts"
-            options={[
-              { value: 'has', label: 'Has Contractors' },
-              { value: 'none', label: 'No Contractors' },
-            ]}
-            testId="events-contractors-filter"
-          />
-          <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort events" className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-600">
-            <option value="createdAt">Newest added</option>
-            <option value="eventDate">Event date</option>
-            <option value="name">Event name</option>
-            <option value="updatedAt">Recently updated</option>
-          </select>
+          <button type="button" onClick={() => setShowFilters((open) => !open)} aria-expanded={showFilters} data-testid="events-filters-toggle" className="sm:hidden min-h-11 px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-600">
+            {showFilters ? 'Hide filters' : hasFilters ? 'Filters (on)' : 'Filters'}
+          </button>
+          <div className={`${showFilters ? 'flex' : 'hidden'} w-full flex-wrap items-center gap-2 sm:contents`}>
+            <FilterSelect
+              value={statusFilter}
+              onChange={setStatusFilter}
+              allLabel="All Statuses"
+              options={eventStatuses.map((s) => ({ value: s.id, label: s.label }))}
+              testId="events-status-filter"
+            />
+            <FilterSelect
+              value={vendorFilter}
+              onChange={setVendorFilter}
+              allLabel="All Vendor Statuses"
+              options={[
+                { value: 'confirmed', label: 'Confirmed' },
+                { value: 'pending', label: 'Pending' },
+                { value: 'none', label: 'None' },
+              ]}
+              testId="events-vendor-filter"
+            />
+            <FilterSelect
+              value={eventTypeFilter}
+              onChange={setEventTypeFilter}
+              allLabel="All Event Types"
+              options={eventTypes.map((t) => ({ value: t, label: t }))}
+              testId="events-event-type-filter"
+            />
+            <FilterSelect
+              value={contractorsFilter}
+              onChange={setContractorsFilter}
+              allLabel="All Contractor Counts"
+              options={[
+                { value: 'has', label: 'Has Contractors' },
+                { value: 'none', label: 'No Contractors' },
+              ]}
+              testId="events-contractors-filter"
+            />
+            <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort events" className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-600">
+              <option value="createdAt">Newest added</option>
+              <option value="eventDate">Event date</option>
+              <option value="name">Event name</option>
+              <option value="updatedAt">Recently updated</option>
+            </select>
+          </div>
           {hasFilters && (
             <button
               type="button"
@@ -216,9 +232,9 @@ export default function EventsPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-slate-100 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">
-                <th className="px-4 py-3">Status</th>
+                <th className="hidden sm:table-cell px-4 py-3">Status</th>
                 <th className="px-4 py-3">Event Name</th>
-                <th className="px-4 py-3">Date</th>
+                <th className="hidden sm:table-cell px-4 py-3">Date</th>
                 <th className="hidden sm:table-cell px-4 py-3"># Contractors</th>
                 <th className="hidden sm:table-cell px-4 py-3">Total Cost</th>
                 <th className="hidden sm:table-cell px-4 py-3">Vendor Status</th>
@@ -229,7 +245,9 @@ export default function EventsPage() {
               {!loading && pagedEvents.length === 0 && (
                 <tr>
                   <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
-                    {error || (activeTab === 'completed'
+                    {error || (activeTab === 'deleted'
+                      ? 'No deleted events. A deleted event stays here for 30 days.'
+                      : activeTab === 'completed'
                       ? 'No completed events yet.'
                       : totalItems === 0 && !hasFilters
                         ? 'No events yet. Add your first event to start booking contractors.'
@@ -246,7 +264,7 @@ export default function EventsPage() {
 
                 return (
                   <tr key={evt.id} data-testid="event-row" className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60">
-                    <td className="px-4 py-3">
+                    <td className="hidden sm:table-cell px-4 py-3">
                       {status ? (
                         <Badge color={status.color}>{status.label}</Badge>
                       ) : (
@@ -254,7 +272,7 @@ export default function EventsPage() {
                       )}
                     </td>
                     <td className="px-4 py-3 font-medium text-slate-800">
-                      {canEdit ? (
+                      {activeTab !== 'deleted' ? (
                         <button
                           type="button"
                           onClick={() => navigate(`/events/${evt.id}`)}
@@ -266,9 +284,14 @@ export default function EventsPage() {
                       ) : (
                         <span>{evt.name}</span>
                       )}
+                      {/* On a phone the status and date columns are folded in under the name. */}
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs font-normal text-slate-500 sm:hidden">
+                        <span>{formatDateWithWeekday(evt.eventDate)}</span>
+                        {status && <Badge color={status.color}>{status.label}</Badge>}
+                      </div>
                       <UnreadEmailBadge count={evt.unreadEmails} path={`/events/${evt.id}?panel=email`} />
                     </td>
-                    <td className="px-4 py-3 text-slate-600">{formatDateWithWeekday(evt.eventDate)}</td>
+                    <td className="hidden sm:table-cell px-4 py-3 text-slate-600">{formatDateWithWeekday(evt.eventDate)}</td>
                     <td className="hidden sm:table-cell px-4 py-3">
                       {count === 0 ? (
                         <span className={evt.noOutsideContractorsNeeded ? 'text-slate-500' : 'text-amber-700 font-semibold'}>
@@ -334,7 +357,11 @@ export default function EventsPage() {
                       )}
                     </td>
                     <td className="px-4 py-3">
-                      {canEdit && activeTab === 'completed' ? (
+                      {canEdit && activeTab === 'deleted' ? (
+                        <div className="flex justify-end">
+                          <button type="button" onClick={() => handleUndelete(evt)} data-testid="event-row-undelete-button" className="min-h-9 px-2 py-1 rounded-lg text-xs font-semibold text-indigo-600 hover:bg-indigo-50 whitespace-nowrap">↺ Restore</button>
+                        </div>
+                      ) : canEdit && activeTab === 'completed' ? (
                         <div className="flex justify-end gap-1">
                           <button
                             type="button"

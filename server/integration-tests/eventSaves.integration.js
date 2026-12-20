@@ -86,3 +86,13 @@ test('a save built on an old copy of the event is refused', async () => {
   const stale = await call(path, { cookie, method: 'PATCH', json: { guestCount: '20', expectedUpdatedAt: event.updatedAt.toISOString() } });
   assert.equal(stale.status, 409);
 });
+
+test('security: only someone who can manage events can list deleted ones', async () => {
+  const { accountId, event, cookie } = await gig();
+  await prisma.event.update({ where: { id: event.id }, data: { deletedAt: new Date() } });
+  await identity({ email: 'viewer@saves.test', role: 'member', permissions: { viewEvents: true }, accountId });
+  const path = '/api/events?page=1&pageSize=25&view=deleted';
+  assert.equal((await call(path, { cookie: await login('viewer@saves.test') })).status, 403);
+  const listed = await (await call(path, { cookie })).json();
+  assert.equal(JSON.stringify(listed).includes(event.id), true);
+});

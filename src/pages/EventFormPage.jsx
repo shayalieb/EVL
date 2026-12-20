@@ -1504,7 +1504,7 @@ export default function EventFormPage() {
 
   return (
     <div className="max-w-6xl mx-auto">
-      <div className="sticky top-0 z-20 -mx-4 mb-4 flex flex-wrap items-center justify-between gap-3 bg-slate-50 px-4 pb-3 pt-1 shadow-[0_4px_6px_-6px_rgba(0,0,0,0.1)] sm:mx-0 sm:mb-6 sm:gap-4 sm:px-0">
+      <div className="sm:sticky sm:top-0 z-20 -mx-4 mb-4 flex flex-wrap items-center justify-between gap-3 bg-slate-50 px-4 pb-3 pt-1 shadow-[0_4px_6px_-6px_rgba(0,0,0,0.1)] sm:mx-0 sm:mb-6 sm:gap-4 sm:px-0">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
@@ -1517,7 +1517,7 @@ export default function EventFormPage() {
           </button>
           <h2 className="text-2xl font-bold text-slate-800 truncate">{isEditing ? event.name : 'Add Event'}</h2>
         </div>
-        <div className="flex w-full gap-2 overflow-x-auto pb-1 sm:w-auto sm:shrink-0 sm:pb-0">
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:shrink-0 sm:flex-nowrap">
           {isEditing && sourceBooking && (
             <button
               type="button"
@@ -1660,9 +1660,9 @@ export default function EventFormPage() {
                 </div>
                 <div>
                   <label className={labelClass}>Event Date *</label>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <div
-                      className="shrink-0 min-w-[5.5rem] px-2 flex items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-sm font-medium text-slate-500"
+                      className="shrink-0 min-h-10 min-w-[5.5rem] px-2 flex items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-sm font-medium text-slate-500"
                       title="Day of the week, derived from the event date"
                     >
                       {form.eventDayOfTheWeek || '—'}
@@ -1677,7 +1677,7 @@ export default function EventFormPage() {
                         setForm((f) => ({ ...f, eventDate: val, eventDayOfTheWeek: dayOfWeekFromDate(val) }));
                       }}
                       data-testid="event-form-event-date-input"
-                      className={inputClass}
+                      className={`${inputClass} flex-1 min-w-[9.5rem]`}
                     />
                   </div>
                 </div>
@@ -2719,6 +2719,10 @@ export default function EventFormPage() {
               </div>
             )}
           </div>
+        )}
+        {/* The header is not pinned on a phone, so a new event gets its button at the end too. */}
+        {!isEditing && (
+          <button type="submit" disabled={saving} data-testid="event-form-submit-bottom-button" className="sm:hidden w-full min-h-11 rounded-lg bg-indigo-600 text-white text-sm font-semibold disabled:opacity-60">Add Event</button>
         )}
       </form>
 

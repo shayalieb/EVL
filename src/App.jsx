@@ -50,6 +50,7 @@ const DesignPartnerAgreementPrintPage = lazy(() => import('./pages/admin/DesignP
 const CanvasEngineDemoPage = lazy(() => import('./pages/dev/CanvasEngineDemoPage'));
 const StagePlotEditorPage = lazy(() => import('./pages/StagePlotEditorPage'));
 const SetListsEditorPage = lazy(() => import('./pages/SetListsEditorPage'));
+const EventViewPage = lazy(() => import('./pages/EventViewPage'));
 const SettlementsPage = lazy(() => import('./pages/SettlementsPage'));
 const SettlementPage = lazy(() => import('./pages/SettlementPage'));
 const SetListLibraryPage = lazy(() => import('./pages/SetListLibraryPage'));
@@ -118,6 +119,12 @@ function AuthGate({ children }) {
 // boundary is server-side (requireVertical in each vertical-specific
 // route), so a hidden/redirected page here is not itself a security
 // guarantee, just avoids a confusing 403 render.
+// The editor saves as you type, so someone who may only view gets a separate read-only page.
+function EventRoute() {
+  const { can } = useAuth();
+  return can('manageEvents') ? <EventFormPage /> : <EventViewPage />;
+}
+
 function VerticalGate({ vertical, children }) {
   const { currentUser, authLoading } = useAuth();
   if (authLoading) return null;
@@ -238,7 +245,7 @@ function AppRoutes() {
         <Route path="bookings/:bookingId" element={<PermissionGate permission="viewBookings"><BookingFormPage /></PermissionGate>} />
         <Route path="events" element={<PermissionGate permission="viewEvents"><EventsPage /></PermissionGate>} />
         <Route path="events/new" element={<PermissionGate permission="viewEvents"><EventFormPage /></PermissionGate>} />
-        <Route path="events/:eventId" element={<PermissionGate permission="viewEvents"><EventFormPage /></PermissionGate>} />
+        <Route path="events/:eventId" element={<PermissionGate permission="viewEvents"><EventRoute /></PermissionGate>} />
         <Route path="settlements" element={<PermissionGate permission="closeOutGigs"><SettlementsPage /></PermissionGate>} />
         <Route path="settlements/:eventId" element={<PermissionGate permission="closeOutGigs"><SettlementPage /></PermissionGate>} />
         <Route path="inbox" element={<PermissionGate permission="manageBookings"><InboxPage /></PermissionGate>} />

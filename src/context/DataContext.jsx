@@ -471,6 +471,13 @@ export function DataProvider({ children }) {
     return record;
   }, [events, historyEntry, mergeCachedRecord]);
 
+  const restoreDeletedEvent = useCallback(async (id) => {
+    const existing = await getEvent(id);
+    const record = await updateEventApi(id, { deletedAt: null, history: [...(existing.history || []), historyEntry('restored')] });
+    mergeCachedRecord(setEvents, record);
+    return record;
+  }, [historyEntry, mergeCachedRecord]);
+
   // Spins up the linked Event once a booking is ready to move into staffing —
   // carries over client/date/type and records the link back on the booking.
   // Pre-generates the event id and only links it onto the booking once the
@@ -951,7 +958,7 @@ export function DataProvider({ children }) {
     updateEvent,
     deleteEvent,
     completeEvent,
-    restoreEvent,
+    restoreEvent, restoreDeletedEvent,
     getContractorById,
     computeDurationHours,
     computeEventTotalCost,
@@ -975,7 +982,7 @@ export function DataProvider({ children }) {
     addRunOfShowLibraryItem, updateRunOfShowLibraryItem, deleteRunOfShowLibraryItem,
     refreshStagePlotLibrary, saveStagePlotToLibrary, addBlankStagePlotLibraryItem, renameStagePlotLibraryItem, deleteStagePlotLibraryItem,
     addContractorGroup, updateContractorGroup, deleteContractorGroup,
-    addEvent, updateEvent, deleteEvent, completeEvent, restoreEvent,
+    addEvent, updateEvent, deleteEvent, completeEvent, restoreEvent, restoreDeletedEvent,
     getContractorById, computeDurationHours, computeEventTotalCost, computeVendorStatus,
   ]);
 

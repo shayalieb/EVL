@@ -28,7 +28,7 @@ export default function Tabs({ tabs, activeTab, onChange }) {
           aria-selected={activeTab === tab.id}
           tabIndex={activeTab === tab.id ? 0 : -1}
           data-testid={`tabs-tab-${tab.id}-button`}
-          className={`min-h-11 px-3.5 py-2 rounded-md text-sm font-semibold transition-colors ${
+          className={`min-h-11 px-2.5 sm:px-3.5 py-2 rounded-md text-sm font-semibold transition-colors ${
             activeTab === tab.id
               ? 'bg-white text-indigo-600 shadow-sm'
               : 'text-slate-500 hover:text-slate-700'

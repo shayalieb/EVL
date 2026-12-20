@@ -170,13 +170,16 @@ function serializeEventLite(e) {
 
 router.get('/', asyncHandler(async (req, res) => {
   if (req.query.page !== undefined) {
+    // Deleted events can be listed only by someone who could restore them.
+    const deleted = req.query.view === 'deleted';
+    if (deleted && !effectivePermissions(req.membership).manageEvents) return res.status(403).json({ error: 'Not authorized.' });
     const pagination = listPageFromRequest(req, ['createdAt', 'eventDate', 'name', 'updatedAt']);
     const search = String(req.query.search || '').trim();
     const where = {
       accountId: req.membership.accountId,
       ...(req.query.groupId ? { groupId: req.query.groupId } : {}),
-      deletedAt: null,
-      ...(req.query.view === 'completed' ? { completedAt: { not: null } } : { completedAt: null }),
+      deletedAt: deleted ? { not: null } : null,
+      ...(deleted ? {} : { completedAt: req.query.view === 'completed' ? { not: null } : null }),
       ...(req.query.status ? { eventStatus: req.query.status } : {}),
       ...(req.query.eventType ? { eventType: req.query.eventType } : {}),
       ...(req.query.from || req.query.to ? { eventDate: {
