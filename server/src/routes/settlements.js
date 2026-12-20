@@ -10,6 +10,7 @@ const router = Router();
 router.use(requireAuth, asyncHandler(attachMembership));
 router.use((req, res, next) => (effectivePermissions(req.membership).closeOutGigs ? next() : res.status(403).json({ error: 'Not authorized.' })));
 
+export { load as loadSettlement };
 async function load(accountId, eventId) {
   const event = await prisma.event.findFirst({ where: { id: eventId, accountId, deletedAt: null }, include: { settlement: true } });
   if (!event) return null;

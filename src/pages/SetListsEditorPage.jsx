@@ -22,6 +22,8 @@ import { useContractorHydration } from '../lib/useContractorHydration';
 import { matchesSearch } from '../lib/search';
 import { setListRecipientGroups } from '../lib/setListRecipients';
 import { useAgencyBranding } from '../lib/useAgencyBranding';
+import SetListBuilderModal from '../components/ai/SetListBuilderModal';
+import { buildSetLists } from '../lib/ai';
 
 const inputClass = 'w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';
 
@@ -82,6 +84,8 @@ export default function SetListsEditorPage({ onClose } = {}) {
   const [libraryPickerOpen, setLibraryPickerOpen] = useState(false);
   const [pullingLibraryId, setPullingLibraryId] = useState(null);
   const [librarySearch, setLibrarySearch] = useState('');
+  const [builderOpen, setBuilderOpen] = useState(false);
+  const [building, setBuilding] = useState(false);
 
   useContractorHydration((event?.contractorBookings || []).map((booking) => booking.contractorId));
 
@@ -126,6 +130,48 @@ export default function SetListsEditorPage({ onClose } = {}) {
     setActiveSetListId(list.id);
   }
 
+  // This event's own copies of library songs: fresh ids, and attachments copied rather than shared.
+  async function copySongs(songs) {
+    let attachmentFailures = 0;
+    const items = await Promise.all(songs.map(async (it) => {
+      let doc = { documentId: null, documentName: null, documentContentType: null, documentShareToken: null };
+      if (it.documentId) {
+        try {
+          const copied = await copyDocument(it.documentId, eventId);
+          uploadedDraftDocuments.current.add(copied.id);
+          doc = { documentId: copied.id, documentName: copied.filename, documentContentType: copied.contentType, documentShareToken: copied.shareToken };
+        } catch {
+          // Copy failed (e.g. a document with no stored file): keep the song without its attachment.
+          attachmentFailures++;
+        }
+      }
+      return { id: uid('song'), songTitle: it.songTitle, description: it.description, link: it.link, ...doc };
+    }));
+    return { items, attachmentFailures };
+  }
+
+  async function handleBuild(choices) {
+    setBuilding(true);
+    try {
+      const { sets, note } = await buildSetLists({ eventId, ...choices });
+      const built = [];
+      for (const set of sets) {
+        // eslint-disable-next-line no-await-in-loop
+        const { items } = await copySongs(set.songs);
+        built.push({ id: uid('setlist'), name: set.name, items });
+      }
+      if (!built.length) { showToast(note || 'No set could be built from your library.', 'error'); return; }
+      setSetLists((prev) => [...prev, ...built]);
+      setActiveSetListId(built[0].id);
+      setBuilderOpen(false);
+      showToast(`${note ? `${note} ` : ''}Save changes to keep ${built.length === 1 ? 'it' : 'them'} on this event.`);
+    } catch (err) {
+      showToast(err.message || 'Could not build a set list.', 'error');
+    } finally {
+      setBuilding(false);
+    }
+  }
+
   // Deep-clones a saved library set list into this event's own setLists —
   // fresh ids on the list AND every item, so editing this gig's copy never
   // touches the reusable original in Resources > Set Lists. See
@@ -137,23 +183,7 @@ export default function SetListsEditorPage({ onClose } = {}) {
   async function pullFromLibrary(libraryEntry) {
     setPullingLibraryId(libraryEntry.id);
     try {
-      let attachmentFailures = 0;
-      const items = await Promise.all((libraryEntry.items || []).map(async (it) => {
-        let doc = { documentId: null, documentName: null, documentContentType: null, documentShareToken: null };
-        if (it.documentId) {
-          try {
-            const copied = await copyDocument(it.documentId, eventId);
-            uploadedDraftDocuments.current.add(copied.id);
-            doc = { documentId: copied.id, documentName: copied.filename, documentContentType: copied.contentType, documentShareToken: copied.shareToken };
-          } catch {
-            // Copy failed (e.g. a pre-storage-migration document with no
-            // storageKey) — pull the song in without its attachment rather
-            // than blocking the whole set list.
-            attachmentFailures++;
-          }
-        }
-        return { id: uid('song'), songTitle: it.songTitle, description: it.description, link: it.link, ...doc };
-      }));
+      const { items, attachmentFailures } = await copySongs(libraryEntry.items || []);
       const list = { id: uid('setlist'), librarySourceId: libraryEntry.id, name: libraryEntry.name, items };
       setSetLists((prev) => [...prev, list]);
       setActiveSetListId(list.id);
@@ -436,7 +466,11 @@ export default function SetListsEditorPage({ onClose } = {}) {
         <button type="button" onClick={openLibraryPicker} data-testid="setlist-from-library-button" className="px-3 py-2 text-sm text-indigo-600 font-semibold">
           + Add from Library
         </button>
+        <button type="button" onClick={() => setBuilderOpen(true)} data-testid="setlist-ai-build-button" className="px-3 py-2 text-sm text-indigo-600 font-semibold">
+          ✨ Build with AI
+        </button>
       </div>
+      <SetListBuilderModal open={builderOpen} busy={building} onClose={() => setBuilderOpen(false)} onBuild={handleBuild} />
 
       {!activeSetList ? (
         <div className="text-sm text-slate-400 border border-dashed border-slate-200 rounded-lg px-3 py-8 text-center">

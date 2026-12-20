@@ -2417,6 +2417,8 @@ model InboxMessage {
   internetMessageId String?
   deliveryStatus    String            @default("queued")
   readAt            DateTime?
+  aiIntent          String? // what an incoming client email is asking for, when AI has read it
+  aiSummary         String?
   createdAt         DateTime          @default(now())
   attachments       InboxAttachment[]
 

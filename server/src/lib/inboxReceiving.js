@@ -53,7 +53,7 @@ export async function receiveInboxMail(target, full, eventData, db = prisma) {
       } });
       await tx.inboxThread.update({ where: { id: thread.id }, data: { lastMessageAt: message.createdAt, archivedAt: null } });
       await raiseUnreadReminder(thread, { from, subject, channel: 'email' }, tx);
-      return { threadId: thread.id };
+      return { threadId: thread.id, messageId: message.id };
     });
   } catch (error) {
     if (error.code === 'P2002') return { duplicate: true };

@@ -8,6 +8,7 @@ import { BASE_LABELS, closeSettlement, getSettlement, money, reopenSettlement, s
 import { useUnsavedWarning } from '../lib/useUnsavedWarning';
 import { generateSettlementPdf } from '../lib/settlementPdf';
 import { useAgencyBranding } from '../lib/useAgencyBranding';
+import { checkSettlement } from '../lib/ai';
 
 const inputClass = 'w-full px-3 py-2 rounded-lg border border-slate-300 text-sm disabled:bg-slate-50 disabled:text-slate-500';
 const card = 'bg-white rounded-xl border border-slate-200 p-5 mb-4';
@@ -25,6 +26,8 @@ export default function SettlementPage() {
   const [makeDefault, setMakeDefault] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [findings, setFindings] = useState(null);
+  const [checking, setChecking] = useState(false);
 
   const businessInfo = useAgencyBranding(settlement?.groupId, currentUser?.businessInfo, currentUser?.planTier === 'agency');
 
@@ -82,6 +85,20 @@ export default function SettlementPage() {
 
       {closed && <p data-testid="settlement-closed-banner" className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-sm text-emerald-800 mb-4">Closed {new Date(settlement.closedAt).toLocaleString('en-US')} by {settlement.closedByName}. These figures are locked.</p>}
       {settlement.changedSinceClose && <p data-testid="settlement-changed-banner" className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-800 mb-4">The event or its invoices changed after this gig was closed. Reopen it to bring the figures up to date.</p>}
+      {!closed && (
+        <div className="mb-3">
+          <button type="button" disabled={checking || dirty} title={dirty ? 'Save your changes first' : undefined} data-testid="settlement-ai-check" onClick={async () => {
+            setChecking(true); setError('');
+            try { setFindings(await checkSettlement(eventId)); } catch (err) { setError(err.message); } finally { setChecking(false); }
+          }} className="px-3 py-1.5 rounded-lg border border-indigo-300 text-xs font-semibold text-indigo-700 disabled:opacity-40">{checking ? 'Checking…' : '✨ Check with AI'}</button>
+          {findings && (
+            <ul data-testid="settlement-ai-findings" className="mt-2 space-y-1 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm text-slate-700">
+              {findings.length === 0 && <li>Nothing else stood out. This is a second look, not an audit.</li>}
+              {findings.map((item) => <li key={item.text}><span className="font-semibold">{item.severity === 'problem' ? 'Problem: ' : 'Check: '}</span>{item.text}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
       {!closed && figures.blockers.map((text) => <p key={text} className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700 mb-2">{text}</p>)}
       {!closed && figures.warnings.length > 0 && <ul className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-800 mb-4 list-disc list-inside">{figures.warnings.map((text) => <li key={text}>{text}</li>)}</ul>}
 

@@ -4,6 +4,7 @@ import DOMPurify from 'dompurify';
 import { API_BASE, apiFetch, csrfHeader, useAuth } from '../context/AuthContext';
 import { useToast } from '../components/ui/Toast';
 import RichNoteEditor from '../components/RichNoteEditor';
+import ClientIntentBadge from '../components/ai/ClientIntentBadge';
 
 const CHANNEL_ICON = { email: '✉️', sms: '💬', whatsapp: '🟢' };
 const isTextThread = (t) => t.channel === 'sms' || t.channel === 'whatsapp';
@@ -180,7 +181,7 @@ export default function InboxPage() {
             <RecordPicker type="clients" value={thread.clientId} onChange={(clientId) => updateThread({ clientId })} />
             <RecordPicker type="bookings" value={thread.bookingId} onChange={(bookingId) => updateThread({ bookingId })} />
           </div>
-          <div className="p-4 space-y-4 max-h-[540px] overflow-y-auto">{olderMessages && <button className={buttonClass} onClick={loadOlder}>Load older messages</button>}{thread.messages.map((m) => <article key={m.id} className={`rounded-xl border p-4 ${m.direction === 'outbound' ? 'bg-slate-50 border-slate-200' : 'bg-white border-indigo-100'}`}>
+          <div className="p-4 space-y-4 max-h-[540px] overflow-y-auto">{olderMessages && <button className={buttonClass} onClick={loadOlder}>Load older messages</button>}{thread.messages.map((m) => <article key={m.id} className={`rounded-xl border p-4 ${m.direction === 'outbound' ? 'bg-slate-50 border-slate-200' : 'bg-white border-indigo-100'}`}><ClientIntentBadge intent={m.aiIntent} summary={m.aiSummary} />
             <div className="flex flex-wrap justify-between gap-2 text-xs text-slate-500 mb-3"><span className="break-all">{m.direction === 'outbound' ? 'Sent' : 'From'}: {m.fromAddress}</span><span>{new Date(m.createdAt).toLocaleString()} · {m.deliveryStatus}</span></div>
             {m.ccAddresses?.length > 0 && <div className="-mt-2 mb-3 break-all text-xs text-slate-400">CC: {m.ccAddresses.join(', ')}</div>}
             <div className="text-sm text-slate-700 break-words [&_a]:text-indigo-600 [&_a]:underline [&_table]:max-w-full" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(m.body, { FORBID_TAGS: ['img', 'style', 'iframe', 'form'], FORBID_ATTR: ['style'] }) }} />

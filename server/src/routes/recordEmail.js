@@ -100,7 +100,7 @@ router.get('/:type/:id', asyncHandler(async (req, res) => {
     defaultSubject: (req.params.type === 'booking' ? record.eventName : record.name) || '',
     threads,
     hasMore: messages.length === MAX_MESSAGES,
-    messages: messages.reverse().map((m) => ({ id: m.id, threadId: m.threadId, direction: m.direction, subject: m.subject, body: m.body, fromAddress: m.fromAddress, toAddress: m.toAddress, ccAddresses: m.ccAddresses, deliveryStatus: m.deliveryStatus, readAt: m.readAt, createdAt: m.createdAt, sentByName: m.sentByUserId ? names.get(m.sentByUserId) || null : null, attachments: m.attachments })),
+    messages: messages.reverse().map((m) => ({ id: m.id, threadId: m.threadId, direction: m.direction, subject: m.subject, body: m.body, fromAddress: m.fromAddress, toAddress: m.toAddress, ccAddresses: m.ccAddresses, deliveryStatus: m.deliveryStatus, readAt: m.readAt, aiIntent: m.aiIntent, aiSummary: m.aiSummary, createdAt: m.createdAt, sentByName: m.sentByUserId ? names.get(m.sentByUserId) || null : null, attachments: m.attachments })),
   });
 }));
 

@@ -11,6 +11,7 @@ import RunOfShowShareModal from '../components/RunOfShowShareModal';
 import Modal from '../components/ui/Modal';
 import SearchInput from '../components/ui/SearchInput';
 import { matchesSearch } from '../lib/search';
+import { buildRunOfShow } from '../lib/ai';
 
 const inputClass = 'px-3 py-2 rounded-lg border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';
 
@@ -68,6 +69,7 @@ export default function RunOfShowEditorPage({ onClose } = {}) {
   const [saveToLibraryOpen, setSaveToLibraryOpen] = useState(false);
   const [libraryName, setLibraryName] = useState('');
   const [savingToLibrary, setSavingToLibrary] = useState(false);
+  const [building, setBuilding] = useState(false);
 
   useEffect(() => {
     if (!event || hydratedRef.current === event.id) return;
@@ -141,6 +143,21 @@ export default function RunOfShowEditorPage({ onClose } = {}) {
     setLibrarySearch('');
     setPullingLibraryId(null);
     showToast(`Added "${libraryItem.name}." Save changes to keep it on this event.`);
+  }
+
+  // Drafts lines from the event's saved times. They are added below what is there and kept only on save.
+  async function handleBuild() {
+    setBuilding(true);
+    try {
+      const items = (await buildRunOfShow({ eventId })).map((item) => ({ ...item, id: uid('ros') }));
+      if (!items.length) { showToast('No lines could be drafted for this event.', 'error'); return; }
+      setSchedule((prev) => [...prev, ...items]);
+      showToast(`Drafted ${items.length} lines. Check the times, then save changes.`);
+    } catch (err) {
+      showToast(err.message || 'Could not draft a run of show.', 'error');
+    } finally {
+      setBuilding(false);
+    }
   }
 
   async function handleSaveToLibrary(e) {
@@ -226,6 +243,9 @@ export default function RunOfShowEditorPage({ onClose } = {}) {
         </button>
         <button type="button" onClick={() => setSaveToLibraryOpen(true)} disabled={schedule.length === 0} data-testid="run-of-show-save-to-library-button" className="text-sm font-semibold text-indigo-600 hover:text-indigo-700 disabled:opacity-40">
           Save to Library
+        </button>
+        <button type="button" onClick={handleBuild} disabled={building} data-testid="run-of-show-ai-build-button" className="text-sm font-semibold text-indigo-600 hover:text-indigo-700 disabled:opacity-40">
+          {building ? 'Drafting…' : '✨ Build with AI'}
         </button>
       </div>
 

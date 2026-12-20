@@ -46,6 +46,7 @@ import AgencyGroupSelect from '../components/AgencyGroupSelect';
 import { useAgencyBranding } from '../lib/useAgencyBranding';
 import { depositPaymentState } from '../lib/depositPaymentState';
 import { activeContractorBookingCount, normalizeNoOutsideContractorsNeeded } from '../lib/eventStaffingState';
+import StaffingPanel from '../components/ai/StaffingPanel';
 
 const StagePlotEditorPage = lazy(() => import('./StagePlotEditorPage'));
 const SetListsEditorPage = lazy(() => import('./SetListsEditorPage'));
@@ -2015,6 +2016,13 @@ export default function EventFormPage() {
               </div>
             )}
           </div>
+
+          {eventId && can('viewContractors') && (
+            <StaffingPanel
+              eventId={eventId}
+              onAdd={canAddContractor ? (contractorId) => handlePickContractorToAdd(contractors.find((c) => c.id === contractorId) || { id: contractorId }) : null}
+            />
+          )}
 
           <label className={`flex items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-3 mb-5 ${activeContractorBookingCount(form.contractorBookings, inquiryStatuses) ? 'cursor-not-allowed opacity-70' : ''}`}>
             <input

@@ -1,3 +1,4 @@
+import { readClientReply } from '../lib/replyReading.js';
 import { inboundAddresses } from '../lib/inboxContent.js';
 import { resolveInboxTarget, receiveInboxMail } from '../lib/inboxReceiving.js';
 import { Router } from 'express';
@@ -192,7 +193,9 @@ router.post('/resend', asyncHandler(async (req, res) => {
   }
   const inboxTarget = await resolveInboxTarget(event.data);
   if (inboxTarget) {
-    await receiveInboxMail(inboxTarget, full, event.data);
+    const { messageId } = await receiveInboxMail(inboxTarget, full, event.data);
+    // Not awaited: the provider should not wait on, or retry, because of the model.
+    if (messageId) readClientReply(messageId).catch((error) => console.error('Reading a client reply failed:', error.message));
     return res.json({ ok: true });
   }
 

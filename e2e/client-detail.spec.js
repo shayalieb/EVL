@@ -76,7 +76,7 @@ test('client detail page: notes, pinned banner, follow-up, timeline and tabs', a
   await page.getByTestId('clients-search-input').fill('Detail Tester');
   await expect(page.getByTestId('client-row-followup')).toBeVisible();
   // Stage badge shows, and the tag + stage filters and saved views work.
-  await expect(page.getByTestId('client-row-stage')).toHaveText('VIP');
+  await expect(page.getByTestId('client-row').filter({ hasText: 'Detail Tester' }).getByTestId('client-row-stage')).toHaveText('VIP');
   await page.getByTestId('clients-search-input').fill('');
   await page.getByTestId('clients-tag-filter').selectOption('wedding');
   await expect(page.getByTestId('client-row')).toHaveCount(1);

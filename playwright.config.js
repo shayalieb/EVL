@@ -15,8 +15,10 @@ export default defineConfig({
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: [
+    // A stand-in for the model service (see e2e/fake-ai.js).
+    { command: 'node e2e/fake-ai.js', url: 'http://127.0.0.1:4200', reuseExistingServer: !process.env.CI },
     {
-      command: 'NODE_ENV=development PORT=4100 EXTRA_CLIENT_ORIGINS=http://127.0.0.1:4173 FRONTEND_URL=http://127.0.0.1:4173 node src/index.js',
+      command: 'NODE_ENV=development PORT=4100 EXTRA_CLIENT_ORIGINS=http://127.0.0.1:4173 FRONTEND_URL=http://127.0.0.1:4173 AI_FEATURES_BASE_URL=http://127.0.0.1:4200 node src/index.js',
       cwd: './server',
       url: 'http://127.0.0.1:4100/api/ready',
       reuseExistingServer: !process.env.CI,

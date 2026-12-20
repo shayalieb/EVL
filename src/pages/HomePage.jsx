@@ -9,6 +9,7 @@ import { getDashboard } from '../lib/dashboard';
 import { CalendarIcon, ClockIcon, DollarIcon, UsersIcon, WrenchIcon, AlertIcon, ClipboardIcon } from '../components/ui/icons';
 
 import Skeleton from '../components/ui/Skeleton';
+import BriefingCard from '../components/ai/BriefingCard';
 
 // At-risk window for the "needs attention soon" panel below — events inside
 // this many days that still have unconfirmed vendors are the ones actually
@@ -102,6 +103,8 @@ export default function HomePage() {
         <h2 className="text-2xl font-bold text-slate-800">Home</h2>
         {selectedGroup && <p className="mt-1 text-sm text-slate-500">Dashboard for <span className="font-semibold text-slate-700">{selectedGroup.name}</span></p>}
       </div>
+
+      {!dashboard?.isFreshAccount && <BriefingCard />}
 
       {dashboardLoading ? (
         <Skeleton className="h-72 w-full rounded-xl" />

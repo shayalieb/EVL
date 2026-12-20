@@ -60,6 +60,7 @@ import { draftProposal } from '../lib/assistant';
 import { contractReference, proposalReference, invoiceReference, documentReferenceLabel } from '../lib/documentReferences';
 import { invoiceContextFromContract, invoicePreset } from '../lib/invoicePrefill';
 import { buildContractSnapshot as buildContractSnapshotFrom, buildProposalSnapshot as buildProposalSnapshotFrom } from '../lib/documentSnapshots';
+import InquiryPasteCard from '../components/ai/InquiryPasteCard';
 
 const inputClass = 'w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';
 const labelClass = 'block text-xs font-semibold text-slate-500 mb-1';
@@ -480,7 +481,7 @@ export default function BookingFormPage() {
   const navigate = useNavigate();
   const [initialTabSearchParams] = useSearchParams();
   const {
-    clients, loadBooking, venues, searchVenues, eventTypes, addEventType, bookingStatuses,
+    clients, addClient, loadBooking, venues, searchVenues, eventTypes, addEventType, bookingStatuses,
     addBooking, updateBooking, convertBookingToEvent,
     proposalTemplates, addProposalTemplate, contractTemplates, addContractTemplate,
   } = useData();
@@ -1065,6 +1066,36 @@ export default function BookingFormPage() {
 
   function update(field, val) {
     setForm((f) => ({ ...f, [field]: val }));
+  }
+
+  // Fills only what is still empty, so reading an inquiry never replaces something already typed.
+  async function applyInquiry({ fields, client: match }) {
+    let clientId = match?.id || '';
+    if (!clientId && fields.clientFirstName) {
+      const created = await addClient({ firstName: fields.clientFirstName, lastName: fields.clientLastName, email: fields.email, phone: fields.phone });
+      clientId = created.id;
+      showToast(`Added ${fields.clientFirstName} ${fields.clientLastName}`.trim() + ' to your clients');
+    }
+    if (fields.eventType && !eventTypes.includes(fields.eventType)) addEventType(fields.eventType);
+    const keep = (current, next) => current || next || '';
+    setForm((f) => ({
+      ...f,
+      clientId: keep(f.clientId, clientId),
+      eventName: keep(f.eventName, fields.eventName),
+      eventType: keep(f.eventType, fields.eventType),
+      eventDate: keep(f.eventDate, fields.eventDate),
+      guestCount: keep(f.guestCount, fields.guestCount),
+      brideName: keep(f.brideName, fields.brideName),
+      groomName: keep(f.groomName, fields.groomName),
+      venue: {
+        ...f.venue,
+        name: keep(f.venue?.name, fields.venueName),
+        address1: keep(f.venue?.address1, fields.venueAddress),
+        city: keep(f.venue?.city, fields.venueCity),
+        state: keep(f.venue?.state, fields.venueState),
+      },
+      notes: [f.notes, fields.notes].filter(Boolean).join('\n'),
+    }));
   }
 
   // Explicit, visible template load — replaces whatever's currently in the
@@ -2168,6 +2199,8 @@ export default function BookingFormPage() {
         <Badge color={proposalStatusInfo(form.proposal, proposalResponse).color}>Proposal: {proposalStatusInfo(form.proposal, proposalResponse).label}</Badge>
         <Badge color={contractStatusInfo(contract).color}>Contract: {contractStatusInfo(contract).label}</Badge>
       </div>
+
+      {!bookingId && <InquiryPasteCard onFill={applyInquiry} />}
 
       <UnderlineTabs
         label="Booking sections"

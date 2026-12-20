@@ -7,7 +7,7 @@ import { emailInvoiceLink, invoiceTotal, markInvoicePayment, markInvoiceSent, vo
 // proposed first and only runs after the user confirms; the actual rules are the same functions
 // the invoice routes use, so the chat can never do something the page would refuse.
 
-class AssistantDocumentError extends Error {
+export class AssistantDocumentError extends Error {
   name = 'AssistantDocumentError';
 }
 
@@ -179,6 +179,8 @@ export async function recordInvoicePaymentAction(accountId, userId, fields, db =
 
 // Mirrors DataContext.convertBookingToEvent (the page's own conversion), done server-side.
 export async function convertBookingToEventAction(accountId, fields, db = prisma) {
+  // The same row lock the other conversion paths take, so two of them cannot both create an event.
+  if (db.$queryRaw) await db.$queryRaw`SELECT id FROM "Booking" WHERE id = ${fields.bookingId} FOR UPDATE`;
   const booking = await db.booking.findFirst({ where: { id: fields.bookingId, accountId, deletedAt: null } });
   if (!booking) throw new AssistantDocumentError('Booking not found.');
   if (booking.convertedEventId) throw new AssistantDocumentError('That booking has already been converted to an event.');
