@@ -423,7 +423,10 @@ export function DataProvider({ children }) {
   }, [currentUser, historyEntry, ensureVenueSaved]);
 
   const updateEvent = useCallback(async (id, patch) => {
-    const existing = events.find((e) => e.id === id) || await getEvent(id);
+    // A cached copy older than the version being saved over would drop history entries added since.
+    const cached = events.find((e) => e.id === id);
+    const usable = cached && (!patch.expectedUpdatedAt || (cached.history && cached.updatedAt === patch.expectedUpdatedAt));
+    const existing = usable ? cached : await getEvent(id);
     const next = { ...existing, ...patch };
     const changes = [
       ...diffEventFields(existing, next, currentUser?.eventStatuses),

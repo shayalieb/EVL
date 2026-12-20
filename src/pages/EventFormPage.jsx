@@ -25,6 +25,7 @@ import { useToast } from '../components/ui/Toast';
 import { getThreadSummaries, getThread, sendThreadedEmail } from '../lib/email/threads';
 import { renderEmailTemplate } from '../lib/mergeFields';
 import { uid } from '../lib/storage';
+import { changedFields, mergeEventForm } from '../lib/eventMerge';
 import { loadDraft, saveDraft, clearDraft } from '../lib/draftStorage';
 import { formatCurrency as currency, formatEventDate, formatEventTime, formatPhoneNumber, isValidEmailAddress } from '../lib/format';
 import { getPricingTiers, getPricingTier, getTierPrice, getBookingTotal, getOvertimeHours, getOvertimeAmount } from '../lib/pricingTiers';
@@ -239,48 +240,6 @@ export default function EventFormPage() {
     return () => { cancelled = true; };
   }, [eventId, loadEvent, loadContractors]);
 
-  // Contractor response links update the event on the server without this
-  // authenticated editor being involved. Refresh only those externally
-  // stamped response fields so an open roster moves between Pending,
-  // Confirmed, and Not Available without overwriting unsaved form edits.
-  useEffect(() => {
-    if (!eventId) return undefined;
-    let cancelled = false;
-    const refreshResponses = async () => {
-      if (document.visibilityState === 'hidden') return;
-      try {
-        const remote = await loadEvent(eventId);
-        if (cancelled) return;
-        setForm((current) => {
-          let changed = false;
-          const remoteByContractor = new Map((remote.contractorBookings || []).map((item) => [item.contractorId, item]));
-          const contractorBookings = current.contractorBookings.map((local) => {
-            const incoming = remoteByContractor.get(local.contractorId);
-            if (!incoming?.respondedAt || incoming.responseSource !== 'contractor-link') return local;
-            if (incoming.respondedAt === local.respondedAt && incoming.inquiryStatusId === local.inquiryStatusId) return local;
-            changed = true;
-            return { ...local, inquiryStatusId: incoming.inquiryStatusId, respondedAt: incoming.respondedAt, responseSource: incoming.responseSource, statusSetByAi: false };
-          });
-          const localRequestIds = new Set((current.requests || []).map((item) => item.id));
-          const newClientRequests = (remote.requests || []).filter((item) => item.source === 'client_prep_form' && !localRequestIds.has(item.id));
-          if (newClientRequests.length || remote.prepFormUnreadCount !== current.prepFormUnreadCount) changed = true;
-          return changed ? { ...current, contractorBookings, requests: [...(current.requests || []), ...newClientRequests], prepFormUnreadCount: remote.prepFormUnreadCount || 0, prepFormLastSubmittedAt: remote.prepFormLastSubmittedAt || null } : current;
-        });
-      } catch {
-        // Quiet background refresh; normal page actions still surface errors.
-      }
-    };
-    const interval = window.setInterval(refreshResponses, 10000);
-    window.addEventListener('focus', refreshResponses);
-    document.addEventListener('visibilitychange', refreshResponses);
-    return () => {
-      cancelled = true;
-      window.clearInterval(interval);
-      window.removeEventListener('focus', refreshResponses);
-      document.removeEventListener('visibilitychange', refreshResponses);
-    };
-  }, [eventId, loadEvent]);
-
   // Profit/loss is sensitive financial data — same owner/admin-only gate
   // already used for Settings -> Users/Billing.
   const isAdminOrOwner = role === 'owner' || role === 'admin';
@@ -377,68 +336,119 @@ export default function EventFormPage() {
   // otherwise re-run this effect and clobber whatever the user is mid-typing.
   // Only actually hydrate once per event id.
   const hydratedEventIdRef = useRef(null);
-  // Skips the auto-save effect's very next run after (re)hydrating `form`
-  // from `event` — otherwise loading an event's data would itself look like
-  // an edit and immediately re-persist the just-loaded data.
-  const autoSaveSkipRef = useRef(true);
   const eventSaveChainRef = useRef(Promise.resolve());
 
-  function enqueueEventUpdate(id, patch) {
-    const pending = eventSaveChainRef.current.catch(() => {}).then(() => updateEvent(id, patch));
+  // The saved record as this form holds it.
+  function eventToForm(event) {
+    // Older saved events predate categoryTabs/prepGroups — derive an initial
+    // set for each from whichever categories are already booked so nothing
+    // disappears. Checked by length, not truthiness: [] is truthy in JS,
+    // and [] is exactly what the server defaults both fields to on every
+    // new event — so a plain `event.categoryTabs || derive(...)` would
+    // never derive anything for a brand-new event whose contractors were
+    // assigned by some path other than this page's own "+ Add Contractor"/
+    // "+ Add" group buttons (e.g. seeded/imported data, or a future
+    // integration), leaving them booked and billed but invisible on both
+    // the Contractors tab and the Prep Sheet's Crew list.
+    const bookedCategories = () => Array.from(new Set(
+      event.contractorBookings
+        .map((b) => contractors.find((c) => c.id === b.contractorId)?.contractorType1)
+        .filter(Boolean)
+    ));
+    const categoryTabs = event.categoryTabs?.length ? event.categoryTabs : bookedCategories();
+    const prepGroups = event.prepGroups?.length ? event.prepGroups : bookedCategories();
+    return {
+      id: event.id,
+      groupId: event.groupId || '',
+      // ?? '' throughout: a saved event can hold null for any of these, and a null value turns a controlled field uncontrolled.
+      name: event.name ?? '', eventType: event.eventType ?? '', eventDate: event.eventDate ?? '',
+      eventDayOfTheWeek: event.eventDayOfTheWeek || dayOfWeekFromDate(event.eventDate),
+      clientId: event.clientId || '',
+      brideName: event.brideName || '',
+      groomName: event.groomName || '',
+      guestCount: event.guestCount ?? '',
+      // Defaults spread first so events saved before contactName/
+      // contactEmail existed still get controlled ('') instead of
+      // undefined values for them.
+      venue: { name: '', address1: '', address2: '', city: '', state: '', zip: '', locationNote: '', loadInInfo: '', contactName: '', contactPhone: '', contactPhoneExt: '', contactEmail: '', ...event.venue },
+      contactPhone: event.contactPhone ?? '', contactPhoneExt: event.contactPhoneExt || '', contactEmail: event.contactEmail ?? '',
+      startTime: event.startTime ?? '', endTime: event.endTime ?? '',
+      eventNote: event.eventNote || '',
+      noOutsideContractorsNeeded: normalizeNoOutsideContractorsNeeded(event.noOutsideContractorsNeeded, event.contractorBookings, inquiryStatuses),
+      contractorBookings: [...event.contractorBookings],
+      categoryTabs,
+      schedule: event.schedule || [emptyScheduleItem()],
+      prepGroups,
+      prepNotes: event.prepNotes || '',
+      requests: event.requests || [emptyRequestItem()],
+      prepFormUnreadCount: event.prepFormUnreadCount || 0,
+      prepFormLastSubmittedAt: event.prepFormLastSubmittedAt || null,
+      shotList: event.shotList || [],
+      secondShooters: event.secondShooters || [],
+      otherExpenses: event.otherExpenses || [],
+    };
+  }
+
+  // What the form and the server last agreed on. Only differences from it are saved.
+  const baseRef = useRef(null);
+  const formRef = useRef(form);
+  formRef.current = form;
+
+  // Brings a newer saved record into the form without undoing what has been typed since `from`.
+  function absorb(record, from) {
+    if (baseRef.current?.id !== record.id) return;
+    const remote = eventToForm(record);
+    // Events that never stored their tabs keep the ones worked out on screen.
+    for (const key of ['categoryTabs', 'prepGroups']) if (!record[key]?.length) remote[key] = from[key];
+    baseRef.current = { id: record.id, form: remote, updatedAt: record.updatedAt };
+    const { conflicts } = mergeEventForm(from, formRef.current, remote);
+    formRef.current = mergeEventForm(from, formRef.current, remote).merged;
+    setForm((current) => (current.id === record.id ? mergeEventForm(from, current, remote).merged : current));
+    return conflicts;
+  }
+
+  // Saves and refreshes run one at a time, so each starts from the version the one before it left.
+  function enqueue(task) {
+    const pending = eventSaveChainRef.current.catch(() => {}).then(task);
     eventSaveChainRef.current = pending;
     return pending;
+  }
+
+  async function pullLatest(id) {
+    const record = await loadEvent(id);
+    const base = baseRef.current;
+    if (base?.id !== id || record.updatedAt === base.updatedAt) return;
+    await loadContractors((record.contractorBookings || []).map((booking) => booking.contractorId));
+    if (absorb(record, base.form)?.length) showToast('Someone else changed this event too. Please check it: your version of the clashing field was kept.', 'error');
+  }
+
+  function saveEdits(id, extra) {
+    return enqueue(async () => {
+      for (let attempt = 0; ; attempt += 1) {
+        const base = baseRef.current;
+        const sent = formRef.current;
+        if (base?.id !== id || sent.id !== id) return;
+        const patch = { ...changedFields(base.form, sent), ...extra };
+        if (!Object.keys(patch).length) return;
+        try {
+          absorb(await updateEvent(id, { ...patch, expectedUpdatedAt: base.updatedAt }), sent);
+          return;
+        } catch (err) {
+          if (err.status !== 409 || attempt >= 2) throw err;
+          await pullLatest(id);
+        }
+      }
+    });
   }
 
   useEffect(() => {
     if (event) {
       if (hydratedEventIdRef.current === event.id) return;
       hydratedEventIdRef.current = event.id;
-      // Older saved events predate categoryTabs/prepGroups — derive an initial
-      // set for each from whichever categories are already booked so nothing
-      // disappears. Checked by length, not truthiness: [] is truthy in JS,
-      // and [] is exactly what the server defaults both fields to on every
-      // new event — so a plain `event.categoryTabs || derive(...)` would
-      // never derive anything for a brand-new event whose contractors were
-      // assigned by some path other than this page's own "+ Add Contractor"/
-      // "+ Add" group buttons (e.g. seeded/imported data, or a future
-      // integration), leaving them booked and billed but invisible on both
-      // the Contractors tab and the Prep Sheet's Crew list.
-      const bookedCategories = () => Array.from(new Set(
-        event.contractorBookings
-          .map((b) => contractors.find((c) => c.id === b.contractorId)?.contractorType1)
-          .filter(Boolean)
-      ));
-      const categoryTabs = event.categoryTabs?.length ? event.categoryTabs : bookedCategories();
-      const prepGroups = event.prepGroups?.length ? event.prepGroups : bookedCategories();
-      setForm({
-        id: event.id,
-        // ?? '' throughout: a saved event can hold null for any of these, and a null value turns a controlled field uncontrolled.
-        name: event.name ?? '', eventType: event.eventType ?? '', eventDate: event.eventDate ?? '',
-        eventDayOfTheWeek: event.eventDayOfTheWeek || dayOfWeekFromDate(event.eventDate),
-        clientId: event.clientId || '',
-        brideName: event.brideName || '',
-        groomName: event.groomName || '',
-        guestCount: event.guestCount ?? '',
-        // Defaults spread first so events saved before contactName/
-        // contactEmail existed still get controlled ('') instead of
-        // undefined values for them.
-        venue: { name: '', address1: '', address2: '', city: '', state: '', zip: '', locationNote: '', loadInInfo: '', contactName: '', contactPhone: '', contactPhoneExt: '', contactEmail: '', ...event.venue },
-        contactPhone: event.contactPhone ?? '', contactPhoneExt: event.contactPhoneExt || '', contactEmail: event.contactEmail ?? '',
-        startTime: event.startTime ?? '', endTime: event.endTime ?? '',
-        eventNote: event.eventNote || '',
-        noOutsideContractorsNeeded: normalizeNoOutsideContractorsNeeded(event.noOutsideContractorsNeeded, event.contractorBookings, inquiryStatuses),
-        contractorBookings: [...event.contractorBookings],
-        categoryTabs,
-        schedule: event.schedule || [emptyScheduleItem()],
-        prepGroups,
-        prepNotes: event.prepNotes || '',
-        requests: event.requests || [emptyRequestItem()],
-        prepFormUnreadCount: event.prepFormUnreadCount || 0,
-        prepFormLastSubmittedAt: event.prepFormLastSubmittedAt || null,
-        shotList: event.shotList || [],
-        secondShooters: event.secondShooters || [],
-        otherExpenses: event.otherExpenses || [],
-      });
+      const loaded = eventToForm(event);
+      baseRef.current = { id: event.id, form: loaded, updatedAt: event.updatedAt };
+      formRef.current = loaded;
+      setForm(loaded);
     } else if (!isEditing) {
       // eventId is undefined for the whole time you're drafting a brand-new
       // event — guard on it (not just truthiness of `event`) so a background
@@ -456,7 +466,7 @@ export default function EventFormPage() {
     setError('');
     setAddingType(false);
     setPickerOpen(false);
-    autoSaveSkipRef.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eventId, event, contractors, inquiryStatuses, isEditing]);
 
   // Mirrors the in-progress draft of a brand-new (not-yet-saved) event into
@@ -470,18 +480,38 @@ export default function EventFormPage() {
   // Auto-saves an existing event shortly after any field changes — no
   // explicit "Save Changes" click needed, mirroring BookingFormPage's same
   // pattern. Only for events that already exist; a brand-new one still
-  // needs its first, deliberate "Add Event". Saves `form` as-is (current
-  // status included) rather than through persistEvent, which is reserved
-  // for the Save Draft/Submit buttons that deliberately force a status.
+  // needs its first, deliberate "Add Event".
   useEffect(() => {
-    if (!event) return;
-    if (autoSaveSkipRef.current) { autoSaveSkipRef.current = false; return; }
+    if (!event) return undefined;
     const timer = setTimeout(() => {
-      enqueueEventUpdate(event.id, form).catch((err) => setError(err.message || 'Failed to save changes.'));
+      saveEdits(event.id).catch((err) => setError(err.message || 'Failed to save changes.'));
     }, 800);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form]);
+
+  // Other things write to an open event: the Run of Show panel, payments recorded elsewhere,
+  // contractor response links, client forms and other users. Keep the form current with them.
+  const syncRef = useRef(null);
+  syncRef.current = () => {
+    if (!event || document.visibilityState === 'hidden') return;
+    // Quiet background refresh; normal page actions still surface errors.
+    enqueue(() => pullLatest(event.id)).catch(() => {});
+  };
+  useEffect(() => {
+    const sync = () => syncRef.current();
+    const interval = window.setInterval(sync, 10000);
+    window.addEventListener('focus', sync);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', sync);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, []);
+  useEffect(() => {
+    if (!runOfShowPanelOpen && !setListPanelOpen && !stagePlotPanelOpen) syncRef.current();
+  }, [runOfShowPanelOpen, setListPanelOpen, stagePlotPanelOpen]);
 
   const latestSummariesEventIdRef = useRef(null);
 
@@ -1295,7 +1325,7 @@ export default function EventFormPage() {
   // actual save for callers that need to know whether it succeeded.
   function persistEvent(statusId) {
     const patch = { ...form, eventStatus: statusId };
-    const promise = event ? enqueueEventUpdate(event.id, patch) : addEvent(patch);
+    const promise = event ? saveEdits(event.id, { eventStatus: statusId }) : addEvent(patch);
     return { patch, promise };
   }
 

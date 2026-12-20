@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSidePanelGuard } from '../components/ui/sidePanelGuard';
 import useConfirm from '../components/ui/useConfirm';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -91,6 +92,7 @@ export default function SetListsEditorPage({ onClose } = {}) {
     setActiveSetListId(lists[0]?.id || null);
   }, [event]);
 
+  const confirmLeave = () => !dirty || window.confirm('You have unsaved set list changes. Leave without saving?');
   const dirty = JSON.stringify(setLists) !== JSON.stringify(event?.setLists || []);
   // No in-app navigation blocker here — react-router's useBlocker requires a
   // data router (createBrowserRouter/RouterProvider), and this app renders a
@@ -104,6 +106,8 @@ export default function SetListsEditorPage({ onClose } = {}) {
     setList.description,
     ...(setList.items || []).flatMap((item) => [item.songTitle, item.description]),
   ]));
+
+  useSidePanelGuard(confirmLeave);
 
   useEffect(() => {
     if (!dirty) return undefined;
@@ -289,7 +293,7 @@ export default function SetListsEditorPage({ onClose } = {}) {
   }
 
   function handleDone() {
-    if (dirty && !window.confirm('You have unsaved set list changes. Leave without saving?')) return;
+    if (!confirmLeave()) return;
     onClose?.();
   }
 

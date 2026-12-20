@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSidePanelGuard } from '../components/ui/sidePanelGuard';
 import useConfirm from '../components/ui/useConfirm';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -58,6 +59,8 @@ export default function StagePlotEditorPage({ onClose } = {}) {
   const [askConfirm, confirmDialog] = useConfirm();
   const { eventId } = useParams();
   const isModal = !!onClose;
+  // Escape is for cancelling a tool or a window in here, never for closing the whole editor.
+  useSidePanelGuard((reason) => reason !== 'escape');
   const { currentUser } = useAuth();
   const { contractors, stagePlotLibrary, refreshStagePlotLibrary, saveStagePlotToLibrary, searchVenues, addVenue, updateVenue } = useData();
   const { showToast } = useToast();

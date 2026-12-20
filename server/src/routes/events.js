@@ -289,6 +289,8 @@ router.post('/', asyncHandler(async (req, res) => {
   res.status(201).json({ event: serializeEvent(event) });
 }));
 
+const STALE_EVENT = 'This event was updated by someone else. Reload it before saving.';
+
 router.patch('/:id', asyncHandler(async (req, res) => {
   if (!effectivePermissions(req.membership).manageEvents) {
     return res.status(403).json({ error: 'Not authorized.' });
@@ -297,7 +299,7 @@ router.patch('/:id', asyncHandler(async (req, res) => {
   if (!existing || existing.accountId !== req.membership.accountId) {
     return res.status(404).json({ error: 'Event not found.' });
   }
-  if (req.body?.expectedUpdatedAt && existing.updatedAt.toISOString() !== req.body.expectedUpdatedAt) return res.status(409).json({ error: 'This event was updated by someone else. Reload it before saving your set lists.' });
+  if (req.body?.expectedUpdatedAt && existing.updatedAt.toISOString() !== req.body.expectedUpdatedAt) return res.status(409).json({ error: STALE_EVENT });
   if (req.body?.setLists !== undefined) {
     const setListError = validateEventSetLists(req.body.setLists) || await validateSetListDocuments(req.membership.accountId, req.body.setLists);
     if (setListError) return res.status(400).json({ error: setListError });
@@ -325,14 +327,19 @@ router.patch('/:id', asyncHandler(async (req, res) => {
   }
 
   const event = await prisma.$transaction(async (tx) => {
-    const saved = await tx.event.update({ where: { id: existing.id }, data });
+    // Only write over the version that was just read, so two saves at once cannot both post the same payment.
+    const { count } = await tx.event.updateMany({ where: { id: existing.id, updatedAt: existing.updatedAt }, data });
+    if (!count) return null;
+    const saved = await tx.event.findUnique({ where: { id: existing.id } });
     if (data.contractorBookings !== undefined) {
-      const previousById = new Map((existing.contractorBookings || []).map((booking) => [booking.id, booking]));
+      // Assignments have no id of their own; the contractor identifies them (as in financials.js).
+      const assignmentKey = (booking) => booking.id || booking.contractorId;
+      const previousById = new Map((existing.contractorBookings || []).map((booking) => [assignmentKey(booking), booking]));
       const contractorIds = [...new Set((data.contractorBookings || []).map((booking) => booking.contractorId).filter(Boolean))];
       const contractors = contractorIds.length ? await tx.contractor.findMany({ where: { accountId: existing.accountId, id: { in: contractorIds } }, select: { id: true, firstName: true, lastName: true } }) : [];
       const contractorById = new Map(contractors.map((contractor) => [contractor.id, contractor]));
       for (const booking of data.contractorBookings || []) {
-        const previous = previousById.get(booking.id);
+        const previous = previousById.get(assignmentKey(booking));
         const oldPaid = previous?.paymentStatus === 'paid' ? Number(previous.paidAmount) || 0 : 0;
         const newPaid = booking.paymentStatus === 'paid' ? Number(booking.paidAmount) || 0 : 0;
         const deltaCents = dollarsToCents(newPaid) - dollarsToCents(oldPaid);
@@ -354,7 +361,7 @@ router.patch('/:id', asyncHandler(async (req, res) => {
           paymentMethod: booking.paymentMethod || null,
           reference: booking.paymentReference || null,
           memo: booking.paymentMemo || null,
-          metadata: { contractorBookingId: booking.id, previousPaidAmount: oldPaid, newPaidAmount: newPaid },
+          metadata: { contractorBookingId: assignmentKey(booking), previousPaidAmount: oldPaid, newPaidAmount: newPaid },
           createdById: req.session.userId,
         } });
         await tx.contractorPaymentRequest.updateMany({
@@ -367,6 +374,7 @@ router.patch('/:id', asyncHandler(async (req, res) => {
     }
     return saved;
   });
+  if (!event) return res.status(409).json({ error: STALE_EVENT });
   res.json({ event: serializeEvent(event) });
 }));
 

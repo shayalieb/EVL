@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
+import { SidePanelGuardContext } from './sidePanelGuard';
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -13,6 +14,13 @@ export default function SidePanel({ open, onClose, title, children, testId }) {
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const titleId = useId();
+  const guardRef = useRef(null);
+  function requestClose(reason) {
+    if (guardRef.current?.(reason) === false) return;
+    onCloseRef.current?.();
+  }
+  const requestCloseRef = useRef(requestClose);
+  requestCloseRef.current = requestClose;
 
   useEffect(() => {
     if (!open) return undefined;
@@ -26,8 +34,11 @@ export default function SidePanel({ open, onClose, title, children, testId }) {
     });
     function handleKeyDown(event) {
       if (event.key === 'Escape') {
+        // A window open on top of the panel handles its own Escape.
+        const onTop = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].some((el) => el !== dialogRef.current);
+        if (onTop) return;
         event.preventDefault();
-        onCloseRef.current?.();
+        requestCloseRef.current('escape');
         return;
       }
       if (event.key !== 'Tab' || !dialogRef.current) return;
@@ -67,7 +78,7 @@ export default function SidePanel({ open, onClose, title, children, testId }) {
         <h2 id={titleId} className="min-w-0 truncate pr-2 text-lg font-bold text-slate-800">{title}</h2>
         <button
           type="button"
-          onClick={onClose}
+          onClick={() => requestClose('close')}
           disabled={!onClose}
           data-testid="side-panel-close-button"
           className="min-w-11 min-h-11 shrink-0 text-slate-400 hover:text-slate-600 rounded-lg p-2 disabled:cursor-not-allowed disabled:opacity-40"
@@ -76,7 +87,9 @@ export default function SidePanel({ open, onClose, title, children, testId }) {
           ✕
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">{children}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+        <SidePanelGuardContext.Provider value={guardRef}>{children}</SidePanelGuardContext.Provider>
+      </div>
     </div>
   );
 }

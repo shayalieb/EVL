@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useSidePanelGuard } from '../components/ui/sidePanelGuard';
 import { Link, useParams } from 'react-router-dom';
 import { useData } from '../context/DataContext';
 import { useToast } from '../components/ui/Toast';
@@ -73,6 +74,7 @@ export default function RunOfShowEditorPage({ onClose } = {}) {
     setSchedule(event.schedule || []);
   }, [event]);
 
+  const confirmLeave = () => !dirty || window.confirm('You have unsaved run of show changes. Leave without saving?');
   const dirty = JSON.stringify(canonicalize(schedule)) !== JSON.stringify(canonicalize(event?.schedule || []));
   // No in-app navigation blocker here — react-router's useBlocker requires a
   // data router (createBrowserRouter/RouterProvider), and this app renders a
@@ -84,6 +86,8 @@ export default function RunOfShowEditorPage({ onClose } = {}) {
     item.description,
     ...(item.items || []).map((it) => it.name),
   ]));
+
+  useSidePanelGuard(confirmLeave);
 
   useEffect(() => {
     if (!dirty) return undefined;
@@ -182,7 +186,7 @@ export default function RunOfShowEditorPage({ onClose } = {}) {
   }
 
   function handleDone() {
-    if (dirty && !window.confirm('You have unsaved run of show changes. Leave without saving?')) return;
+    if (!confirmLeave()) return;
     onClose?.();
   }
 
