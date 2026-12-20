@@ -350,38 +350,40 @@ router.post('/:id/owner-sign', asyncHandler(async (req, res) => {
     return res.status(400).json({ error: 'A name, drawn signature, and electronic-signature consent are required.' });
   }
 
-  const contract = await prisma.contract.findUnique({ where: { id: req.params.id } });
-  if (!contract || contract.accountId !== req.membership.accountId) {
-    return res.status(404).json({ error: 'Contract not found.' });
-  }
-  if (contract.ownerSignedAt) {
-    return res.status(400).json({ error: "You've already signed this contract." });
-  }
-  if (contract.status === 'superseded') {
-    return res.status(409).json({ error: 'This contract has been replaced by a newer version.' });
-  }
-
   const owner = await prisma.user.findUnique({ where: { id: req.session.userId }, select: { email: true } });
   const evidence = requestEvidence(req);
-  const documentHash = contract.documentHash || buildDocumentHash(contract);
-  let updated = await prisma.contract.update({
-    where: { id: contract.id },
-    data: {
-      ownerSignedAt: new Date(),
-      ownerSignatureName: signatureName.trim(),
-      ownerSignatureImage: signatureImage,
-      ownerConsentVersion: ESIGN_CONSENT_VERSION,
-      ownerSignedIp: evidence.ip,
-      ownerSignedUserAgent: evidence.userAgent,
-      documentHash,
-      status: statusFor({ clientSigned: !!contract.clientSignedAt, ownerSigned: true }),
-      log: withLogEntry(contract.log, { type: 'owner_signed', actorEmail: owner.email, note: null }),
-    },
+  // Read, check and sign in one serializable transaction: two people signing at the same moment (or one double
+  // click) must produce one signature, one completion record and one set of completion emails.
+  const result = await withSerializableTransaction(prisma, async (tx) => {
+    const contract = await tx.contract.findUnique({ where: { id: req.params.id } });
+    if (!contract || contract.accountId !== req.membership.accountId) return { error: { status: 404, message: 'Contract not found.' } };
+    if (contract.ownerSignedAt) return { error: { status: 400, message: "You've already signed this contract." } };
+    if (contract.status === 'superseded') return { error: { status: 409, message: 'This contract has been replaced by a newer version.' } };
+    const documentHash = contract.documentHash || buildDocumentHash(contract);
+    let signed = await tx.contract.update({
+      where: { id: contract.id },
+      data: {
+        ownerSignedAt: new Date(),
+        ownerSignatureName: signatureName.trim(),
+        ownerSignatureImage: signatureImage,
+        ownerConsentVersion: ESIGN_CONSENT_VERSION,
+        ownerSignedIp: evidence.ip,
+        ownerSignedUserAgent: evidence.userAgent,
+        documentHash,
+        status: statusFor({ clientSigned: !!contract.clientSignedAt, ownerSigned: true }),
+        log: withLogEntry(contract.log, { type: 'owner_signed', actorEmail: owner.email, note: null }),
+      },
+    });
+    if (signed.status === 'fully_signed') {
+      const completedAt = new Date();
+      const completed = buildFinalRecord({ ...signed, completedAt });
+      signed = await tx.contract.update({ where: { id: signed.id }, data: { completedAt, finalRecord: completed.record, finalRecordHash: completed.hash } });
+    }
+    return { updated: signed };
   });
+  if (result.error) return res.status(result.error.status).json({ error: result.error.message });
+  const { updated } = result;
   if (updated.status === 'fully_signed') {
-    const completedAt = new Date();
-    const completed = buildFinalRecord({ ...updated, completedAt });
-    updated = await prisma.contract.update({ where: { id: updated.id }, data: { completedAt, finalRecord: completed.record, finalRecordHash: completed.hash } });
     await createEventForSignedContract(updated);
     await deliverCompletedContract(updated);
   }

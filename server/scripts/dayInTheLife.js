@@ -238,7 +238,8 @@ async function sharedConflicts(acct, sessions) {
     const signs = attempts.slice(0, everyone.length);
     check(label('exactly one of three simultaneous signatures counted'), signs.filter((r) => r.ok).length === 1, `statuses ${signs.map((r) => r.status)}`);
     const list = (await owner.call('GET', '/events?limit=100')).json;
-    const events = (list?.events || list || []).filter((event) => event.name === `${shared.clientDisplayName} Wedding`);
+    // Named after the client when the signature lands first, after the booking when someone creates it a moment earlier.
+    const events = (list?.events || list || []).filter((event) => event.name === `${shared.clientDisplayName} Wedding` || event.name === 'Wedding 1');
     check(label('simultaneous sign and create-event made exactly one event'), events.length === 1, `found ${events.length}`);
   }
 
