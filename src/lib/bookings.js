@@ -26,3 +26,8 @@ export async function updateBookingApi(id, patch) {
   const data = await apiFetch(`/bookings/${id}`, { method: 'PATCH', body: JSON.stringify(patch) });
   return data.booking;
 }
+
+// Makes the booking's event on the server, or returns the one it already has.
+export async function convertBooking(id) {
+  return apiFetch(`/bookings/${id}/convert`, { method: 'POST' });
+}

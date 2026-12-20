@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { changedFields, mergeEventForm, same } from '../lib/eventMerge';
+import { useUnsavedWarning } from '../lib/useUnsavedWarning';
 import useConfirm from '../components/ui/useConfirm';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import ClientModal from '../components/ClientModal';
@@ -479,7 +481,7 @@ export default function BookingFormPage() {
   const [initialTabSearchParams] = useSearchParams();
   const {
     clients, loadBooking, venues, searchVenues, eventTypes, addEventType, bookingStatuses,
-    addBooking, updateBooking, convertBookingToEvent, addEvent,
+    addBooking, updateBooking, convertBookingToEvent,
     proposalTemplates, addProposalTemplate, contractTemplates, addContractTemplate,
   } = useData();
   const { can, currentUser } = useAuth();
@@ -641,7 +643,6 @@ export default function BookingFormPage() {
     if (isEditing || !requestedGroupId) return;
     setForm((f) => (f.groupId ? f : { ...f, groupId: requestedGroupId }));
   }, [isEditing, requestedGroupId]);
-  const autoSaveSkipRef = useRef(true);
   const bookingSaveChainRef = useRef(Promise.resolve());
   const autoCreatedEventRef = useRef(false);
   // Background refreshes (e.g. the window-focus refetch in AuthContext) hand
@@ -650,41 +651,100 @@ export default function BookingFormPage() {
   // Only actually hydrate once per booking id.
   const hydratedBookingIdRef = useRef(null);
 
-  function enqueueBookingUpdate(id, patch) {
-    const pending = bookingSaveChainRef.current.catch(() => {}).then(() => updateBooking(id, patch));
+  function bookingToForm(record) {
+    return {
+      id: record.id,
+      groupId: record.groupId || '',
+      eventName: record.eventName || '',
+      clientId: record.clientId || '',
+      eventDate: record.eventDate || '',
+      eventType: record.eventType || '',
+      brideName: record.brideName || '',
+      groomName: record.groomName || '',
+      guestCount: record.guestCount ?? '',
+      venue: { ...emptyVenue(), ...record.venue },
+      schedule: Array.isArray(record.schedule) ? record.schedule : [],
+      depositAmount: record.depositAmount ?? '',
+      depositDueDate: record.depositDueDate || '',
+      depositPaid: !!record.depositPaid,
+      depositType: record.depositType || 'fixed',
+      depositPercent: record.depositPercent ?? '',
+      bookingStatus: bookingDisposition(record.bookingStatus, bookingStatuses),
+      priority: record.priority || '',
+      nextFollowUpDate: record.nextFollowUpDate || '',
+      contractSignedDate: record.contractSignedDate || '',
+      referralSource: record.referralSource || '',
+      notes: record.notes || '',
+      activityLog: record.activityLog || [],
+      proposal: record.proposal || null,
+    };
+  }
+
+  // What the form and the server last agreed on. Only differences from it are saved.
+  const baseRef = useRef(null);
+  const formRef = useRef(form);
+  formRef.current = form;
+
+  // Brings a newer saved record into the form without undoing what has been typed since `from`.
+  function absorb(record, from) {
+    if (baseRef.current?.id !== record.id) return [];
+    const remote = bookingToForm(record);
+    baseRef.current = { id: record.id, form: remote, updatedAt: record.updatedAt };
+    const { merged, conflicts } = mergeEventForm(from, formRef.current, remote);
+    formRef.current = merged;
+    setForm((current) => {
+      if (current.id !== record.id) return current;
+      const next = mergeEventForm(from, current, remote).merged;
+      return same(next, current) ? current : next;
+    });
+    // An event made elsewhere (by a signature, say) should show up here.
+    setFullBooking((current) => (current?.id === record.id && current.convertedEventId !== record.convertedEventId
+      ? { ...current, convertedEventId: record.convertedEventId } : current));
+    return conflicts;
+  }
+
+  // Saves and refreshes run one at a time, so each starts from the version the one before it left.
+  function enqueue(task) {
+    const pending = bookingSaveChainRef.current.catch(() => {}).then(task);
     bookingSaveChainRef.current = pending;
     return pending;
+  }
+
+  async function pullLatest(id) {
+    const record = await loadBooking(id);
+    const base = baseRef.current;
+    if (base?.id !== id || record.updatedAt === base.updatedAt) return;
+    if (absorb(record, base.form).length) showToast('Someone else changed this booking too. Please check it: your version of the clashing field was kept.', 'error');
+  }
+
+  function enqueueBookingUpdate(id, extra) {
+    return enqueue(async () => {
+      for (let attempt = 0; ; attempt += 1) {
+        const base = baseRef.current;
+        const sent = formRef.current;
+        if (base?.id !== id || sent.id !== id) return;
+        const patch = { ...changedFields(base.form, sent), ...extra };
+        if (!Object.keys(patch).length) return;
+        if (patch.depositAmount !== undefined) patch.depositAmount = patch.depositAmount === '' ? null : Number(patch.depositAmount);
+        try {
+          absorb(await updateBooking(id, { ...patch, expectedUpdatedAt: base.updatedAt }), sent);
+          return;
+        } catch (err) {
+          if (err.status !== 409 || attempt >= 2) throw err;
+          await pullLatest(id);
+        }
+      }
+    });
   }
 
   useEffect(() => {
     if (booking) {
       if (hydratedBookingIdRef.current === booking.id) return;
       hydratedBookingIdRef.current = booking.id;
-      setForm({
-        id: booking.id,
-        eventName: booking.eventName || '',
-        clientId: booking.clientId || '',
-        eventDate: booking.eventDate || '',
-        eventType: booking.eventType || '',
-        brideName: booking.brideName || '',
-        groomName: booking.groomName || '',
-        guestCount: booking.guestCount ?? '',
-        venue: { ...emptyVenue(), ...booking.venue },
-        schedule: Array.isArray(booking.schedule) ? booking.schedule : [],
-        depositAmount: booking.depositAmount ?? '',
-        depositDueDate: booking.depositDueDate || '',
-        depositPaid: !!booking.depositPaid,
-        depositType: booking.depositType || 'fixed',
-        depositPercent: booking.depositPercent ?? '',
-        bookingStatus: bookingDisposition(booking.bookingStatus, bookingStatuses),
-        priority: booking.priority || '',
-        nextFollowUpDate: booking.nextFollowUpDate || '',
-        contractSignedDate: booking.contractSignedDate || '',
-        referralSource: booking.referralSource || '',
-        notes: booking.notes || '',
-        activityLog: booking.activityLog || [],
-        proposal: booking.proposal || null,
-      });
+      const loaded = bookingToForm(booking);
+      baseRef.current = { id: booking.id, form: loaded, updatedAt: booking.updatedAt };
+      formRef.current = loaded;
+      setForm(loaded);
     } else if (!isEditing) {
       // bookingId is undefined for the whole time you're drafting a brand-new
       // booking — guard on it (not just truthiness of `booking`) so a
@@ -702,11 +762,8 @@ export default function BookingFormPage() {
     setError('');
     setAddingType(false);
     setNewActivityText('');
-    // The setForm above is a load, not an edit — the auto-save effect below
-    // would otherwise immediately re-persist the just-loaded data as if the
-    // user had typed something.
-    autoSaveSkipRef.current = true;
     autoCreatedEventRef.current = false;
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [bookingId, booking, bookingStatuses, isEditing]);
 
   // Mirrors the in-progress draft of a brand-new (not-yet-saved) booking into
@@ -722,13 +779,56 @@ export default function BookingFormPage() {
   // exist; a brand-new one still needs its first, deliberate "Add Booking".
   useEffect(() => {
     if (!booking) return;
-    if (autoSaveSkipRef.current) { autoSaveSkipRef.current = false; return; }
     const timer = setTimeout(() => {
       persistBooking().promise.catch((err) => setError(err.message || 'Failed to save changes.'));
     }, 800);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form]);
+
+  // Leaving inside the autosave delay must not lose the last edit.
+  const flushRef = useRef(null);
+  flushRef.current = () => {
+    const base = baseRef.current;
+    if (!base || !Object.keys(changedFields(base.form, formRef.current)).length) return false;
+    enqueueBookingUpdate(base.id).catch((err) => showToast(err.message || 'Your last change to the booking could not be saved.', 'error'));
+    return true;
+  };
+  useEffect(() => () => { flushRef.current(); }, [bookingId]);
+  useEffect(() => {
+    const beforeUnload = (event) => {
+      if (!flushRef.current()) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', beforeUnload);
+    return () => window.removeEventListener('beforeunload', beforeUnload);
+  }, []);
+
+  // Other things write to an open booking: a client's signature or inquiry, the assistant, other users.
+  const syncRef = useRef(null);
+  syncRef.current = () => {
+    if (!booking || document.visibilityState === 'hidden') return;
+    enqueue(() => pullLatest(booking.id)).catch(() => {});
+  };
+  useEffect(() => {
+    const sync = () => syncRef.current();
+    const interval = window.setInterval(sync, 10000);
+    window.addEventListener('focus', sync);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', sync);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, []);
+
+  // The contract and invoice editors are only saved by sending or saving them, so warn before discarding edits.
+  const [contractDirty, setContractDirty] = useState(false);
+  const [invoiceDirty, setInvoiceDirty] = useState(false);
+  useEffect(() => { setContractDirty(false); setInvoiceDirty(false); }, [bookingId]);
+  const unsentMessage = `Your ${contractDirty ? 'contract' : 'invoice'} changes haven't been ${contractDirty ? 'sent' : 'saved or sent'} and will be lost. Leave anyway?`;
+  useUnsavedWarning(contractDirty || invoiceDirty, unsentMessage);
 
   const refreshDocs = useCallback(async (id) => {
     try {
@@ -947,13 +1047,15 @@ export default function BookingFormPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [booking?.id, contract?.id]);
 
-  // Once both signatures are in, the event is created automatically — no
-  // button to click. Guarded by a ref (not just booking.convertedEventId)
-  // so a re-render before that update lands can't fire this twice.
+  // A signature creates the event on the server. This catches contracts signed before it did; asking twice is harmless.
   useEffect(() => {
-    if (contract?.status === 'fully_signed' && booking && !booking.convertedEventId && !autoCreatedEventRef.current) {
+    if (contract?.status === 'fully_signed' && booking && !booking.convertedEventId && can('manageEvents') && !autoCreatedEventRef.current) {
       autoCreatedEventRef.current = true;
-      createEventFromContract(false).catch((err) => {
+      convertBookingToEvent(booking.id).then((event) => {
+        if (!event) return;
+        setFullBooking((current) => (current?.id === booking.id ? { ...current, convertedEventId: event.id } : current));
+        if (event.created) showToast('Contract fully signed — event created automatically');
+      }).catch((err) => {
         autoCreatedEventRef.current = false;
         showToast(err.message || 'Failed to create the signed event', 'error');
       });
@@ -1078,7 +1180,8 @@ export default function BookingFormPage() {
   // the actual save, for callers that need to know whether it succeeded.
   function persistBooking() {
     const patch = buildBookingPatch();
-    const promise = booking ? enqueueBookingUpdate(booking.id, patch) : addBooking(patch);
+    // An existing booking sends only what changed, so it takes no patch here.
+    const promise = booking ? enqueueBookingUpdate(booking.id) : addBooking(patch);
     return { patch, promise };
   }
 
@@ -1113,6 +1216,7 @@ export default function BookingFormPage() {
   function handleLeaveWithoutSaving() {
     // An existing booking autosaves, so leaving is safe. A brand-new one only lives in a local draft, which leaving throws away.
     const untouched = !touchedRef.current;
+    if ((contractDirty || invoiceDirty) && !window.confirm(unsentMessage)) return;
     if (booking || isEditing || untouched) {
       if (!booking) clearDraft(NEW_BOOKING_DRAFT_KEY);
       navigate('/bookings');
@@ -1399,6 +1503,7 @@ export default function BookingFormPage() {
   // from invoiceDefaults (cancel) or the just-saved invoice (save/send)
   // instead of being cleared back to blank like the rest of the composer.
   function resetInvoiceComposer() {
+    setInvoiceDirty(false);
     setEditingInvoiceId(null);
     setNewInvoiceOfferings([]);
     setNewInvoiceDueDate('');
@@ -1428,6 +1533,7 @@ export default function BookingFormPage() {
   }
 
   function handleEditInvoiceClick(inv) {
+    setInvoiceDirty(false);
     setEditingInvoiceId(inv.id);
     setNewInvoiceRecipientEmail(inv.recipientEmail || '');
     setNewInvoiceRecipientName(inv.recipientName || '');
@@ -1503,7 +1609,7 @@ export default function BookingFormPage() {
         acceptPayment: newInvoiceAcceptPayment,
       };
       const invoice = editingInvoiceId
-        ? await updateInvoice(editingInvoiceId, payload)
+        ? await updateInvoice(editingInvoiceId, { ...payload, expectedUpdatedAt: invoices.find((inv) => inv.id === editingInvoiceId)?.updatedAt })
         : await createInvoice({ bookingId: booking.id, ...payload });
       upsertInvoiceInList(invoice, { isNew: !editingInvoiceId });
       resetInvoiceComposer();
@@ -1538,7 +1644,7 @@ export default function BookingFormPage() {
         acceptPayment: newInvoiceAcceptPayment,
       };
       const draft = editingInvoiceId
-        ? await updateInvoice(editingInvoiceId, payload)
+        ? await updateInvoice(editingInvoiceId, { ...payload, expectedUpdatedAt: invoices.find((inv) => inv.id === editingInvoiceId)?.updatedAt })
         : await createInvoice({ bookingId: booking.id, ...payload });
       const { invoice: sent, payLink, emailError } = await sendInvoice(draft.id);
       upsertInvoiceInList(sent, { isNew: !editingInvoiceId });
@@ -1700,6 +1806,7 @@ export default function BookingFormPage() {
         previousContractId: revisionDraft?.id,
       });
       setContract(created);
+      setContractDirty(false);
       setRevisionDraft(null);
       setLastSignLink(signLink);
       setLastOwnerSignLink(ownerSignLink);
@@ -1738,6 +1845,7 @@ export default function BookingFormPage() {
         previousContractId: revisionDraft?.id,
       });
       setContract(created);
+      setContractDirty(false);
       setRevisionDraft(null);
       // Manual mode skips the email, but the server still issues both sign
       // tokens — without capturing these, there'd be no way to actually get
@@ -1786,6 +1894,7 @@ export default function BookingFormPage() {
   }
 
   function cancelContractRevision() {
+    setContractDirty(false);
     setRevisionDraft(null);
   }
 
@@ -1890,43 +1999,6 @@ export default function BookingFormPage() {
     }
   }
 
-  // Fires automatically once a contract is fully signed (see the effect
-  // above) — navigateAfter is only true for a future manual trigger, if one
-  // is ever added back; today it's always called silently.
-  async function createEventFromContract(navigateAfter) {
-    if (!booking || !contract) return;
-    const contractBooking = contract.snapshot.booking || {};
-    const grandTotal = computeGrandTotal(contract.snapshot.lineItems, contract.snapshot.offerings);
-    const name = [client ? `${client.firstName} ${client.lastName}` : '', contractBooking.eventType].filter(Boolean).join(' ') || 'New Event';
-    const noteLines = [
-      'Created from a fully signed contract.',
-      contract.snapshot.hours ? `Estimated hours: ${contract.snapshot.hours}` : null,
-      `Contract total: ${currency(grandTotal)}`,
-    ].filter(Boolean);
-    // A fully signed contract means the event is confirmed; leaving the status blank showed "Status required" in the list.
-    const confirmedStatus = (currentUser?.eventStatuses || []).find((status) => String(status.label || status.id).toLowerCase() === 'confirmed');
-    const event = await addEvent({
-      id: uid('evt'),
-      groupId: booking.groupId || '',
-      name,
-      ...(confirmedStatus ? { eventStatus: confirmedStatus.id } : {}),
-      eventType: contractBooking.eventType || '',
-      eventDate: contractBooking.eventDate || '',
-      clientId: booking.clientId || '',
-      venue: { ...emptyVenue(), ...(contractBooking.venue || booking.venue) },
-      contactEmail: client?.email || '',
-      contactPhone: client?.phone || '',
-      eventNote: noteLines.join('\n'),
-    });
-    await enqueueBookingUpdate(booking.id, { convertedEventId: event.id });
-    if (navigateAfter) {
-      showToast('Event created from signed contract');
-      navigate(`/events/${event.id}`);
-    } else {
-      showToast('Contract fully signed — event created automatically');
-    }
-  }
-
   async function handleUploadDoc(category, file) {
     if (!file) return;
     const setUploading = category === 'proposal' ? setUploadingProposal : setUploadingContract;
@@ -2011,7 +2083,7 @@ export default function BookingFormPage() {
 
   return (
     <div className="max-w-6xl mx-auto">
-      <div className="sticky top-0 z-20 -mx-4 -mt-1 mb-3 flex flex-wrap items-center justify-between gap-3 bg-slate-50 px-4 pb-3 pt-1 shadow-[0_4px_6px_-6px_rgba(0,0,0,0.1)] sm:mx-0 sm:gap-4 sm:px-0">
+      <div className="sm:sticky top-0 z-20 -mx-4 -mt-1 mb-3 flex flex-wrap items-center justify-between gap-3 bg-slate-50 px-4 pb-3 pt-1 shadow-[0_4px_6px_-6px_rgba(0,0,0,0.1)] sm:mx-0 sm:gap-4 sm:px-0">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
@@ -2024,7 +2096,7 @@ export default function BookingFormPage() {
           </button>
           <h2 className="text-2xl font-bold text-slate-800 truncate">{title}</h2>
         </div>
-        <div className="flex w-full gap-2 overflow-x-auto pb-1 sm:w-auto sm:shrink-0 sm:pb-0">
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:shrink-0">
           {booking?.convertedEventId ? (
             <button
               type="button"
@@ -2058,9 +2130,11 @@ export default function BookingFormPage() {
               History
             </button>
           )}
-          <button type="button" onClick={handleLeaveWithoutSaving} data-testid="booking-form-cancel-button" className="min-h-11 shrink-0 px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-100">
-            Cancel
-          </button>
+          {!isEditing && (
+            <button type="button" onClick={handleLeaveWithoutSaving} data-testid="booking-form-cancel-button" className="min-h-11 shrink-0 px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-100">
+              Cancel
+            </button>
+          )}
           <button
             type="submit"
             form="booking-form"
@@ -2892,7 +2966,7 @@ export default function BookingFormPage() {
               </div>
             </div>
           ) : (!contract || revisionDraft) ? (
-            <div className={cardClass}>
+            <div className={cardClass} onChange={() => setContractDirty(true)}>
               {revisionDraft ? (
                 <div className="flex items-start justify-between gap-3 mb-1 flex-wrap">
                   <div>
@@ -2962,7 +3036,7 @@ export default function BookingFormPage() {
                 )}
                 <OfferingsEditor
                   offerings={contractOfferings}
-                  onChange={setContractOfferings}
+                  onChange={(next) => { setContractDirty(true); setContractOfferings(next); }}
                   onAddClick={() => setContractOfferingPickerOpen(true)}
                 />
                 <div className="flex justify-end mt-3 text-sm font-bold text-slate-800">
@@ -3015,7 +3089,7 @@ export default function BookingFormPage() {
                     </button>
                   )}
                 </div>
-                <SectionsEditor sections={contractSections} onChange={setContractSections} />
+                <SectionsEditor sections={contractSections} onChange={(next) => { setContractDirty(true); setContractSections(next); }} />
               </CollapsibleSection>
               <div className="max-w-2xl mb-5">
                 <label className={labelClass}>Terms</label>
@@ -3544,7 +3618,7 @@ export default function BookingFormPage() {
                 </div>
               ) : (
                 <>
-                  <div className={cardClass}>
+                  <div className={cardClass} onChange={() => setInvoiceDirty(true)}>
                     <h3 className={cardTitleClass}>{editingInvoiceId ? 'Edit Invoice Draft' : 'Create Invoice'}</h3>
                     {!editingInvoiceId && contract?.status === 'fully_signed' && (
                       <div className="mb-5 rounded-xl border border-indigo-100 bg-indigo-50 p-4">
@@ -3614,7 +3688,7 @@ export default function BookingFormPage() {
                       )}
                       <OfferingsEditor
                         offerings={newInvoiceOfferings}
-                        onChange={setNewInvoiceOfferings}
+                        onChange={(next) => { setInvoiceDirty(true); setNewInvoiceOfferings(next); }}
                         onAddClick={() => setInvoiceOfferingPickerOpen(true)}
                       />
                       {invoiceSubmitAttempted && newInvoiceOfferings.length === 0 && (
@@ -3863,7 +3937,13 @@ export default function BookingFormPage() {
                                   {canMarkPayment && inv.status !== 'sent' && (
                                     <button
                                       type="button"
-                                      onClick={() => handleMarkInvoicePayment(inv.id, 'sent', null)}
+                                      onClick={() => setPendingAction({
+                                        title: 'Mark this invoice as unpaid?',
+                                        description: `This removes the ${currency(inv.paidAmount)} recorded on invoice #${inv.displayNumber} and adds a correction to your payment history.`,
+                                        confirmLabel: 'Mark unpaid',
+                                        danger: true,
+                                        run: () => handleMarkInvoicePayment(inv.id, 'sent', null),
+                                      })}
                                       disabled={acting}
                                       data-testid="booking-form-invoice-mark-open-button"
                                       className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-600 text-xs font-semibold hover:bg-slate-50 disabled:opacity-50"
@@ -4035,6 +4115,7 @@ export default function BookingFormPage() {
         allowEnsemble
         onSelect={(template) => {
           const instance = { ...template, id: uid('offitem') };
+          setContractDirty(true);
           setContractOfferings((prev) => [...prev, instance]);
         }}
       />
@@ -4043,6 +4124,7 @@ export default function BookingFormPage() {
         onClose={() => setInvoiceOfferingPickerOpen(false)}
         onSelect={(template) => {
           const instance = { ...template, id: uid('offitem') };
+          setInvoiceDirty(true);
           setNewInvoiceOfferings((prev) => [...prev, instance]);
         }}
       />

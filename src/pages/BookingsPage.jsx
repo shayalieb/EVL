@@ -56,7 +56,7 @@ const VIEW_TABS = [
 export default function BookingsPage() {
   const {
     bookingStatuses, eventTypes,
-    deleteBooking, completeBooking, restoreBooking, completeEvent, convertBookingToEvent,
+    deleteBooking, completeBooking, restoreBooking, restoreDeletedBooking, completeEvent, convertBookingToEvent,
   } = useData();
   const { can } = useAuth();
   const canEdit = can('manageBookings');
@@ -200,9 +200,14 @@ export default function BookingsPage() {
   }
 
   async function handleRestore(booking) {
-    await restoreBooking(booking.id);
-    refresh();
-    showToast('Booking restored to active');
+    try {
+      if (booking.deletedAt) await restoreDeletedBooking(booking.id);
+      else await restoreBooking(booking.id);
+      refresh();
+      showToast(booking.deletedAt ? 'Booking restored' : 'Booking restored to active');
+    } catch (err) {
+      showToast(err.message || 'Failed to restore booking', 'error');
+    }
   }
 
   return (
@@ -320,7 +325,7 @@ export default function BookingsPage() {
       )}
 
       <div className="mb-4">
-        <Tabs tabs={VIEW_TABS} activeTab={activeTab} onChange={setActiveTab} />
+        <Tabs tabs={canEdit ? [...VIEW_TABS, { id: 'deleted', label: 'Deleted' }] : VIEW_TABS} activeTab={activeTab} onChange={setActiveTab} />
       </div>
 
       <div className="flex items-center gap-2 flex-wrap mb-4">
@@ -380,12 +385,12 @@ export default function BookingsPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-slate-100 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">
-                <th className="px-4 py-3">Workflow Stage</th>
+                <th className="hidden sm:table-cell px-4 py-3">Workflow Stage</th>
                 <th className="hidden sm:table-cell px-4 py-3">Disposition</th>
                 <th className="px-4 py-3">Client</th>
                 <th className="px-4 py-3">Event</th>
                 <th className="hidden sm:table-cell px-4 py-3">Follow-up</th>
-                <th className="px-4 py-3">Event Date</th>
+                <th className="hidden sm:table-cell px-4 py-3">Event Date</th>
                 <th className="hidden sm:table-cell px-4 py-3">Event Type</th>
                 <th className="hidden sm:table-cell px-4 py-3">Deposit</th>
                 <th className="hidden sm:table-cell px-4 py-3 text-center">Notes</th>
@@ -396,7 +401,7 @@ export default function BookingsPage() {
               {!loading && pagedBookings.length === 0 && (
                 <tr>
                   <td colSpan={10} className="px-4 py-10 text-center text-slate-400">
-                    {error || (activeTab === 'completed' ? 'No completed bookings yet.' : totalItems === 0 && !hasFilters ? (
+                    {error || (activeTab === 'deleted' ? 'No deleted bookings. A deleted booking stays here for 30 days.' : activeTab === 'completed' ? 'No completed bookings yet.' : totalItems === 0 && !hasFilters ? (
                       <div className="flex flex-col items-center gap-3">
                         <div>
                           <p className="font-semibold text-slate-600">Create your first booking</p>
@@ -428,7 +433,7 @@ export default function BookingsPage() {
 
                 return (
                   <tr key={b.id} data-testid="booking-row" className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60">
-                    <td className="px-4 py-3">
+                    <td className="hidden sm:table-cell px-4 py-3">
                       <div className="flex items-center gap-1.5">
                         <Badge color={stageColor(stage)}>{stage.label}</Badge>
                         {proposalRevisionRequested && (
@@ -448,7 +453,7 @@ export default function BookingsPage() {
                             <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: priority.color }} />
                           </Tooltip>
                         )}
-                        {canEdit ? (
+                        {activeTab !== 'deleted' ? (
                           <button type="button" onClick={() => openEdit(b)} data-testid="booking-row-client-link" className="hover:text-indigo-600 hover:underline text-left">
                             {client ? `${client.firstName} ${client.lastName}` : '—'}
                           </button>
@@ -458,7 +463,7 @@ export default function BookingsPage() {
                       </div>
                     </td>
                     <td className="px-4 py-3 text-slate-600">
-                      {b.eventName && (b.convertedEventId || canEdit) ? (
+                      {b.eventName && activeTab !== 'deleted' ? (
                         <button
                           type="button"
                           onClick={() => (b.convertedEventId ? navigate(`/events/${b.convertedEventId}`) : openEdit(b))}
@@ -472,6 +477,10 @@ export default function BookingsPage() {
                         b.eventName || <span className="text-slate-300">—</span>
                       )}
                       <UnreadEmailBadge count={b.unreadEmails} path={`/bookings/${b.id}?panel=email`} />
+                      <div className="sm:hidden mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                        {b.eventDate && <span>{formatEventDate(b.eventDate)}</span>}
+                        <Badge color={stageColor(stage)}>{stage.label}</Badge>
+                      </div>
                     </td>
                     <td className="hidden sm:table-cell px-4 py-3">
                       {b.nextFollowUpDate ? (
@@ -486,7 +495,7 @@ export default function BookingsPage() {
                         <span className="text-slate-300">—</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-slate-600">{b.eventDate ? formatEventDate(b.eventDate) : '—'}</td>
+                    <td className="hidden sm:table-cell px-4 py-3 text-slate-600">{b.eventDate ? formatEventDate(b.eventDate) : '—'}</td>
                     <td className="hidden sm:table-cell px-4 py-3 text-slate-600">{b.eventType || '—'}</td>
                     <td className="hidden sm:table-cell px-4 py-3">
                       {b.depositPaid ? (
@@ -509,7 +518,7 @@ export default function BookingsPage() {
                       )}
                     </td>
                     <td className="px-4 py-3">
-                      {canEdit && activeTab === 'completed' ? (
+                      {canEdit && activeTab !== 'active' ? (
                         <div className="flex justify-end items-center gap-1">
                           <button
                             type="button"
@@ -585,7 +594,7 @@ export default function BookingsPage() {
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
         title="Delete booking?"
-        description="This removes the booking from your active list. It's permanently erased after 30 days — until then it can still be recovered."
+        description="This removes the booking from your active list. It stays under the Deleted tab for 30 days, where you can restore it, and is then permanently erased."
         confirmText={deleteTargetLabel() || undefined}
       />
 

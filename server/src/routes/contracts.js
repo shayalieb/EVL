@@ -13,6 +13,7 @@ import { normalizeValidEmail } from '../lib/emailAddress.js';
 import { resolveLinkExpiration, linkAvailability } from '../lib/linkExpiration.js';
 import { ESIGN_CONSENT_VERSION, buildDocumentHash, buildFinalRecord, requestEvidence } from '../lib/contractEvidence.js';
 import { nextDocumentDisplayNumber } from '../lib/documentDisplayNumber.js';
+import { createEventForSignedContract } from '../lib/bookingConvert.js';
 
 const router = Router();
 
@@ -381,6 +382,7 @@ router.post('/:id/owner-sign', asyncHandler(async (req, res) => {
     const completedAt = new Date();
     const completed = buildFinalRecord({ ...updated, completedAt });
     updated = await prisma.contract.update({ where: { id: updated.id }, data: { completedAt, finalRecord: completed.record, finalRecordHash: completed.hash } });
+    await createEventForSignedContract(updated);
     await deliverCompletedContract(updated);
   }
   res.json({ contract: serializeForOwner(updated) });
@@ -563,6 +565,7 @@ publicContractsRouter.post('/:token/submit', asyncHandler(async (req, res) => {
 
   if (result.error) return res.status(result.error.status).json({ error: result.error.message });
   const { contract, role, ownerAlreadySigned, updated } = result;
+  if (updated.status === 'fully_signed') await createEventForSignedContract(updated);
   if (updated.status === 'fully_signed' && updated.finalRecordHash) await deliverCompletedContract(updated);
 
   if (role === 'client') {

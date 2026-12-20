@@ -9,6 +9,9 @@ import { createWithPreservedId } from '../lib/idPreservingCreate.js';
 import { unreadByRecord } from '../lib/inboxNotify.js';
 import { paginationFromRequest, paginatedResponse, listPageFromRequest, listPageResponse } from '../lib/pagination.js';
 import { validateEventSchedule } from './events.js';
+import { ensureEventForBooking } from '../lib/bookingConvert.js';
+
+const STALE_BOOKING = 'This booking was updated by someone else. Reload it before saving.';
 
 const router = Router();
 router.use(requireAuth, asyncHandler(attachMembership));
@@ -126,11 +129,13 @@ router.get('/', asyncHandler(async (req, res) => {
       });
       clientIds = matchingClients.map((client) => client.id);
     }
+    const deleted = req.query.view === 'deleted';
+    if (deleted && !effectivePermissions(req.membership).manageBookings) return res.status(403).json({ error: 'Not authorized.' });
     const where = {
       accountId: req.membership.accountId,
       ...(req.query.groupId ? { groupId: req.query.groupId } : {}),
-      deletedAt: null,
-      ...(req.query.view === 'completed' ? { completedAt: { not: null } } : { completedAt: null }),
+      deletedAt: deleted ? { not: null } : null,
+      ...(deleted ? {} : { completedAt: req.query.view === 'completed' ? { not: null } : null }),
       ...(statusValues ? { bookingStatus: { in: statusValues } } : {}),
       ...(req.query.priority ? { priority: req.query.priority } : {}),
       ...(req.query.eventType ? { eventType: req.query.eventType } : {}),
@@ -241,8 +246,27 @@ router.patch('/:id', asyncHandler(async (req, res) => {
   { const referenceError = await clientReferenceError(req.membership.accountId, data.clientId, existing.clientId); if (referenceError) return res.status(400).json({ error: referenceError }); }
   if (data.groupId === '') data.groupId = null;
 
+  // A caller that says which version it edited is refused if the booking has changed since.
+  const expected = req.body?.expectedUpdatedAt;
+  if (expected) {
+    const version = new Date(expected);
+    if (Number.isNaN(version.getTime())) return res.status(400).json({ error: 'Invalid expectedUpdatedAt.' });
+    const { count } = await prisma.booking.updateMany({ where: { id: existing.id, updatedAt: version }, data });
+    if (!count) return res.status(409).json({ error: STALE_BOOKING, code: 'STALE_BOOKING' });
+    return res.json({ booking: serializeBooking(await prisma.booking.findUnique({ where: { id: existing.id } })) });
+  }
   const booking = await prisma.booking.update({ where: { id: existing.id }, data });
   res.json({ booking: serializeBooking(booking) });
+}));
+
+router.post('/:id/convert', asyncHandler(async (req, res) => {
+  const permissions = effectivePermissions(req.membership);
+  if (!permissions.manageBookings || !permissions.manageEvents) return res.status(403).json({ error: 'Not authorized.' });
+  const user = await prisma.user.findUnique({ where: { id: req.session.userId }, select: { email: true, firstName: true, lastName: true } });
+  const actor = { email: user?.email, name: [user?.firstName, user?.lastName].filter(Boolean).join(' ') || user?.email };
+  const result = await ensureEventForBooking({ accountId: req.membership.accountId, bookingId: req.params.id, actor });
+  if (!result) return res.status(404).json({ error: 'Booking not found.' });
+  res.json({ booking: serializeBooking(result.booking), eventId: result.booking.convertedEventId, created: result.created });
 }));
 
 export default router;

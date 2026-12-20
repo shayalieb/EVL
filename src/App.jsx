@@ -32,6 +32,7 @@ const VenuesPage = lazy(() => import('./pages/VenuesPage'));
 const OfferingsPage = lazy(() => import('./pages/OfferingsPage'));
 const BookingsPage = lazy(() => import('./pages/BookingsPage'));
 const BookingFormPage = lazy(() => import('./pages/BookingFormPage'));
+const BookingViewPage = lazy(() => import('./pages/BookingViewPage'));
 const EventsPage = lazy(() => import('./pages/EventsPage'));
 const EventFormPage = lazy(() => import('./pages/EventFormPage'));
 const EmailTemplatesPage = lazy(() => import('./pages/EmailTemplatesPage'));
@@ -120,6 +121,11 @@ function AuthGate({ children }) {
 // route), so a hidden/redirected page here is not itself a security
 // guarantee, just avoids a confusing 403 render.
 // The editor saves as you type, so someone who may only view gets a separate read-only page.
+function BookingRoute() {
+  const { can } = useAuth();
+  return can('manageBookings') ? <BookingFormPage /> : <BookingViewPage />;
+}
+
 function EventRoute() {
   const { can } = useAuth();
   return can('manageEvents') ? <EventFormPage /> : <EventViewPage />;
@@ -242,7 +248,7 @@ function AppRoutes() {
         <Route path="run-of-show-library" element={<VerticalGate vertical="band_orchestra"><RunOfShowLibraryPage /></VerticalGate>} />
         <Route path="bookings" element={<PermissionGate permission="viewBookings"><BookingsPage /></PermissionGate>} />
         <Route path="bookings/new" element={<PermissionGate permission="viewBookings"><BookingFormPage /></PermissionGate>} />
-        <Route path="bookings/:bookingId" element={<PermissionGate permission="viewBookings"><BookingFormPage /></PermissionGate>} />
+        <Route path="bookings/:bookingId" element={<PermissionGate permission="viewBookings"><BookingRoute /></PermissionGate>} />
         <Route path="events" element={<PermissionGate permission="viewEvents"><EventsPage /></PermissionGate>} />
         <Route path="events/new" element={<PermissionGate permission="viewEvents"><EventFormPage /></PermissionGate>} />
         <Route path="events/:eventId" element={<PermissionGate permission="viewEvents"><EventRoute /></PermissionGate>} />

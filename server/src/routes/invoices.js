@@ -61,6 +61,7 @@ function serializeForOwner(invoice) {
     voidedAt: invoice.voidedAt,
     receiptSentAt: invoice.receiptSentAt,
     createdAt: invoice.createdAt,
+    updatedAt: invoice.updatedAt,
   };
 }
 
@@ -187,8 +188,11 @@ router.patch('/:id', asyncHandler(async (req, res) => {
   const normalizedRecipientEmail = recipientEmail === undefined ? undefined : normalizeValidEmail(recipientEmail);
   if (recipientEmail !== undefined && !normalizedRecipientEmail) return res.status(400).json({ error: 'A valid recipient email address is required.' });
   const parsedNumber = parsePositiveInt(number);
-  const updated = await prisma.invoice.update({
-    where: { id: invoice.id },
+  const STALE = 'Someone else changed this draft. Reopen it to see their version before saving.';
+  const expected = req.body?.expectedUpdatedAt;
+  if (expected && new Date(expected).getTime() !== invoice.updatedAt.getTime()) return res.status(409).json({ error: STALE, code: 'STALE_INVOICE' });
+  const { count } = await prisma.invoice.updateMany({
+    where: { id: invoice.id, status: 'draft', ...(expected ? { updatedAt: invoice.updatedAt } : {}) },
     data: {
       ...(normalizedRecipientEmail !== undefined ? { recipientEmail: normalizedRecipientEmail } : {}),
       ...(recipientName !== undefined ? { recipientName: recipientName || null } : {}),
@@ -199,6 +203,8 @@ router.patch('/:id', asyncHandler(async (req, res) => {
       ...(acceptPayment !== undefined ? { acceptPayment: !!acceptPayment } : {}),
     },
   });
+  if (!count) return res.status(409).json({ error: STALE, code: 'STALE_INVOICE' });
+  const updated = await prisma.invoice.findUnique({ where: { id: invoice.id } });
 
   // Same forward-only sync as POST / — editing a draft's number/memo should
   // carry forward into the next invoice's defaults too, same as creating
@@ -296,7 +302,15 @@ router.post('/:id/send', asyncHandler(async (req, res) => {
 // going through the Stripe-gated POST /:id/send. Only 'void' is off-limits
 // — there's nothing to record a payment against once cancelled.
 // Records money collected outside the online pay link (or moves a draft straight to sent/partial/paid).
-export async function markInvoicePayment(db, { accountId, invoiceId, actorUserId, input }) {
+export async function markInvoicePayment(db, args) {
+  return runInTransaction(db, async (tx) => {
+    // Repeat requests wait here, then see the payment already recorded and add nothing to the ledger.
+    await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${args.invoiceId} FOR UPDATE`;
+    return applyInvoicePayment(tx, args);
+  });
+}
+
+async function applyInvoicePayment(db, { accountId, invoiceId, actorUserId, input }) {
   const invoice = await db.invoice.findUnique({ where: { id: invoiceId } });
   if (!invoice || invoice.accountId !== accountId) {
     throw new InvoiceActionError(404, 'Invoice not found.');
@@ -346,23 +360,20 @@ export async function markInvoicePayment(db, { accountId, invoiceId, actorUserId
   const postingDate = status === 'paid' && paidAt ? new Date(paidAt) : new Date();
   if (Number.isNaN(postingDate.getTime())) throw new InvoiceActionError(400, 'Select a valid payment date.');
 
-  const updated = await runInTransaction(db, async (tx) => {
-    const saved = await tx.invoice.update({ where: { id: invoice.id }, data });
-    await recordInvoicePayment({
-      db: tx,
-      invoice,
-      previousPaidAmount: invoice.paidAmount || 0,
-      newPaidAmount: saved.paidAmount || 0,
-      sourceType: 'manual_invoice_payment',
-      actorUserId,
-      occurredAt: saved.paidAt || new Date(),
-      paymentMethod: saved.paymentMethod,
-      reference: saved.paymentReference,
-      memo: saved.paymentMemo,
-    });
-    return saved;
+  const saved = await db.invoice.update({ where: { id: invoice.id }, data });
+  await recordInvoicePayment({
+    db,
+    invoice,
+    previousPaidAmount: invoice.paidAmount || 0,
+    newPaidAmount: saved.paidAmount || 0,
+    sourceType: 'manual_invoice_payment',
+    actorUserId,
+    occurredAt: saved.paidAt || new Date(),
+    paymentMethod: saved.paymentMethod,
+    reference: saved.paymentReference,
+    memo: saved.paymentMemo,
   });
-  return updated;
+  return saved;
 }
 
 // Inside an interactive transaction already? Reuse it; otherwise open one.

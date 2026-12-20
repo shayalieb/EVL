@@ -6,7 +6,7 @@ import { statusBucket } from '../lib/inquiryStatusBucket';
 import { formatEventDate, formatCurrency } from '../lib/format';
 import { queryContractors, getContractor, getContractors, createContractor as createContractorApi, updateContractorApi, deleteContractorApi } from '../lib/contractors';
 import { queryClients, getClient, createClient as createClientApi, updateClientApi, deleteClientApi } from '../lib/clients';
-import { queryBookings, getBooking, createBooking as createBookingApi, updateBookingApi } from '../lib/bookings';
+import { queryBookings, getBooking, createBooking as createBookingApi, updateBookingApi, convertBooking as convertBookingApi } from '../lib/bookings';
 import { queryEvents, getEvent, createEvent as createEventApi, updateEventApi } from '../lib/events';
 import { queryVenues, getVenue, createVenue as createVenueApi, updateVenueApi, deleteVenueApi } from '../lib/venues';
 import { getAllOfferings, createOffering as createOfferingApi, updateOfferingApi, deleteOfferingApi } from '../lib/offerings';
@@ -361,7 +361,10 @@ export function DataProvider({ children }) {
   }, [currentUser, historyEntry, ensureVenueSaved]);
 
   const updateBooking = useCallback(async (id, patch) => {
-    const existing = bookings.find((b) => b.id === id) || await getBooking(id);
+    // List rows carry no history, and an older copy would drop entries added since; fetch unless the cache is current.
+    const cached = bookings.find((b) => b.id === id);
+    const usable = cached?.history && (!patch.expectedUpdatedAt || cached.updatedAt === patch.expectedUpdatedAt);
+    const existing = usable ? cached : await getBooking(id);
     const next = { ...existing, ...patch };
     const changes = diffBookingFields(existing, next, currentUser?.bookingStatuses);
     const merged = changes.length ? { ...patch, history: [...(existing.history || []), historyEntry('edited', changes)] } : patch;
@@ -375,14 +378,14 @@ export function DataProvider({ children }) {
   // by GET /api/bookings) but keeps the record, and its history, around so
   // "who deleted this and when" stays answerable.
   const deleteBooking = useCallback(async (id) => {
-    const existing = bookings.find((b) => b.id === id) || await getBooking(id);
+    const existing = await getBooking(id);
     const record = await updateBookingApi(id, {
       deletedAt: new Date().toISOString(),
       history: [...(existing.history || []), historyEntry('deleted')],
     });
     setBookings((prev) => prev.filter((b) => b.id !== id));
     return record;
-  }, [bookings, historyEntry]);
+  }, [historyEntry]);
 
   // Distinct from deleteBooking above — a completed booking stays fully
   // intact and visible (just filtered into BookingsPage's Completed tab
@@ -391,24 +394,24 @@ export function DataProvider({ children }) {
   // linked event too" prompt that decides whether to also call
   // completeEvent alongside this.
   const completeBooking = useCallback(async (id) => {
-    const existing = bookings.find((b) => b.id === id) || await getBooking(id);
+    const existing = await getBooking(id);
     const record = await updateBookingApi(id, {
       completedAt: new Date().toISOString(),
       history: [...(existing.history || []), historyEntry('completed')],
     });
     mergeCachedRecord(setBookings, record);
     return record;
-  }, [bookings, historyEntry, mergeCachedRecord]);
+  }, [historyEntry, mergeCachedRecord]);
 
   const restoreBooking = useCallback(async (id) => {
-    const existing = bookings.find((b) => b.id === id) || await getBooking(id);
+    const existing = await getBooking(id);
     const record = await updateBookingApi(id, {
       completedAt: null,
       history: [...(existing.history || []), historyEntry('restored')],
     });
     mergeCachedRecord(setBookings, record);
     return record;
-  }, [bookings, historyEntry, mergeCachedRecord]);
+  }, [historyEntry, mergeCachedRecord]);
 
   // ---- Events (real API, not the blob — see the fetch effect above) ----
   // Same id-must-already-be-set contract as addBooking above.
@@ -478,45 +481,23 @@ export function DataProvider({ children }) {
     return record;
   }, [historyEntry, mergeCachedRecord]);
 
-  // Spins up the linked Event once a booking is ready to move into staffing —
-  // carries over client/date/type and records the link back on the booking.
-  // Pre-generates the event id and only links it onto the booking once the
-  // event create actually succeeds, so a failure never leaves a booking
-  // pointing at an event that doesn't exist.
+  const restoreDeletedBooking = useCallback(async (id) => {
+    const existing = await getBooking(id);
+    const record = await updateBookingApi(id, { deletedAt: null, history: [...(existing.history || []), historyEntry('restored')] });
+    mergeCachedRecord(setBookings, record);
+    return record;
+  }, [historyEntry, mergeCachedRecord]);
+
+  // Spins up the linked Event once a booking is ready to move into staffing. The server makes it, so
+  // asking twice (two tabs, a double click) still gives one event.
   const convertBookingToEvent = useCallback(async (bookingId) => {
-    const booking = bookings.find((b) => b.id === bookingId) || await getBooking(bookingId);
-    if (!booking || booking.convertedEventId) return;
-    const client = clients.find((c) => c.id === booking.clientId);
-    const name = booking.eventName || [client ? `${client.firstName} ${client.lastName}` : '', booking.eventType]
-      .filter(Boolean).join(' ') || 'New Event';
-    // `booking` here is the list-lite record (no schedule field, see
-    // server/src/routes/bookings.js) — fetch the full record so a booking's
-    // schedule actually carries over to the event it converts into.
-    const fullBooking = await getBooking(bookingId);
-    const event = await addEvent({
-      id: uid('evt'),
-      name,
-      eventType: booking.eventType || '',
-      eventDate: booking.eventDate || '',
-      clientId: booking.clientId || '',
-      brideName: booking.brideName || '',
-      groomName: booking.groomName || '',
-      guestCount: booking.guestCount ?? '',
-      // Full shape (not just whatever keys the booking happens to have) —
-      // EventFormPage reads form.venue.<field> directly, so a partial object
-      // here would leave some fields undefined instead of controlled empty strings.
-      venue: {
-        name: '', address1: '', address2: '', city: '', state: '', zip: '', locationNote: '', loadInInfo: '',
-        contactName: '', contactEmail: '',
-        ...booking.venue,
-      },
-      schedule: fullBooking.schedule || [],
-    });
-    await updateBooking(bookingId, {
-      convertedEventId: event.id,
-    });
-    return event;
-  }, [bookings, addEvent, updateBooking, clients]);
+    const { booking, eventId, created } = await convertBookingApi(bookingId);
+    mergeCachedRecord(setBookings, booking);
+    const event = await getEvent(eventId);
+    mergeCachedRecord(setEvents, event);
+    if (event.venue) ensureVenueSaved(event.venue).catch(() => {});
+    return { ...event, created };
+  }, [mergeCachedRecord, ensureVenueSaved]);
 
   // ---- Contractors (real API, not the blob — see the fetch effect above) ----
   // Callers don't await these (matching the fire-and-forget feel of every
@@ -914,7 +895,7 @@ export function DataProvider({ children }) {
     updateBooking,
     deleteBooking,
     completeBooking,
-    restoreBooking,
+    restoreBooking, restoreDeletedBooking,
     convertBookingToEvent,
     addBookingStatus,
     updateBookingStatus,
@@ -968,7 +949,7 @@ export function DataProvider({ children }) {
     addContractor, searchContractors, loadContractor, loadContractors, updateContractor, deleteContractor,
     addClient, searchClients, loadClient, updateClient, deleteClient, computeClientEventCounts,
     addVenue, updateVenue, deleteVenue,
-    addBooking, updateBooking, deleteBooking, completeBooking, restoreBooking, convertBookingToEvent,
+    addBooking, updateBooking, deleteBooking, completeBooking, restoreBooking, restoreDeletedBooking, convertBookingToEvent,
     addBookingStatus, updateBookingStatus, removeBookingStatus,
     addContractorType, removeContractorType,
     addEventType, removeEventType,
