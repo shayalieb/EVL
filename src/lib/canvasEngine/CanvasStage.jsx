@@ -391,6 +391,8 @@ const CanvasStage = forwardRef(function CanvasStage({
   height = 600,
   showGrid = true,
   snapEnabled = true,
+  // How finely drops snap, in scene units. Defaults to the grid line spacing.
+  snapSpacing,
   mode = 'select', // 'select' | 'draw' | 'note' | 'text' | 'arrow' | 'place-icon' | 'calibrate'
   strokeColor = '#1e293b',
   selectedElementId,
@@ -760,7 +762,7 @@ const CanvasStage = forwardRef(function CanvasStage({
   function stagePointToScene({ x, y }) {
     const sx = (x - stagePos.x) / zoom;
     const sy = (y - stagePos.y) / zoom;
-    return snapEnabled ? snapPointToGrid({ x: sx, y: sy }, scene.scalePxPerUnit, scene.gridSpacing) : { x: sx, y: sy };
+    return snapEnabled ? snapPointToGrid({ x: sx, y: sy }, scene.scalePxPerUnit, snapSpacing || scene.gridSpacing) : { x: sx, y: sy };
   }
 
   // Scene coordinates from genuine page/client coordinates (clientX/clientY)
@@ -1235,7 +1237,7 @@ const CanvasStage = forwardRef(function CanvasStage({
                 const guidedSnap = !!(lastGuidesRef.current.vertical != null || lastGuidesRef.current.horizontal != null);
                 hideGuides();
                 lastGuidesRef.current = { vertical: null, horizontal: null };
-                const dropAt = snapEnabled && !guidedSnap ? snapPointToGrid(pos, scene.scalePxPerUnit, scene.gridSpacing) : pos;
+                const dropAt = snapEnabled && !guidedSnap ? snapPointToGrid(pos, scene.scalePxPerUnit, snapSpacing || scene.gridSpacing) : pos;
                 // Stage plot: a PA, LED wall or truss dropped on another is moved to the closest clear space.
                 const settled = onOverlapMoves ? resolveOverlaps({ ...scene, elements: scene.elements.map((e) => (e.id === id ? { ...e, ...dropAt } : e)) }, [id], iconRegistry) : null;
                 if (settled) {

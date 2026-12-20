@@ -106,12 +106,23 @@ async function publishRevision({ accountId, eventId, userId, note = '', rotateTo
 export async function getOrCreatePlot(accountId, eventId, database = prisma) {
   const event = await database.event.findFirst({ where: { id: eventId, accountId, deletedAt: null }, select: { id: true } });
   if (!event) return null;
-  return database.stagePlot.upsert({
-    where: { accountId_eventId: { accountId, eventId } },
-    update: {},
-    create: { accountId, eventId, pages: { create: [{ order: 0, name: 'Page 1' }] } },
-    include: { pages: true, channels: true, backlineItems: true },
-  });
+  const where = { accountId_eventId: { accountId, eventId } };
+  const include = { pages: true, channels: true, backlineItems: true };
+  const existing = await database.stagePlot.findUnique({ where, include });
+  if (existing) return existing;
+
+  // Two first opens can arrive together. An upsert lets both try the insert and fails one of them;
+  // ON CONFLICT DO NOTHING makes the second wait for the first and then read what it created.
+  async function create(tx) {
+    const { count } = await tx.stagePlot.createMany({ data: [{ accountId, eventId }], skipDuplicates: true });
+    if (count) {
+      const { id } = await tx.stagePlot.findUnique({ where, select: { id: true } });
+      await tx.stagePlotPage.create({ data: { stagePlotId: id, order: 0, name: 'Page 1' } });
+    }
+    return tx.stagePlot.findUnique({ where, include });
+  }
+  // A caller already inside a transaction passes its client, which cannot open another one.
+  return database.$transaction ? database.$transaction(create) : create(database);
 }
 
 router.get('/:eventId', asyncHandler(async (req, res) => {

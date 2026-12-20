@@ -117,6 +117,10 @@ function isTypingTarget(el) {
 // so deleting a page right after placing an icon on it could race a save
 // that hasn't landed yet, leaving that icon's channel un-cleaned. Flushing
 // on demand before the delete request closes that window.
+// Fine enough to put gear where it really goes: 6 inches, or 10 cm on a metric plot.
+const SNAP_STEPS = { ft: { size: 0.5, label: '6 in' }, m: { size: 0.1, label: '10 cm' }, in: { size: 6, label: '6 in' } };
+const SNAP_STORAGE_KEY = 'stageplot-snap';
+
 const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onSavePage, page, onSaved, selectedElementId, onSelectElement, onElementDeleted, onElementAdded, onCreateChannels, elementNumbers, elementContent, onUpdateElementContent }, ref) {
   const { showToast } = useToast();
   useStagePlotIconLibrary(); // pulls the stored icon library into the shared registry (re-renders when it changes)
@@ -138,6 +142,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
   // editing session (undo history, autosave, selection) is never remounted or reset by entering or leaving it.
   const [focusMode, setFocusMode] = useState(false);
   const [gearHidden, setGearHidden] = useState(false);
+  const [snapOn, setSnapOn] = useState(() => localStorage.getItem(SNAP_STORAGE_KEY) !== 'off');
   const [stagePanelOpen, setStagePanelOpen] = useState(false);
   const [layoutsOpen, setLayoutsOpen] = useState(false);
   const [paOpen, setPaOpen] = useState(false);
@@ -821,6 +826,19 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
           <button type="button" onClick={redo} disabled={!canRedo} data-testid="stageplot-redo-button" className={smallButtonClass}>Redo</button>
           <button type="button" onClick={() => canvasApiRef.current?.fitToStage()} data-testid="stageplot-fit-stage-button" title="Fit the defined stage in view" className={smallButtonClass}>Fit Stage</button>
           <button type="button" onClick={() => canvasApiRef.current?.fitToContent()} data-testid="stageplot-center-all-button" title="Zoom and pan to fit everything on the page in view" className={smallButtonClass}>Center All</button>
+          <button
+            type="button"
+            onClick={() => {
+              localStorage.setItem(SNAP_STORAGE_KEY, snapOn ? 'off' : 'on');
+              setSnapOn(!snapOn);
+            }}
+            aria-pressed={snapOn}
+            data-testid="stageplot-snap-button"
+            title={snapOn ? 'Icons snap to a fine grid. Click to place them freely.' : 'Icons are placed freely. Click to snap to a fine grid.'}
+            className={`${smallButtonClass} ${snapOn ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : ''}`}
+          >
+            {snapOn ? `Snap: ${(SNAP_STEPS[scene.unit] || SNAP_STEPS.ft).label}` : 'Snap: off'}
+          </button>
           <button type="button" onClick={handleAutoAlignAll} disabled={scene.elements.length < 2} data-testid="stageplot-auto-align-all-button" title="Line up icons that are already roughly in a row and space them evenly — undo (Cmd/Ctrl+Z) if you don't like the result" className={smallButtonClass}>Tidy up</button>
           <button
             type="button"
@@ -1023,6 +1041,8 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
             width={stageWidth}
             height={focusMode ? focusCanvasHeight : fitCanvasHeight}
             showGrid={false}
+            snapEnabled={snapOn}
+            snapSpacing={(SNAP_STEPS[scene.unit] || SNAP_STEPS.ft).size}
             iconRegistry={STAGE_PLOT_ICONS}
             planSymbols
             elementNumbers={elementNumbers}

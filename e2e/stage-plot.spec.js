@@ -1553,3 +1553,63 @@ test('undoing an edit before it autosaves leaves the plot marked saved', async (
   await page.getByTestId('stageplot-undo-button').click();
   await expect(page.getByTestId('stageplot-save-status')).toHaveText('Saved');
 });
+
+test.describe('placing and sizing', () => {
+  test('first opens that arrive together all get the same new plot', async ({ page }) => {
+    await signIn(page);
+    for (let round = 0; round < 3; round += 1) {
+      const eventId = await createEvent(page);
+      const responses = await Promise.all([1, 2, 3].map(() => page.request.get(`${API}/stage-plots/${eventId}`)));
+      expect(responses.map((r) => r.status())).toEqual([200, 200, 200]);
+      const plots = await Promise.all(responses.map(async (r) => (await r.json()).stagePlot));
+      expect(new Set(plots.map((p) => p.id)).size).toBe(1);
+      expect((await getPlot(page, eventId)).pages).toHaveLength(1);
+    }
+  });
+
+  test('gear lands within 6 inches of where it is dropped, not on a 5 ft grid', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await expect(page.getByTestId('stageplot-snap-button')).toHaveText('Snap: 6 in');
+    await placeVocalMic(page, { x: 300, y: 180 });
+    await placeVocalMic(page, { x: 345, y: 180 });
+    await waitForAutosave(page);
+    const [a, b] = (await getPlot(page, eventId)).pages[0].scene.elements;
+    expect(b.x).toBeGreaterThan(a.x);
+    expect(b.x - a.x).toBeLessThan(100); // 100 px is one 5 ft grid square
+    expect(a.x % 10).toBe(0); // 10 px is 6 in
+  });
+
+  test('a stage size can be cleared and retyped', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await page.getByTestId('stageplot-stage-button').click();
+    const width = page.getByTestId('stage-width-input');
+    await width.click();
+    await width.press('End');
+    await width.press('Backspace');
+    await width.press('Backspace');
+    await expect(width).toHaveValue('');
+    await width.pressSequentially('32');
+    await width.press('Enter');
+    await expect(width).toHaveValue('32');
+    await width.fill('-5');
+    await width.press('Tab');
+    await expect(width).toHaveValue('32');
+  });
+
+  test('a failed AI request keeps the typed text', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    await page.route('**/ai-items', (route) => route.fulfill({ status: 502, json: { error: 'The AI is unavailable.' } }));
+    await showTab(page, 'production');
+    const input = page.getByTestId('stage-plot-ai-prompt-input');
+    await input.fill('two vocal mics');
+    await page.getByTestId('stage-plot-ai-prompt-submit-button').click();
+    await expect(page.getByText('The AI is unavailable.')).toBeVisible();
+    await expect(input).toHaveValue('two vocal mics');
+  });
+});

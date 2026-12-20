@@ -13,8 +13,8 @@ export default function StagePlotAiPromptBar({ onSubmit, loading }) {
     e.preventDefault();
     const trimmed = prompt.trim();
     if (!trimmed || loading) return;
-    await onSubmit(trimmed);
-    setPrompt('');
+    // Keep the text after a failure so it can be sent again.
+    if (await onSubmit(trimmed) !== false) setPrompt('');
   }
 
   return (

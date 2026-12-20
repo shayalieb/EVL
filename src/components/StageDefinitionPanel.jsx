@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { applyStageToScene, describeStage, sameStage, stageFromScene } from '../lib/venueStage';
 import { ZONE_SHAPES } from '../lib/canvasEngine/zoneShapes';
 import { centerZoneInArea } from '../lib/canvasEngine/stageCentering';
@@ -28,8 +28,39 @@ function positiveInt(value, max) {
   return Number.isFinite(n) && n > 0 ? Math.min(n, max) : 1;
 }
 
-function positive(value, fallback = 1) {
-  return Math.max(0.25, Number(value) || fallback);
+// A size field that never rewrites what is being typed, so it can be cleared and retyped. It applies after a
+// pause, on Enter or on leaving the field; anything that is not a positive number puts the old size back.
+function SizeInput({ value, min = 1, onCommit, ...props }) {
+  const [draft, setDraft] = useState(null);
+
+  // Applies a finished number even if the field is never left, e.g. the page is reloaded.
+  useEffect(() => {
+    const next = Number(draft);
+    if (draft === null || !(next >= min) || next === value) return undefined;
+    const timer = setTimeout(() => onCommit(next), 700);
+    return () => clearTimeout(timer);
+    // Only new typing restarts the pause.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft]);
+
+  function commit() {
+    if (draft === null) return;
+    const next = Number(draft);
+    setDraft(null);
+    if (next > 0 && next !== value) onCommit(Math.max(min, next));
+  }
+
+  return (
+    <input
+      {...props}
+      type="number"
+      min={min}
+      value={draft ?? value}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => { if (e.key === 'Enter') commit(); }}
+    />
+  );
 }
 
 // Remembers a venue's stage so the next show there starts correct. `venue` = { name, stage, canSave, onSave }.
@@ -174,10 +205,10 @@ export default function StageDefinitionPanel({ scene, onChange, venue }) {
         </select>
         <div className="grid grid-cols-2 gap-2 mt-2">
           <label className="text-[11px] text-slate-400">Width
-            <input type="number" min="1" value={stage.width} onChange={(e) => patchStage({ width: positive(e.target.value, 40) })} className={fieldClass} data-testid="stage-width-input" />
+            <SizeInput min={1} value={stage.width} onCommit={(size) => patchStage({ width: size })} className={fieldClass} data-testid="stage-width-input" />
           </label>
           <label className="text-[11px] text-slate-400">Depth
-            <input type="number" min="1" value={stage.depth} onChange={(e) => patchStage({ depth: positive(e.target.value, 24) })} className={fieldClass} data-testid="stage-depth-input" />
+            <SizeInput min={1} value={stage.depth} onCommit={(size) => patchStage({ depth: size })} className={fieldClass} data-testid="stage-depth-input" />
           </label>
         </div>
         <label className="block text-[11px] text-slate-400 mt-2">Stage height above floor ({scene.unit})
@@ -203,10 +234,10 @@ export default function StageDefinitionPanel({ scene, onChange, venue }) {
         {stage.shape === 'thrust' && (
           <div className="mt-2 grid grid-cols-2 gap-2" data-testid="stage-thrust-size">
             <label className="text-[11px] text-slate-400">Thrust width ({scene.unit})
-              <input type="number" min="1" step="0.5" value={thrustSize(stage).across} onChange={(e) => patchStage({ thrustWidth: positive(e.target.value, thrustSize(stage).across) })} className={fieldClass} data-testid="stage-thrust-width-input" />
+              <SizeInput min={1} step="0.5" value={thrustSize(stage).across} onCommit={(size) => patchStage({ thrustWidth: size })} className={fieldClass} data-testid="stage-thrust-width-input" />
             </label>
             <label className="text-[11px] text-slate-400">Thrust length ({scene.unit})
-              <input type="number" min="1" step="0.5" value={thrustSize(stage).length} onChange={(e) => patchStage({ thrustDepth: positive(e.target.value, thrustSize(stage).length) })} className={fieldClass} data-testid="stage-thrust-length-input" />
+              <SizeInput min={1} step="0.5" value={thrustSize(stage).length} onCommit={(size) => patchStage({ thrustDepth: size })} className={fieldClass} data-testid="stage-thrust-length-input" />
             </label>
           </div>
         )}
@@ -242,8 +273,8 @@ export default function StageDefinitionPanel({ scene, onChange, venue }) {
                   </select>
                 </label>
                 <label className="text-[10px] text-slate-400">Turn (degrees)<input type="number" step="15" value={zone.rotation || 0} onChange={(e) => patchZone(zone.id, { rotation: Number(e.target.value) || 0 })} className={fieldClass} aria-label="Zone rotation" /></label>
-                <label className="text-[10px] text-slate-400">Width<input type="number" min="0.25" value={zone.width} onChange={(e) => patchZone(zone.id, { width: positive(e.target.value) })} className={fieldClass} aria-label="Zone width" /></label>
-                <label className="text-[10px] text-slate-400">Depth<input type="number" min="0.25" value={zone.depth} onChange={(e) => patchZone(zone.id, { depth: positive(e.target.value) })} className={fieldClass} aria-label="Zone depth" /></label>
+                <label className="text-[10px] text-slate-400">Width<SizeInput min={0.25} value={zone.width} onCommit={(size) => patchZone(zone.id, { width: size })} className={fieldClass} aria-label="Zone width" /></label>
+                <label className="text-[10px] text-slate-400">Depth<SizeInput min={0.25} value={zone.depth} onCommit={(size) => patchZone(zone.id, { depth: size })} className={fieldClass} aria-label="Zone depth" /></label>
                 <label className="text-[10px] text-slate-400">From left<input type="number" min="0" value={zone.x} onChange={(e) => patchZone(zone.id, { x: Number(e.target.value) || 0 })} className={fieldClass} aria-label="Zone left position" /></label>
                 <label className="text-[10px] text-slate-400">From upstage<input type="number" min="0" value={zone.y} onChange={(e) => patchZone(zone.id, { y: Number(e.target.value) || 0 })} className={fieldClass} aria-label="Zone upstage position" /></label>
                 <div className="col-span-2 flex flex-wrap items-center gap-1 text-[10px] text-slate-400">
@@ -284,8 +315,8 @@ export default function StageDefinitionPanel({ scene, onChange, venue }) {
                 {section.kind === 'standing' && <>
                   <label className="text-[10px] text-slate-400">Capacity<input type="number" min="0" value={section.capacity} onChange={(e) => patchSeating(section.id, { capacity: Math.max(0, Math.trunc(Number(e.target.value) || 0)) })} className={fieldClass} aria-label="Standing capacity" /></label>
                   <span />
-                  <label className="text-[10px] text-slate-400">Width<input type="number" min="1" value={section.width} onChange={(e) => patchSeating(section.id, { width: positive(e.target.value, 20) })} className={fieldClass} aria-label="Standing width" /></label>
-                  <label className="text-[10px] text-slate-400">Depth<input type="number" min="1" value={section.depth} onChange={(e) => patchSeating(section.id, { depth: positive(e.target.value, 10) })} className={fieldClass} aria-label="Standing depth" /></label>
+                  <label className="text-[10px] text-slate-400">Width<SizeInput min={1} value={section.width} onCommit={(size) => patchSeating(section.id, { width: size })} className={fieldClass} aria-label="Standing width" /></label>
+                  <label className="text-[10px] text-slate-400">Depth<SizeInput min={1} value={section.depth} onCommit={(size) => patchSeating(section.id, { depth: size })} className={fieldClass} aria-label="Standing depth" /></label>
                 </>}
                 <label className="text-[10px] text-slate-400">From left<input type="number" value={section.x} onChange={(e) => patchSeating(section.id, { x: Number(e.target.value) || 0 })} className={fieldClass} aria-label="Seating left position" /></label>
                 <label className="text-[10px] text-slate-400">From upstage<input type="number" value={section.y} onChange={(e) => patchSeating(section.id, { y: Number(e.target.value) || 0 })} className={fieldClass} aria-label="Seating upstage position" /></label>

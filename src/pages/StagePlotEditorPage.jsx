@@ -105,6 +105,7 @@ export default function StagePlotEditorPage({ onClose } = {}) {
   }, [savedVenue, searchVenues, updateVenue, addVenue, event, venueName]);
   const [plot, setPlot] = useState(null);
   const [loadError, setLoadError] = useState('');
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [activePageId, setActivePageId] = useState(null);
   const [exporting, setExporting] = useState(false);
   const [selectedElementId, setSelectedElementId] = useState(null);
@@ -155,7 +156,7 @@ export default function StagePlotEditorPage({ onClose } = {}) {
       .catch((err) => setLoadError(err.message));
     refreshThreadSummaries();
     return () => { cancelled = true; };
-  }, [eventId, refreshThreadSummaries]);
+  }, [eventId, refreshThreadSummaries, loadAttempt]);
 
   // A selected icon only means something on the page it was selected on —
   // clear it whenever the active page changes instead of leaving a stale
@@ -379,8 +380,10 @@ export default function StagePlotEditorPage({ onClose } = {}) {
     setAiProposing(true);
     try {
       setAiProposal(await proposeStagePlotAiItems(eventId, prompt));
+      return true;
     } catch (err) {
       showToast(err.message || "Couldn't understand that request", 'error');
+      return false;
     } finally {
       setAiProposing(false);
     }
@@ -438,7 +441,14 @@ export default function StagePlotEditorPage({ onClose } = {}) {
     }
   }
 
-  if (loadError) return <div data-testid="stageplot-load-error" className="p-6 text-sm text-red-600">{loadError}</div>;
+  if (loadError) {
+    return (
+      <div data-testid="stageplot-load-error" className="p-6 text-sm text-red-600">
+        <p>{loadError}</p>
+        <button type="button" onClick={() => { setLoadError(''); setLoadAttempt((n) => n + 1); }} className="mt-3 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Try again</button>
+      </div>
+    );
+  }
   if (!plot) return <div className="p-6 text-sm text-slate-500">Loading…</div>;
 
   const sortedPages = plot.pages.slice().sort((a, b) => a.order - b.order);
