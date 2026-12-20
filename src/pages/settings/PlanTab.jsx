@@ -62,7 +62,7 @@ export default function PlanTab() {
       <div>
         <h3 className="text-sm font-bold text-slate-700 mb-1">Your Plan</h3>
         <p className="text-sm text-slate-500">
-          What you pay GigWorks — separate from the Billing tab, which is how you get paid by your own clients.
+          What you pay GigWorks — separate from Client Payments, which is how your own clients pay you.
         </p>
       </div>
 
@@ -97,7 +97,7 @@ export default function PlanTab() {
           data-testid="settings-plan-manage-billing-button"
           className="w-full px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed"
         >
-          {openingPortal ? 'Opening…' : 'Manage Billing'}
+          {openingPortal ? 'Opening…' : 'Manage Subscription'}
         </button>
         <p className="text-xs text-slate-400 text-center -mt-2">
           Upgrade, downgrade, switch monthly/annual, update your payment method, or cancel.

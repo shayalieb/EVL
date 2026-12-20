@@ -6,7 +6,6 @@ import { useData } from '../context/DataContext';
 import { useToast } from '../components/ui/Toast';
 import ColorPicker from '../components/ui/ColorPicker';
 import Badge from '../components/ui/Badge';
-import UnderlineTabs from '../components/ui/UnderlineTabs';
 import UsersTab from './settings/UsersTab';
 import BillingTab from './settings/BillingTab';
 import PlanTab from './settings/PlanTab';
@@ -26,23 +25,34 @@ const labelClass = 'block text-xs font-semibold text-slate-500 mb-1';
 
 const TAB_IDS = ['user', 'business', 'fields', 'templates', 'users', 'plan', 'billing', 'bookingLink', 'emailDomain', 'messaging', 'integrations', 'reminderRules'];
 
+// Every section is listed at once, grouped by what it is about. `adminOnly` ones are for owners and admins.
+const SECTIONS = [
+  { group: 'My Profile', tabs: [{ id: 'user', label: 'User Info' }] },
+  { group: 'Business', tabs: [
+    { id: 'business', label: 'Business Info' },
+    { id: 'fields', label: 'Custom Fields' },
+    { id: 'templates', label: 'Proposals & Contracts' },
+    { id: 'bookingLink', label: 'Booking Link', adminOnly: true },
+    { id: 'emailDomain', label: 'Email Domain', adminOnly: true },
+    { id: 'reminderRules', label: 'Reminder Rules', adminOnly: true },
+  ] },
+  { group: 'Team', tabs: [{ id: 'users', label: 'Users', adminOnly: true }] },
+  { group: 'Money', tabs: [
+    { id: 'billing', label: 'Client Payments', adminOnly: true },
+    { id: 'plan', label: 'Your Plan', adminOnly: true },
+  ] },
+  { group: 'Connections', tabs: [
+    { id: 'messaging', label: 'Messaging', adminOnly: true },
+    { id: 'integrations', label: 'Integrations', adminOnly: true },
+  ] },
+];
+
 export default function SettingsPage() {
   const { role } = useAuth();
   const isAdminOrOwner = role === 'owner' || role === 'admin';
-  const TABS = [
-    { id: 'user', label: 'User Info' },
-    { id: 'business', label: 'Business Info' },
-    { id: 'fields', label: 'Custom Fields' },
-    { id: 'templates', label: 'Templates' },
-    ...(isAdminOrOwner ? [{ id: 'users', label: 'Users' }] : []),
-    ...(isAdminOrOwner ? [{ id: 'plan', label: 'Plan' }] : []),
-    ...(isAdminOrOwner ? [{ id: 'billing', label: 'Billing' }] : []),
-    ...(isAdminOrOwner ? [{ id: 'bookingLink', label: 'Booking Link' }] : []),
-    ...(isAdminOrOwner ? [{ id: 'emailDomain', label: 'Email Domain' }] : []),
-    ...(isAdminOrOwner ? [{ id: 'messaging', label: 'Messaging' }] : []),
-    ...(isAdminOrOwner ? [{ id: 'integrations', label: 'Integrations' }] : []),
-    ...(isAdminOrOwner ? [{ id: 'reminderRules', label: 'Reminder Rules' }] : []),
-  ];
+  const sections = SECTIONS
+    .map((section) => ({ ...section, tabs: section.tabs.filter((t) => isAdminOrOwner || !t.adminOnly) }))
+    .filter((section) => section.tabs.length);
   // Lets a redirect back into the app (e.g. the Stripe Customer Portal's
   // return_url) land on a specific tab — read once on mount, not kept in
   // sync afterward, same as every other tab-click just using local state.
@@ -53,25 +63,43 @@ export default function SettingsPage() {
   return (
     <div>
       <h2 className="text-2xl font-bold text-slate-800 mb-4">Settings</h2>
-      <UnderlineTabs
-        label="Settings sections"
-        active={tab}
-        onSelect={setTab}
-        tabs={TABS.map((t) => ({ id: t.id, label: t.label, testId: `settings-tab-${t.id}` }))}
-      />
+      <div className="lg:flex lg:items-start lg:gap-8">
+        {/* A list beside the page on a wide screen, one picker above it otherwise: either way the current section is always visible. */}
+        <select value={tab} onChange={(e) => setTab(e.target.value)} aria-label="Settings section" data-testid="settings-section-select" className="mb-6 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 lg:hidden">
+          {sections.map((section) => (
+            <optgroup key={section.group} label={section.group}>
+              {section.tabs.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+            </optgroup>
+          ))}
+        </select>
+        <nav aria-label="Settings sections" className="hidden w-48 shrink-0 space-y-4 lg:block">
+          {sections.map((section) => (
+            <div key={section.group}>
+              <p className="mb-1 px-3 text-xs font-semibold uppercase tracking-wide text-slate-400">{section.group}</p>
+              {section.tabs.map((t) => (
+                <button key={t.id} type="button" onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined} data-testid={`settings-tab-${t.id}`} className={`block w-full rounded-lg px-3 py-2 text-left text-sm font-semibold ${tab === t.id ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'}`}>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          ))}
+        </nav>
+        <div className="min-w-0 flex-1">
 
-      {tab === 'user' && <UserInfoTab />}
-      {tab === 'business' && <BusinessInfoTab />}
-      {tab === 'fields' && <CustomFieldsTab />}
-      {tab === 'templates' && <TemplatesTab />}
-      {tab === 'users' && isAdminOrOwner && <UsersTab />}
-      {tab === 'plan' && isAdminOrOwner && <PlanTab />}
-      {tab === 'billing' && isAdminOrOwner && <BillingTab />}
-      {tab === 'bookingLink' && isAdminOrOwner && <BookingLinkTab />}
-      {tab === 'emailDomain' && isAdminOrOwner && <EmailDomainTab />}
-      {tab === 'messaging' && isAdminOrOwner && <MessagingTab />}
-      {tab === 'integrations' && isAdminOrOwner && <IntegrationsTab />}
-      {tab === 'reminderRules' && isAdminOrOwner && <ReminderRulesTab />}
+          {tab === 'user' && <UserInfoTab />}
+          {tab === 'business' && <BusinessInfoTab />}
+          {tab === 'fields' && <CustomFieldsTab />}
+          {tab === 'templates' && <TemplatesTab />}
+          {tab === 'users' && isAdminOrOwner && <UsersTab />}
+          {tab === 'plan' && isAdminOrOwner && <PlanTab />}
+          {tab === 'billing' && isAdminOrOwner && <BillingTab />}
+          {tab === 'bookingLink' && isAdminOrOwner && <BookingLinkTab />}
+          {tab === 'emailDomain' && isAdminOrOwner && <EmailDomainTab />}
+          {tab === 'messaging' && isAdminOrOwner && <MessagingTab />}
+          {tab === 'integrations' && isAdminOrOwner && <IntegrationsTab />}
+          {tab === 'reminderRules' && isAdminOrOwner && <ReminderRulesTab />}
+        </div>
+      </div>
     </div>
   );
 }
@@ -314,7 +342,7 @@ function CustomFieldsTab() {
   } = useData();
   return (
     <div className="space-y-10 max-w-2xl">
-      <SimpleListField title="Categories" canEdit={canEdit} />
+      <SimpleListField title="Contractor Categories" hint="The kinds of contractor you book, such as DJ, Photographer or Sound Tech." canEdit={canEdit} />
       <EventTypeListField canEdit={canEdit} />
       <ColorStatusListField
         title="Event Statuses"
@@ -336,7 +364,7 @@ function CustomFieldsTab() {
   );
 }
 
-function SimpleListField({ title, canEdit }) {
+function SimpleListField({ title, hint, canEdit }) {
   const { contractorTypes, addContractorType, removeContractorType } = useData();
   const [askConfirm, confirmDialog] = useConfirm();
   const [value, setValue] = useState('');
@@ -351,7 +379,8 @@ function SimpleListField({ title, canEdit }) {
   return (
     <div>
       {confirmDialog}
-      <h3 className="text-sm font-bold text-slate-700 mb-2">{title}</h3>
+      <h3 className="text-sm font-bold text-slate-700 mb-1">{title}</h3>
+      <p className="text-xs text-slate-400 mb-2">{hint}</p>
       <div className="flex flex-wrap gap-2 mb-3">
         {contractorTypes.map((t) => (
           <span key={t} className="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-medium">

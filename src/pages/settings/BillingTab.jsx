@@ -58,9 +58,9 @@ export default function BillingTab() {
   return (
     <div className="max-w-lg space-y-4">
       <div>
-        <h3 className="text-sm font-bold text-slate-700 mb-1">Payments</h3>
+        <h3 className="text-sm font-bold text-slate-700 mb-1">Client Payments</h3>
         <p className="text-sm text-slate-500">
-          Connect a Stripe account to send invoices and collect payment directly into your own bank account — GigWorks never touches the money.
+          Connect a Stripe account so clients can pay your invoices online, straight into your own bank account — GigWorks never touches the money.
         </p>
       </div>
 
@@ -88,7 +88,7 @@ export default function BillingTab() {
 
       {!status.chargesEnabled && (
         <p className="text-xs text-slate-400">
-          You won't be able to send invoices until this shows Connected.
+          Connect Stripe to take payment online. Until then you can still send invoices with online payment turned off.
         </p>
       )}
     </div>

@@ -368,12 +368,12 @@ export const HELP_CATEGORIES = [
         blocks: [
           { type: 'p', text: 'GigWorks uses Stripe Connect — payments go directly into your own bank account, GigWorks never touches the money.' },
           { type: 'steps', items: [
-            'Go to Settings → Billing (owners/admins only).',
+            'Go to Settings → Client Payments (owners/admins only).',
             'Click "Connect Stripe" and complete Stripe\'s hosted onboarding.',
             'Come back and the button will read "Finish Onboarding" if anything\'s left, or you can click "Edit Stripe Details" once fully connected.',
           ] },
-          { type: 'note', text: 'You can\'t send invoices until the Billing tab shows Connected — a status of Onboarding Incomplete means Stripe still needs more information from you.' },
-          { type: 'image', src: '/help/settings-billing.png', alt: 'Settings → Billing, showing a Stripe Status badge reading "Not Connected" and a Connect Stripe button' },
+          { type: 'note', text: 'Online payment needs Client Payments to show Connected — a status of Onboarding Incomplete means Stripe still needs more information from you. Until then you can send invoices with Accept Payment turned off.' },
+          { type: 'image', src: '/help/settings-billing.png', alt: 'Settings → Client Payments, showing a Stripe Status badge reading "Not Connected" and a Connect Stripe button' },
         ],
       },
       {

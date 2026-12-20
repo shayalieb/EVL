@@ -118,8 +118,11 @@ test('booking and settings pages use the same tab behaviour', async ({ page }) =
   await page.getByRole('tab', { name: 'Contract' }).click();
   await expect(page.getByRole('tab', { name: 'Contract' })).toHaveAttribute('aria-selected', 'true');
   await page.goto('/settings');
-  await expect(page.getByRole('tablist', { name: 'Settings sections' })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Billing' })).toBeVisible();
+  const sections = page.getByRole('navigation', { name: 'Settings sections' });
+  for (const name of ['Client Payments', 'Your Plan', 'Reminder Rules']) await expect(sections.getByRole('button', { name })).toBeInViewport();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByTestId('settings-section-select').selectOption('reminderRules');
+  await expect(page.getByText('Automatic reminders are checked')).toBeVisible();
 });
 
 async function createBookingWithInquiry(applied) {

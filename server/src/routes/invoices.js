@@ -259,7 +259,7 @@ export async function markInvoiceSent(db, { accountId, invoiceId, allowOverContr
   if (invoice.acceptPayment) {
     const account = await db.account.findUnique({ where: { id: accountId } });
     if (!account.stripeChargesEnabled) {
-      throw new InvoiceActionError(400, 'Connect your Stripe account in Settings → Billing before sending invoices, or turn off Accept Payment for this invoice.');
+      throw new InvoiceActionError(400, 'Connect your Stripe account in Settings → Client Payments before sending invoices, or turn off Accept Payment for this invoice.');
     }
   }
 

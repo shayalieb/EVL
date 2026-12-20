@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useData } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../components/ui/Toast';
@@ -200,6 +201,7 @@ export default function TemplatesTab() {
 
   return (
     <div className="max-w-3xl space-y-10">
+      <p className="text-sm text-slate-500">Wording for proposals and contracts. Templates for the emails you send contractors are under <Link to="/email-templates" className="font-semibold text-indigo-600 hover:underline">Email Templates</Link>.</p>
       <TemplateSection
         title="Proposal Templates"
         description="Saved sets of custom sections you can load into a new proposal instead of starting from scratch."

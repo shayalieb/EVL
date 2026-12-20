@@ -3812,7 +3812,7 @@ export default function BookingFormPage() {
                           </span>
                           {stripeReady === false && (
                             <span className="block text-xs text-slate-500 mt-1" data-testid="booking-form-invoice-stripe-not-connected-note">
-                              Online payment is off because Stripe is not connected yet. You can connect it in Settings → Billing.
+                              Online payment is off because Stripe is not connected yet. You can connect it in Settings → Client Payments.
                             </span>
                           )}
                           {!newInvoiceAcceptPayment && !(businessInfo?.paymentInstructions || '').trim() && (
