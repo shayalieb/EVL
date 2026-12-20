@@ -385,16 +385,16 @@ export default function BookingsPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-slate-100 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">
-                <th className="hidden sm:table-cell px-4 py-3">Workflow Stage</th>
-                <th className="hidden sm:table-cell px-4 py-3">Disposition</th>
+                <th className="hidden sm:table-cell px-3 py-3">Workflow Stage</th>
+                <th className="hidden sm:table-cell px-3 py-3">Disposition</th>
                 <th className="px-4 py-3">Client</th>
                 <th className="px-4 py-3">Event</th>
-                <th className="hidden sm:table-cell px-4 py-3">Follow-up</th>
-                <th className="hidden sm:table-cell px-4 py-3">Event Date</th>
-                <th className="hidden sm:table-cell px-4 py-3">Event Type</th>
-                <th className="hidden sm:table-cell px-4 py-3">Deposit</th>
-                <th className="hidden sm:table-cell px-4 py-3 text-center">Notes</th>
-                <th className="px-4 py-3 text-right">Actions</th>
+                <th className="hidden sm:table-cell px-3 py-3">Follow-up</th>
+                <th className="hidden sm:table-cell px-3 py-3">Event Date</th>
+                <th className="hidden sm:table-cell px-3 py-3">Event Type</th>
+                <th className="hidden sm:table-cell px-3 py-3">Deposit</th>
+                <th className="hidden sm:table-cell px-3 py-3 text-center">Notes</th>
+                <th className="px-4 py-3 text-right sm:sticky sm:right-0 sm:bg-white sm:shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)]">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -433,7 +433,7 @@ export default function BookingsPage() {
 
                 return (
                   <tr key={b.id} data-testid="booking-row" className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60">
-                    <td className="hidden sm:table-cell px-4 py-3">
+                    <td className="hidden sm:table-cell px-3 py-3">
                       <div className="flex items-center gap-1.5">
                         <Badge color={stageColor(stage)}>{stage.label}</Badge>
                         {proposalRevisionRequested && (
@@ -443,7 +443,7 @@ export default function BookingsPage() {
                         )}
                       </div>
                     </td>
-                    <td className="hidden sm:table-cell px-4 py-3">
+                    <td className="hidden sm:table-cell px-3 py-3">
                       <Badge color={disposition.color}>{disposition.label}</Badge>
                     </td>
                     <td className="px-4 py-3 font-medium text-slate-800">
@@ -482,7 +482,7 @@ export default function BookingsPage() {
                         <Badge color={stageColor(stage)}>{stage.label}</Badge>
                       </div>
                     </td>
-                    <td className="hidden sm:table-cell px-4 py-3">
+                    <td className="hidden sm:table-cell px-3 py-3">
                       {b.nextFollowUpDate ? (
                         <span className={
                           tone === 'overdue' ? 'text-red-600 font-semibold' :
@@ -495,9 +495,9 @@ export default function BookingsPage() {
                         <span className="text-slate-300">—</span>
                       )}
                     </td>
-                    <td className="hidden sm:table-cell px-4 py-3 text-slate-600">{b.eventDate ? formatEventDate(b.eventDate) : '—'}</td>
-                    <td className="hidden sm:table-cell px-4 py-3 text-slate-600">{b.eventType || '—'}</td>
-                    <td className="hidden sm:table-cell px-4 py-3">
+                    <td className="hidden sm:table-cell px-3 py-3 text-slate-600">{b.eventDate ? formatEventDate(b.eventDate) : '—'}</td>
+                    <td className="hidden sm:table-cell px-3 py-3 text-slate-600">{b.eventType || '—'}</td>
+                    <td className="hidden sm:table-cell px-3 py-3">
                       {b.depositPaid ? (
                         <Badge color="#22c55e">Paid{b.depositAmount ? ` ${currency(b.depositAmount)}` : ''}</Badge>
                       ) : b.depositAmount ? (
@@ -506,7 +506,7 @@ export default function BookingsPage() {
                         <span className="text-slate-300">—</span>
                       )}
                     </td>
-                    <td className="hidden sm:table-cell px-4 py-3 text-center">
+                    <td className="hidden sm:table-cell px-3 py-3 text-center">
                       {b.notes ? (
                         <Tooltip content={b.notes}>
                           <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-100 text-amber-700 text-xs font-bold cursor-default">
@@ -517,7 +517,7 @@ export default function BookingsPage() {
                         <span className="text-slate-300">—</span>
                       )}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3 sm:sticky sm:right-0 sm:bg-white sm:shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)]">
                       {canEdit && activeTab !== 'active' ? (
                         <div className="flex justify-end items-center gap-1">
                           <button

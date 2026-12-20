@@ -38,7 +38,7 @@ function todayLocalDate() {
 // onAccept's `overtimeHours` so it can persist the same override
 // ContractorPickerRow's own OT Hours field writes to — one field, two
 // convenient places to edit it.
-export default function AcceptPaymentModal({ open, title = 'Accept Payment', confirmLabel = 'Accept Payment', amountDue, amountLabel = 'Amount due', initialValues, paymentDetails, overtime, onClose, onAccept }) {
+export default function AcceptPaymentModal({ open, title = 'Accept Payment', confirmLabel = 'Accept Payment', amountDue, received, amountLabel = 'Amount due', initialValues, paymentDetails, overtime, onClose, onAccept }) {
   const [amount, setAmount] = useState('');
   const [paymentDate, setPaymentDate] = useState(todayLocalDate());
   const [method, setMethod] = useState('');
@@ -46,6 +46,7 @@ export default function AcceptPaymentModal({ open, title = 'Accept Payment', con
   const [memo, setMemo] = useState('');
   const [overtimeHours, setOvertimeHours] = useState('');
   const [error, setError] = useState('');
+  const [writeOff, setWriteOff] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -57,6 +58,7 @@ export default function AcceptPaymentModal({ open, title = 'Accept Payment', con
       setMemo(initialValues?.memo || '');
       setOvertimeHours(overtime ? String(overtime.hours || '') : '');
       setError('');
+      setWriteOff(false);
     }
     // Only meant to reset when the popover opens, not on every keystroke of
     // its own state or every re-render with a fresh amountDue/initialValues
@@ -76,6 +78,11 @@ export default function AcceptPaymentModal({ open, title = 'Accept Payment', con
   async function handleAccept() {
     if (!(Number(amount) > 0)) {
       setError('Enter an amount greater than $0.');
+      return;
+    }
+    // For a client invoice the amount is only what arrived now, so it can never exceed what is still owed.
+    if (received !== undefined && Math.round(Number(amount) * 100) > Math.round(amountDue * 100)) {
+      setError(`That is more than the ${currency(amountDue)} still owed. Bill any extra on a new invoice.`);
       return;
     }
     if (!paymentDate) {
@@ -99,6 +106,7 @@ export default function AcceptPaymentModal({ open, title = 'Accept Payment', con
         method,
         checkNumber: checkNumber.trim() || undefined,
         memo: memo.trim() || undefined,
+        ...(received !== undefined ? { writeOff } : {}),
         ...(overtime ? { overtimeHours: Number(overtimeHours) || 0 } : {}),
       });
       onClose();
@@ -133,9 +141,18 @@ export default function AcceptPaymentModal({ open, title = 'Accept Payment', con
         )}
 
         <div>
-          <label className={labelClass}>Amount</label>
+          <label className={labelClass}>{received !== undefined ? 'Amount received now' : 'Amount'}</label>
           <MoneyInput value={amount} onChange={setAmount} testId="accept-payment-amount-input" className={moneyInputClass} />
-          {amountDue !== undefined && <div className="text-xs text-slate-400 mt-1">{amountLabel}: {currency(amountDue)}</div>}
+          {amountDue !== undefined && <div className="text-xs text-slate-400 mt-1">{amountLabel}: {currency(amountDue)}{received > 0 && ` · ${currency(received)} already received`}</div>}
+          {received !== undefined && Number(amount) > 0 && Number(amount) < amountDue && (
+            <div className="mt-2 text-xs text-slate-600">
+              <p data-testid="accept-payment-remaining-note">{writeOff ? `The remaining ${currency(amountDue - Number(amount))} will be written off and the invoice marked paid.` : `${currency(amountDue - Number(amount))} will still be owed.`}</p>
+              <label className="mt-1 flex items-center gap-2">
+                <input type="checkbox" checked={writeOff} onChange={(e) => setWriteOff(e.target.checked)} data-testid="accept-payment-write-off-checkbox" />
+                Mark paid in full anyway and write off the rest
+              </label>
+            </div>
+          )}
         </div>
 
         <div>

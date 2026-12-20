@@ -512,7 +512,7 @@ export default function AppLayout() {
             </div>
           )}
           {recommendedGuide && (
-            <div data-testid="assistant-training-banner" className="mb-4 flex flex-col gap-3 rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50 to-violet-50 px-4 py-3 text-sm text-slate-700 sm:flex-row sm:items-center sm:justify-between">
+            <div data-testid="assistant-training-banner" className={`mb-4 ${location.pathname === '/home' ? 'flex' : 'hidden sm:flex'} flex-col gap-3 rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50 to-violet-50 px-4 py-3 text-sm text-slate-700 sm:flex-row sm:items-center sm:justify-between`}>
               <div className="flex min-w-0 items-start gap-3">
                 <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-white"><SparkleIcon className="h-4 w-4" /></span>
                 <div>

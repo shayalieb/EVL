@@ -76,7 +76,7 @@ const TABS = [
 ];
 
 
-const PAYMENT_METHOD_LABELS = { ach: 'ACH', check: 'Check', card: 'Card', other: 'Other' };
+const PAYMENT_METHOD_LABELS = { ach: 'ACH', check: 'Check', card: 'Card', cash: 'Cash', wire: 'Wire', venmo: 'Venmo', zelle: 'Zelle', other: 'Other' };
 
 // Default legal boilerplate for a fresh contract draft — an ordinary
 // section from here on (see withDefaultEsignSection below), so it's fully
@@ -91,6 +91,8 @@ function withDefaultEsignSection(sections) {
   if (sections.some((s) => s.title === ESIGN_SECTION_TITLE)) return sections;
   return [...sections, { id: uid('section'), title: ESIGN_SECTION_TITLE, text: ESIGN_SECTION_TEXT, value: '' }];
 }
+
+const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 // A brand-new booking only lives in memory until "Add Booking" is clicked —
 // nothing to auto-save to the server yet. But the tab itself can still be
@@ -616,8 +618,8 @@ export default function BookingFormPage() {
   const [invoiceSubmitAttempted, setInvoiceSubmitAttempted] = useState(false);
   const [invoiceActionId, setInvoiceActionId] = useState(null);
   const [lastInvoicePayLink, setLastInvoicePayLink] = useState(null); // { invoiceId, link } — only known right after sending, same as contract sign links
-  const [partialAmountDraft, setPartialAmountDraft] = useState(null); // { invoiceId, value } — inline "$ paid so far" editor for one row at a time
   const [acceptPaymentInvoice, setAcceptPaymentInvoice] = useState(null); // invoice currently open in the Accept Payment popover, or null
+  const [invoicesLoadedFor, setInvoicesLoadedFor] = useState(null); // booking id whose invoices have arrived
   const [proposalPreviewUrl, setProposalPreviewUrl] = useState('');
   const [showProposalPreview, setShowProposalPreview] = useState(false);
   const [loadingProposalPreview, setLoadingProposalPreview] = useState(false);
@@ -904,9 +906,10 @@ export default function BookingFormPage() {
   }, [booking, proposalResponse?.id]);
 
   useEffect(() => {
+    setInvoicesLoadedFor(null);
     if (!booking) { setInvoices([]); return; }
     let cancelled = false;
-    listInvoices(booking.id).then((list) => { if (!cancelled) setInvoices(list); }).catch(() => {});
+    listInvoices(booking.id).then((list) => { if (!cancelled) { setInvoices(list); setInvoicesLoadedFor(booking.id); } }).catch(() => {});
     return () => { cancelled = true; };
   }, [booking]);
 
@@ -937,18 +940,20 @@ export default function BookingFormPage() {
   }, [booking?.id]);
 
   useEffect(() => {
-    if (contract?.status !== 'fully_signed' || !booking || editingInvoiceId) return;
+    if (contract?.status !== 'fully_signed' || !booking || editingInvoiceId || invoicesLoadedFor !== booking.id) return;
     const context = invoiceContextFromContract(contract, booking, client, businessInfo);
-    const preset = invoicePreset(context, 'full');
-    setNewInvoiceOfferings(preset.lineItems);
-    setNewInvoiceDueDate(preset.dueDate);
-    setNewInvoiceMemo(preset.memo);
+    const invoiced = invoices.filter((item) => item.status !== 'void').reduce((sum, item) => sum + (item.total || 0), 0);
+    const kind = invoiced === 0 ? 'full' : context.total > invoiced ? 'final' : null;
+    const preset = kind ? invoicePreset(context, kind, invoiced) : null;
+    setNewInvoiceOfferings(preset?.lineItems || []);
+    setNewInvoiceDueDate(preset?.dueDate || '');
+    setNewInvoiceMemo(preset?.memo || '');
     setNewInvoiceRecipientEmail(context.recipientEmail);
     setNewInvoiceRecipientName(context.recipientName);
-    setNewInvoicePrefillKind('full');
+    setNewInvoicePrefillKind(kind);
     // Re-seed on a different signed document, not on each unsaved form edit.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [contract?.id, contract?.status, booking?.id]);
+  }, [contract?.id, contract?.status, booking?.id, invoicesLoadedFor]);
 
   useEffect(() => {
     if (!client) return;
@@ -1220,6 +1225,19 @@ export default function BookingFormPage() {
     e.preventDefault();
     const err = validate();
     if (err) { setError(err); setActiveTab('info'); return; }
+    if (!booking && form.eventDate && form.eventDate < todayIso()) {
+      askConfirm({
+        title: 'Add a booking in the past?',
+        description: `The event date, ${formatEventDate(form.eventDate)}, has already passed. Check the year before continuing.`,
+        confirmLabel: 'Add anyway',
+        onConfirm: saveBooking,
+      });
+      return;
+    }
+    await saveBooking();
+  }
+
+  async function saveBooking() {
     setSaving(true);
     const wasNew = !booking;
     const { patch, promise } = persistBooking();
@@ -1357,35 +1375,57 @@ export default function BookingFormPage() {
     if (!client?.email) { handleSendProposal(); return; }
     setPendingAction({
       title: 'Send this proposal?',
-      description: `The proposal link will be emailed to ${client.email}. Check the recipient and pricing first — a sent email can't be recalled.`,
+      description: `The proposal for ${currency(computeGrandTotal(form.proposal?.lineItems, form.proposal?.offerings))} will be emailed to ${client.email}. Check the recipient and pricing first — a sent email can't be recalled.`,
       confirmLabel: 'Send proposal', danger: false, run: handleSendProposal,
     });
   }
 
   function requestSendContract() {
     if (!contractRecipientEmail.trim()) { handleSendContract(); return; }
+    const total = computeGrandTotal(contractLineItems, contractOfferings);
+    const noTerms = !contractTerms.trim() && !contractSections.some((section) => JSON.stringify(section).length > 0);
+    const accepted = acceptedProposalTotal();
+    const warnings = [
+      noTerms && 'This contract has no terms: nothing about cancellation, payment or what happens if plans change.',
+      accepted !== null && Math.round(accepted * 100) !== Math.round(total * 100) && `The client accepted a proposal for ${currency(accepted)}, not ${currency(total)}.`,
+    ].filter(Boolean);
     setPendingAction({
-      title: revisionDraft ? 'Send this replacement contract?' : 'Send this contract?',
-      description: `${contractRecipientEmail.trim()} will receive a link to review and sign. A contract is a legal document — read it in full first. A sent email can't be recalled.`,
-      confirmLabel: 'Send contract', danger: false, run: handleSendContract,
+      title: noTerms ? 'Send a contract with no terms?' : revisionDraft ? 'Send this replacement contract?' : 'Send this contract?',
+      description: `${warnings.length ? `${warnings.join(' ')} ` : ''}${contractRecipientEmail.trim()} will receive a contract for ${currency(total)} to review and sign. A contract is a legal document — read it in full first. A sent email can't be recalled.`,
+      confirmLabel: noTerms ? 'Send without terms' : 'Send contract', danger: warnings.length > 0, run: handleSendContract,
+    });
+  }
+
+  function acceptedProposalTotal() {
+    if (proposalResponse?.status !== 'accepted') return null;
+    const sent = proposalResponse.snapshot?.proposal;
+    return sent ? computeGrandTotal(sent.lineItems, sent.offerings) : null;
+  }
+
+  // Asks before emailing an invoice, and spells it out when it would bill more than the signed contract.
+  function confirmInvoiceSend({ email, total, invoiceId, run }) {
+    const already = invoices
+      .filter((item) => item.id !== invoiceId && ['sent', 'partial', 'paid'].includes(item.status))
+      .reduce((sum, item) => sum + (item.total || 0), 0);
+    const over = contract?.status === 'fully_signed' && grandTotal > 0 && Math.round((already + total) * 100) > Math.round(grandTotal * 100);
+    setPendingAction(over ? {
+      title: 'This bills more than the contract',
+      description: `${currency(already)} of the ${currency(grandTotal)} contract has already been invoiced. Sending this ${currency(total)} invoice to ${email} brings it to ${currency(already + total)}. Only continue if this is an extra charge.`,
+      confirmLabel: 'Bill anyway', danger: true, run: () => run({ allowOverContract: true }),
+    } : {
+      title: 'Send this invoice?',
+      description: `${email} will receive an invoice for ${currency(total)} and a payment link. A sent email can't be recalled.`,
+      confirmLabel: 'Send invoice', danger: false, run: () => run(),
     });
   }
 
   function requestSendNewInvoice() {
-    if (!newInvoiceRecipientEmail.trim()) { handleSendNewInvoice(); return; }
-    setPendingAction({
-      title: 'Send this invoice?',
-      description: `${newInvoiceRecipientEmail.trim()} will receive the invoice and a payment link. A sent email can't be recalled.`,
-      confirmLabel: 'Send invoice', danger: false, run: handleSendNewInvoice,
-    });
+    if (!newInvoiceRecipientEmail.trim() || newInvoiceOfferings.length === 0) { handleSendNewInvoice(); return; }
+    confirmInvoiceSend({ email: newInvoiceRecipientEmail.trim(), total: computeGrandTotal([], newInvoiceOfferings), invoiceId: editingInvoiceId, run: handleSendNewInvoice });
   }
 
   function requestSendExistingInvoice(inv) {
-    setPendingAction({
-      title: 'Send this invoice?',
-      description: `${inv.recipientEmail || 'The client'} will receive the invoice and a payment link. A sent email can't be recalled.`,
-      confirmLabel: 'Send invoice', danger: false, run: () => handleSendExistingInvoice(inv.id),
-    });
+    confirmInvoiceSend({ email: inv.recipientEmail || 'The client', total: inv.total || 0, invoiceId: inv.id, run: (options) => handleSendExistingInvoice(inv.id, options) });
   }
 
   function requestVoidInvoice(inv) {
@@ -1653,7 +1693,7 @@ export default function BookingFormPage() {
     }
   }
 
-  async function handleSendNewInvoice() {
+  async function handleSendNewInvoice(options) {
     setInvoiceSubmitAttempted(true);
     if (!newInvoiceRecipientEmail.trim()) {
       showToast('Recipient email is required', 'error');
@@ -1677,7 +1717,7 @@ export default function BookingFormPage() {
       const draft = editingInvoiceId
         ? await updateInvoice(editingInvoiceId, { ...payload, expectedUpdatedAt: invoices.find((inv) => inv.id === editingInvoiceId)?.updatedAt })
         : await createInvoice({ bookingId: booking.id, ...payload });
-      const { invoice: sent, payLink, emailError } = await sendInvoice(draft.id);
+      const { invoice: sent, payLink, emailError } = await sendInvoice(draft.id, options);
       upsertInvoiceInList(sent, { isNew: !editingInvoiceId });
       setLastInvoicePayLink({ invoiceId: sent.id, link: payLink });
       resetInvoiceComposer();
@@ -1733,10 +1773,10 @@ export default function BookingFormPage() {
     }
   }
 
-  async function handleSendExistingInvoice(invoiceId) {
+  async function handleSendExistingInvoice(invoiceId, options) {
     setInvoiceActionId(invoiceId);
     try {
-      const { invoice: sent, payLink, emailError } = await sendInvoice(invoiceId);
+      const { invoice: sent, payLink, emailError } = await sendInvoice(invoiceId, options);
       setInvoices((prev) => prev.map((inv) => (inv.id === sent.id ? sent : inv)));
       setLastInvoicePayLink({ invoiceId: sent.id, link: payLink });
       if (emailError) showToast(emailError, 'error');
@@ -1753,7 +1793,6 @@ export default function BookingFormPage() {
     try {
       const updated = await markInvoicePayment(invoiceId, { status, paidAmount });
       setInvoices((prev) => prev.map((inv) => (inv.id === updated.id ? updated : inv)));
-      setPartialAmountDraft(null);
       const label = { sent: 'open', partial: 'partially paid', paid: 'paid' }[status];
       showToast(`Invoice marked as ${label}`);
     } catch (err) {
@@ -2081,6 +2120,7 @@ export default function BookingFormPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [grandTotal, form.depositType, form.depositPercent]);
 
+  const receivedSoFar = (inv) => (inv.status === 'partial' ? Number(inv.paidAmount) || 0 : 0);
   const alreadyInvoiced = invoices.filter((inv) => inv.status !== 'void').reduce((sum, inv) => sum + (inv.total || 0), 0);
   const remainingBalance = grandTotal - alreadyInvoiced;
   const invoicePreviewSnapshot = buildInvoiceSnapshot();
@@ -2110,11 +2150,12 @@ export default function BookingFormPage() {
     );
   }
 
-  const title = isEditing ? (client ? `${client.firstName} ${client.lastName}` : 'Booking') : 'Add Booking';
+  const clientName = client ? `${client.firstName} ${client.lastName}`.trim() : '';
+  const title = isEditing ? (form.eventName?.trim() || clientName || 'Booking') : 'Add Booking';
 
   return (
     <div className="max-w-6xl mx-auto">
-      <div className="sm:sticky top-0 z-20 -mx-4 -mt-1 mb-3 flex flex-wrap items-center justify-between gap-3 bg-slate-50 px-4 pb-3 pt-1 shadow-[0_4px_6px_-6px_rgba(0,0,0,0.1)] sm:mx-0 sm:gap-4 sm:px-0">
+      <div className="sm:sticky sm:-top-6 z-20 -mx-4 -mt-1 mb-3 flex flex-wrap items-center justify-between gap-3 bg-slate-50 px-4 pb-3 pt-1 shadow-[0_4px_6px_-6px_rgba(0,0,0,0.1)] sm:mx-0 sm:gap-4 sm:px-0 sm:pt-3">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
@@ -2125,9 +2166,12 @@ export default function BookingFormPage() {
           >
             ←
           </button>
-          <h2 className="text-2xl font-bold text-slate-800 truncate">{title}</h2>
+          <div className="min-w-0">
+            <h2 className="text-2xl font-bold text-slate-800 truncate">{title}</h2>
+            {isEditing && clientName && title !== clientName && <p className="truncate text-sm text-slate-500">{clientName}</p>}
+          </div>
         </div>
-        <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:shrink-0">
+        <div className="flex w-full gap-2 overflow-x-auto sm:w-auto sm:shrink-0 sm:flex-wrap sm:overflow-visible">
           {booking?.convertedEventId ? (
             <button
               type="button"
@@ -2171,7 +2215,7 @@ export default function BookingFormPage() {
             form="booking-form"
             disabled={saving}
             data-testid="booking-form-submit-button"
-            className={`${primaryButtonClass} min-h-11 shrink-0 disabled:opacity-60 flex items-center gap-2`}
+            className={`${primaryButtonClass} order-first sm:order-none min-h-11 shrink-0 disabled:opacity-60 flex items-center gap-2`}
           >
             {saving && <span className="w-3.5 h-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin" />}
             {isEditing ? 'Save Changes' : 'Add Booking'}
@@ -2223,7 +2267,8 @@ export default function BookingFormPage() {
         id="booking-form"
         onSubmit={handleSubmit}
         onBlur={(e) => {
-          if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) notifySaving();
+          // A new booking is not saved until Add Booking, so it must not claim to be saving.
+          if (booking && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) notifySaving();
         }}
         className="space-y-6"
       >
@@ -2328,6 +2373,7 @@ export default function BookingFormPage() {
                 <div>
                   <label className={labelClass}>Event Date (tentative is fine)</label>
                   <input type="date" value={form.eventDate} onChange={(e) => update('eventDate', e.target.value)} data-testid="booking-form-event-date-input" className={inputClass} />
+                  {form.eventDate && form.eventDate < todayIso() && <p data-testid="booking-form-past-date-warning" className="mt-1 text-xs font-semibold text-amber-700">This date is in the past. Check the year.</p>}
                 </div>
                 <div>
                   <label className={labelClass}>Event Type</label>
@@ -2890,6 +2936,11 @@ export default function BookingFormPage() {
                   <div data-testid="booking-form-proposal-accepted-banner" className="mt-4 text-sm text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2.5">
                     <div className="font-semibold">{proposalResponse.recipientName || proposalResponse.recipientEmail} accepted this proposal</div>
                     {proposalResponse.responseNote && <div className="mt-1">"{proposalResponse.responseNote}"</div>}
+                    {acceptedProposalTotal() !== null && Math.round(acceptedProposalTotal() * 100) !== Math.round(computeGrandTotal(form.proposal?.lineItems, form.proposal?.offerings) * 100) ? (
+                      <div data-testid="booking-form-proposal-changed-warning" className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 font-semibold text-amber-900">Changed since they accepted: they agreed to {currency(acceptedProposalTotal())}, this now shows {currency(computeGrandTotal(form.proposal?.lineItems, form.proposal?.offerings))}. Send the proposal again to get their agreement.</div>
+                    ) : (
+                      <div className="mt-1 text-xs">Changes you make here are not part of what they accepted. Send the proposal again to get their agreement.</div>
+                    )}
                   </div>
                 )}
                 {markingProposalSentManually && (
@@ -3656,6 +3707,7 @@ export default function BookingFormPage() {
                     {!editingInvoiceId && contract?.status === 'fully_signed' && (
                       <div className="mb-5 rounded-xl border border-indigo-100 bg-indigo-50 p-4">
                         <p className="text-sm font-semibold text-slate-800">Based on signed contract #{contractReference(contract)}</p>
+                        {alreadyInvoiced > 0 && remainingBalance <= 0 && <p data-testid="booking-form-fully-billed-note" className="mt-1 text-xs font-semibold text-amber-800">This contract is fully invoiced. Only add a line here for an extra charge.</p>}
                         <p className="mt-1 text-xs text-slate-600">Contract total {currency(grandTotal)} · Already invoiced {currency(alreadyInvoiced)} · Available to invoice {currency(Math.max(remainingBalance, 0))}</p>
                         <div className="mt-3 flex flex-wrap gap-2" aria-label="Choose invoice amount">
                           {alreadyInvoiced === 0 && invoiceContextFromContract(contract, booking, client, businessInfo).depositAmount > 0 && (
@@ -3771,7 +3823,7 @@ export default function BookingFormPage() {
                         </span>
                       </label>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
                         onClick={() => setShowInvoicePreview((v) => !v)}
@@ -3854,7 +3906,6 @@ export default function BookingFormPage() {
                       }[inv.status];
                       const acting = invoiceActionId === inv.id;
                       const payLink = lastInvoicePayLink?.invoiceId === inv.id ? lastInvoicePayLink.link : null;
-                      const editingPartialAmount = partialAmountDraft?.invoiceId === inv.id;
                       // Draft included so a business that never connects Stripe can still
                       // track invoices by hand, without going through the Stripe-gated Send.
                       const canMarkPayment = ['draft', 'sent', 'partial', 'paid'].includes(inv.status);
@@ -3932,41 +3983,6 @@ export default function BookingFormPage() {
                               >
                                 Download
                               </button>
-                              {editingPartialAmount ? (
-                                <>
-                                  <div className="relative">
-                                    <span className="absolute left-2 top-1/2 -translate-y-1/2 text-xs text-slate-400">$</span>
-                                    <input
-                                      type="number"
-                                      step="0.01"
-                                      min="0"
-                                      autoFocus
-                                      value={partialAmountDraft.value}
-                                      onChange={(e) => setPartialAmountDraft({ invoiceId: inv.id, value: e.target.value })}
-                                      data-testid="booking-form-invoice-partial-amount-input"
-                                      className="w-24 pl-5 pr-2 py-1.5 rounded-lg border border-slate-300 text-xs"
-                                    />
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleMarkInvoicePayment(inv.id, 'partial', Number(partialAmountDraft.value))}
-                                    disabled={acting || !(Number(partialAmountDraft.value) > 0)}
-                                    data-testid="booking-form-invoice-partial-save-button"
-                                    className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50"
-                                  >
-                                    Save
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setPartialAmountDraft(null)}
-                                    data-testid="booking-form-invoice-partial-cancel-button"
-                                    className="px-2 py-1.5 text-xs text-slate-400 hover:text-slate-600"
-                                  >
-                                    Cancel
-                                  </button>
-                                </>
-                              ) : (
-                                <>
                                   {canMarkPayment && inv.status !== 'sent' && (
                                     <button
                                       type="button"
@@ -3987,27 +4003,14 @@ export default function BookingFormPage() {
                                   {canMarkPayment && inv.status !== 'paid' && (
                                     <button
                                       type="button"
-                                      onClick={() => setPartialAmountDraft({ invoiceId: inv.id, value: inv.paidAmount ? String(inv.paidAmount) : '' })}
-                                      disabled={acting}
-                                      data-testid="booking-form-invoice-mark-partial-button"
-                                      className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-600 text-xs font-semibold hover:bg-slate-50 disabled:opacity-50"
-                                    >
-                                      Mark Partial
-                                    </button>
-                                  )}
-                                  {canMarkPayment && inv.status !== 'paid' && (
-                                    <button
-                                      type="button"
                                       onClick={() => setAcceptPaymentInvoice(inv)}
                                       disabled={acting}
                                       data-testid="booking-form-invoice-mark-paid-button"
                                       className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50"
                                     >
-                                      Mark Paid
+                                      Record Payment
                                     </button>
                                   )}
-                                </>
-                              )}
                               {inv.status === 'paid' && (
                                 <button
                                   type="button"
@@ -4087,20 +4090,26 @@ export default function BookingFormPage() {
 
       <AcceptPaymentModal
         open={!!acceptPaymentInvoice}
-        amountDue={acceptPaymentInvoice?.total}
-        amountLabel="Invoice amount"
+        title="Record payment"
+        confirmLabel="Record payment"
+        amountDue={acceptPaymentInvoice ? Math.round((acceptPaymentInvoice.total - receivedSoFar(acceptPaymentInvoice)) * 100) / 100 : undefined}
+        received={acceptPaymentInvoice ? receivedSoFar(acceptPaymentInvoice) : undefined}
+        amountLabel="Still owed"
         onClose={() => setAcceptPaymentInvoice(null)}
         onAccept={async (payload) => {
+          // The server keeps the running total received, so add this payment to what came before.
+          const total = Math.round((receivedSoFar(acceptPaymentInvoice) + payload.amount) * 100) / 100;
+          const status = payload.writeOff || Math.round(total * 100) >= Math.round(acceptPaymentInvoice.total * 100) ? 'paid' : 'partial';
           const updated = await markInvoicePayment(acceptPaymentInvoice.id, {
-            status: 'paid',
-            paidAmount: payload.amount,
+            status,
+            paidAmount: total,
             paidAt: payload.paymentDate,
             paymentMethod: payload.method,
             paymentReference: payload.checkNumber,
             paymentMemo: payload.memo,
           });
           setInvoices((prev) => prev.map((inv) => (inv.id === updated.id ? updated : inv)));
-          showToast('Payment accepted');
+          showToast(status === 'paid' ? 'Payment recorded. Invoice paid in full.' : `Payment recorded. ${currency(updated.total - updated.paidAmount)} still owed.`);
         }}
       />
 

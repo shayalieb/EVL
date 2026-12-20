@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { prisma } from './prisma.js';
 import { createWithPreservedId } from './idPreservingCreate.js';
-import { emailInvoiceLink, invoiceTotal, markInvoicePayment, markInvoiceSent, voidInvoiceRecord } from '../routes/invoices.js';
+import { PAYMENT_METHODS, emailInvoiceLink, invoiceTotal, markInvoicePayment, markInvoiceSent, voidInvoiceRecord } from '../routes/invoices.js';
 
 // Chat actions for invoices and the booking -> event handoff. Like every assistant write, each is
 // proposed first and only runs after the user confirms; the actual rules are the same functions
@@ -12,7 +12,6 @@ export class AssistantDocumentError extends Error {
 }
 
 const money = (value) => Number(value || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
-const PAYMENT_METHODS = ['ach', 'check', 'card', 'other'];
 
 export const assistantDocumentTools = [
   {
@@ -34,7 +33,7 @@ export const assistantDocumentTools = [
   },
   {
     name: 'propose_record_invoice_payment',
-    description: 'Propose recording money received outside the online pay link (cash, check, ACH, card). status "paid" records the full total unless an amount is given; "partial" needs an amount below the total. Requires confirmation.',
+    description: 'Propose recording money received outside the online pay link (cash, check, ACH, card, wire). amount is the money received THIS time, not the running total. status "paid" without an amount records whatever is still owed; "partial" needs an amount below what is owed. Requires confirmation.',
     input_schema: {
       type: 'object',
       properties: {
@@ -129,16 +128,19 @@ export async function buildAssistantDocumentDraft(accountId, name, input) {
     if (invoice.status === 'void') throw new AssistantDocumentError('A voided invoice cannot take a payment.');
     if (invoice.status === 'paid') throw new AssistantDocumentError('That invoice is already paid.');
     const total = invoiceTotal(invoice);
+    const already = invoice.status === 'partial' ? Number(invoice.paidAmount) || 0 : 0;
+    const owed = Math.round((total - already) * 100) / 100;
     const status = input.status === 'partial' ? 'partial' : 'paid';
-    const amount = input.amount === undefined || input.amount === null ? (status === 'paid' ? total : NaN) : Number(input.amount);
+    const amount = input.amount === undefined || input.amount === null ? (status === 'paid' ? owed : NaN) : Number(input.amount);
     if (!(amount > 0) || Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-6) throw new AssistantDocumentError('Give the payment amount in dollars and cents.');
-    if (status === 'partial' && amount >= total) throw new AssistantDocumentError('A partial payment must be less than the invoice total; record it as paid instead.');
-    if (input.method && !PAYMENT_METHODS.includes(input.method)) throw new AssistantDocumentError('Payment method must be ACH, check, card or other.');
+    if (status === 'partial' && amount >= owed) throw new AssistantDocumentError('A partial payment must be less than what is still owed; record it as paid instead.');
+    if (amount > owed) throw new AssistantDocumentError(`Only ${money(owed)} is still owed on ${label}.`);
+    if (input.method && !PAYMENT_METHODS.includes(input.method)) throw new AssistantDocumentError('That payment method is not one GigWorks records.');
     if (input.paidAt && !/^\d{4}-\d{2}-\d{2}$/.test(input.paidAt)) throw new AssistantDocumentError('Payment date must use YYYY-MM-DD.');
     return {
       type: 'record_invoice_payment',
-      description: `Record ${status === 'paid' ? 'a full' : 'a partial'} payment of ${money(amount)} on ${label}${input.method ? ` by ${input.method}` : ''}${input.paidAt ? ` received ${input.paidAt}` : ''}`,
-      fields: { invoiceId: invoice.id, expectedStatus: invoice.status, status, amount, method: input.method || null, paidAt: input.paidAt || null, reference: input.reference || null },
+      description: `Record ${status === 'paid' ? 'a final' : 'a partial'} payment of ${money(amount)} on ${label}${already ? ` (${money(already)} was already received)` : ''}${status === 'paid' && amount < owed ? `, writing off the remaining ${money(owed - amount)}` : ''}${input.method ? ` by ${input.method}` : ''}${input.paidAt ? ` received ${input.paidAt}` : ''}`,
+      fields: { invoiceId: invoice.id, expectedStatus: invoice.status, expectedPaidAmount: invoice.paidAmount ?? null, status, amount: Math.round((already + amount) * 100) / 100, method: input.method || null, paidAt: input.paidAt || null, reference: input.reference || null },
     };
   }
   return null;
@@ -170,6 +172,7 @@ export async function recordInvoicePaymentAction(accountId, userId, fields, db =
   const current = await db.invoice.findFirst({ where: { id: fields.invoiceId, accountId } });
   if (!current) throw new AssistantDocumentError('Invoice not found.');
   assertCurrent(current, fields);
+  if (fields.expectedPaidAmount !== undefined && (current.paidAmount ?? null) !== fields.expectedPaidAmount) throw new AssistantDocumentError('Another payment was recorded on this invoice after this was prepared. Ask me to prepare it again.');
   const invoice = await markInvoicePayment(db, {
     accountId, invoiceId: current.id, actorUserId: userId,
     input: { status: fields.status, paidAmount: fields.amount, paymentMethod: fields.method || undefined, paidAt: fields.paidAt || undefined, paymentReference: fields.reference || undefined },

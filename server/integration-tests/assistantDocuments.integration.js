@@ -114,7 +114,7 @@ test('assistant documents: send, record payment, void and convert go through the
 
   // --- payments: partial, then the rest ---
   const sentInvoice = await rawPrisma.invoice.findUnique({ where: { id: draft.id } });
-  await assert.rejects(proposalFor(a, 'propose_record_invoice_payment', { invoiceId: sentInvoice.id, status: 'partial', amount: 1000 }), /less than the invoice total/);
+  await assert.rejects(proposalFor(a, 'propose_record_invoice_payment', { invoiceId: sentInvoice.id, status: 'partial', amount: 1000 }), /less than what is still owed/);
   const partial = await confirm(cookie, await proposalFor(a, 'propose_record_invoice_payment', { invoiceId: sentInvoice.id, status: 'partial', amount: 400, method: 'check', reference: '1042' }));
   assert.equal(partial.status, 201, JSON.stringify(partial.json));
   let invoice = await rawPrisma.invoice.findUnique({ where: { id: sentInvoice.id } });
@@ -149,4 +149,47 @@ test('assistant documents: send, record payment, void and convert go through the
   assert.equal(event.venue.name, 'Hall');
   assert.equal((await rawPrisma.booking.findUnique({ where: { id: bookingId } })).convertedEventId, event.id);
   await assert.rejects(proposalFor(a, 'propose_convert_booking_to_event', { bookingId }), /already been converted/);
+});
+
+test('money rules: no overpaying, a running total for part payments, and no quiet billing past the contract', { timeout: 180_000 }, async () => {
+  await resetAllTables(prisma);
+  const [a] = await Promise.all(['C'].map((label) => seedTenant(rawPrisma, label, 'band_orchestra')));
+  await rawPrisma.invoice.deleteMany({});
+  await rawPrisma.contract.deleteMany({});
+  const cookie = await login(a);
+  const pay = (id, body) => send('POST', `/api/invoices/${id}/mark-payment`, { cookie, body });
+  const read = (id) => rawPrisma.invoice.findUnique({ where: { id } });
+
+  const invoice = await makeInvoice(a, { status: 'sent' });
+  const tooMuch = await pay(invoice.id, { status: 'paid', paidAmount: 1500, paymentMethod: 'cash' });
+  assert.equal(tooMuch.status, 400, JSON.stringify(tooMuch.json));
+  assert.match(tooMuch.json.error, /more than/);
+  assert.equal((await read(invoice.id)).status, 'sent');
+  assert.equal((await pay(invoice.id, { status: 'partial', paidAmount: 400, paymentMethod: 'cash' })).status, 200);
+  assert.equal((await read(invoice.id)).paymentMethod, 'cash');
+  assert.equal((await pay(invoice.id, { status: 'paid', paidAmount: 1000, paymentMethod: 'wire' })).status, 200);
+  assert.equal((await read(invoice.id)).paidAmount, 1000);
+
+  // The assistant is told the money received now, and stores the running total.
+  const second = await makeInvoice(a, { status: 'partial', paidAmount: 400 });
+  await assert.rejects(proposalFor(a, 'propose_record_invoice_payment', { invoiceId: second.id, status: 'partial', amount: 700 }), /still owed/);
+  const more = await confirm(cookie, await proposalFor(a, 'propose_record_invoice_payment', { invoiceId: second.id, status: 'partial', amount: 100, method: 'zelle' }));
+  assert.equal(more.status, 201, JSON.stringify(more.json));
+  assert.equal((await read(second.id)).paidAmount, 500);
+
+  // A signed $1,000 contract already billed in full: a second full invoice needs an explicit yes.
+  await rawPrisma.contract.create({ data: {
+    accountId: a.account.id, bookingId: a.ids.get('Booking'), recipientEmail: 'payer@example.test', recipientName: 'Pat Payer', ownerEmail: a.user.email,
+    snapshot: { lineItems: [{ id: 'l1', name: 'Band', type: 'general', amount: 1000 }], offerings: [] },
+    terms: 'x', status: 'fully_signed', clientTokenHash: 'money-rules-token',
+  } });
+  await rawPrisma.invoice.deleteMany({ where: { id: { not: invoice.id } } });
+  const extra = await makeInvoice(a);
+  const blocked = await send('POST', `/api/invoices/${extra.id}/send`, { cookie, body: {} });
+  assert.equal(blocked.status, 409, JSON.stringify(blocked.json));
+  assert.equal(blocked.json.code, 'OVER_CONTRACT');
+  assert.equal((await read(extra.id)).status, 'draft');
+  const allowed = await send('POST', `/api/invoices/${extra.id}/send`, { cookie, body: { allowOverContract: true } });
+  assert.ok(allowed.status < 300, JSON.stringify(allowed.json));
+  assert.equal((await read(extra.id)).status, 'sent');
 });

@@ -414,13 +414,12 @@ export const HELP_CATEGORIES = [
         blocks: [
           { type: 'p', text: "Not every payment goes through Stripe — a check, cash, or a card run outside the app all still need to be logged. On any invoice you can:" },
           { type: 'list', items: [
-            '"Mark Paid" — opens Accept Payment: amount, date, method (ACH, Check, Credit/Debit Card, Other), and a memo.',
-            '"Mark Partial" — a quick inline amount for a partial payment.',
+            '"Record Payment" — enter the amount received this time (not the running total), with date, method (ACH, Check, Credit/Debit Card, Cash, Wire, Other) and a memo. Anything less than the balance leaves the invoice partially paid.',
             '"Mark Open" — reverts a paid/partial invoice back to sent, if you need to undo.',
             '"Void" — kills a sent/partial invoice without deleting the record.',
             '"Send Receipt" — appears once paid, for emailing the client a receipt.',
           ] },
-          { type: 'image', src: '/help/invoice-history.png', alt: 'An Invoice History card showing a Draft invoice for $850, with Edit, Send, Download, Mark Open, Mark Partial, and Mark Paid buttons' },
+          { type: 'image', src: '/help/invoice-history.png', alt: 'An Invoice History card showing a Draft invoice for $850, with Edit, Send, Download, Mark Open and payment buttons' },
           { type: 'tip', text: "The same Accept Payment flow, retitled \"Pay Contractor,\" is what the roster row's \"Pay\" button uses — that's a separate, informal log of what you paid a contractor (Zelle, cash, check), with no Stripe involved at all." },
         ],
       },

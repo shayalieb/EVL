@@ -224,16 +224,35 @@ router.patch('/:id', asyncHandler(async (req, res) => {
 }));
 
 export class InvoiceActionError extends Error {
-  constructor(status, message) { super(message); this.name = 'InvoiceActionError'; this.status = status; }
+  constructor(status, message, code) { super(message); this.name = 'InvoiceActionError'; this.status = status; this.code = code; }
+}
+
+export const PAYMENT_METHODS = ['ach', 'check', 'card', 'cash', 'wire', 'venmo', 'zelle', 'other'];
+export const PAYMENT_METHOD_LABELS = { ach: 'ACH', check: 'Check', card: 'Credit/Debit Card', cash: 'Cash', wire: 'Wire', venmo: 'Venmo', zelle: 'Zelle', other: 'Other' };
+const cents = (amount) => Math.round(amount * 100);
+const dollars = (amount) => Number(amount).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+
+// Sending more than the signed contract is sometimes right (overtime, an add-on), but never by accident.
+async function assertWithinContract(db, accountId, invoice) {
+  const contract = await db.contract.findFirst({ where: { accountId, bookingId: invoice.bookingId, status: 'fully_signed' }, orderBy: { createdAt: 'desc' } });
+  if (!contract) return;
+  const contractTotal = [...(contract.snapshot?.lineItems || []), ...(contract.snapshot?.offerings || [])].reduce((sum, item) => sum + lineItemTotal(item), 0);
+  if (!(contractTotal > 0)) return;
+  const billed = await db.invoice.findMany({ where: { accountId, bookingId: invoice.bookingId, id: { not: invoice.id }, status: { in: ['sent', 'partial', 'paid'] } } });
+  const already = billed.reduce((sum, other) => sum + invoiceTotal(other), 0);
+  if (cents(already + invoiceTotal(invoice)) > cents(contractTotal)) {
+    throw new InvoiceActionError(409, `This bills more than the signed contract: ${dollars(already)} of ${dollars(contractTotal)} has already been invoiced. To send it anyway, use the booking's Invoices tab and confirm.`, 'OVER_CONTRACT');
+  }
 }
 
 // The status change behind "send": validates, moves the draft to sent and mints the pay link.
 // Shared by the invoice route and the assistant so both enforce identical rules.
-export async function markInvoiceSent(db, { accountId, invoiceId }) {
+export async function markInvoiceSent(db, { accountId, invoiceId, allowOverContract = false }) {
   const invoice = await db.invoice.findUnique({ where: { id: invoiceId } });
   if (!invoice || invoice.accountId !== accountId) throw new InvoiceActionError(404, 'Invoice not found.');
   if (invoice.status !== 'draft') throw new InvoiceActionError(400, 'This invoice has already been sent.');
   if (invoiceTotal(invoice) <= 0) throw new InvoiceActionError(400, 'Add at least one line item before sending.');
+  if (!allowOverContract) await assertWithinContract(db, accountId, invoice);
 
   // Invoices whose payment is arranged outside GigWorks skip the
   // Stripe-connected gate entirely — the pay link just shows the document.
@@ -284,11 +303,11 @@ router.post('/:id/send', asyncHandler(async (req, res) => {
     return res.status(403).json({ error: 'Not authorized.' });
   }
   try {
-    const { invoice, payUrl } = await markInvoiceSent(prisma, { accountId: req.membership.accountId, invoiceId: req.params.id });
+    const { invoice, payUrl } = await markInvoiceSent(prisma, { accountId: req.membership.accountId, invoiceId: req.params.id, allowOverContract: req.body?.allowOverContract === true });
     const emailError = await emailInvoiceLink({ accountId: req.membership.accountId, invoice, payUrl });
     res.json({ invoice: serializeForOwner(invoice), payLink: payUrl, emailError });
   } catch (error) {
-    if (error instanceof InvoiceActionError) return res.status(error.status).json({ error: error.message });
+    if (error instanceof InvoiceActionError) return res.status(error.status).json({ error: error.message, code: error.code });
     throw error;
   }
 }));
@@ -321,33 +340,30 @@ async function applyInvoicePayment(db, { accountId, invoiceId, actorUserId, inpu
 
   const { status, paidAmount, paidAt, paymentMethod, paymentReference, paymentMemo } = input || {};
   const total = invoiceTotal(invoice);
+  if (paymentMethod && !PAYMENT_METHODS.includes(paymentMethod)) {
+    throw new InvoiceActionError(400, 'Invalid payment method.');
+  }
+  // paidAmount is always everything received on this invoice so far, never just the latest payment.
+  const details = {
+    paymentMethod: paymentMethod || null,
+    paymentReference: ['check', 'venmo', 'zelle'].includes(paymentMethod) ? (paymentReference || null) : null,
+    paymentMemo: paymentMemo || null,
+  };
   let data;
   if (status === 'paid') {
-    // From the "Accept Payment" popover — amount defaults to the full total
-    // but is editable (e.g. a small write-off), and method/date/memo are
-    // all optional since a business might just want the status flipped
-    // without filling out every field.
+    // May be less than the total (a written-off remainder) but never more: an extra is a new invoice.
     const amount = paidAmount !== undefined && paidAmount !== null && paidAmount !== '' ? Number(paidAmount) : total;
     if (!(amount > 0)) {
       throw new InvoiceActionError(400, 'Amount must be greater than $0.');
     }
-    if (paymentMethod && !['ach', 'check', 'card', 'other'].includes(paymentMethod)) {
-      throw new InvoiceActionError(400, 'Invalid payment method.');
-    }
-    data = {
-      status: 'paid',
-      paidAmount: amount,
-      paidAt: paidAt ? new Date(paidAt) : new Date(),
-      paymentMethod: paymentMethod || null,
-      paymentReference: paymentMethod === 'check' ? (paymentReference || null) : null,
-      paymentMemo: paymentMemo || null,
-    };
+    if (cents(amount) > cents(total)) throw new InvoiceActionError(400, `That is more than the ${dollars(total)} invoice total.`);
+    data = { status: 'paid', paidAmount: amount, paidAt: paidAt ? new Date(paidAt) : new Date(), ...details };
   } else if (status === 'partial') {
     const amount = Number(paidAmount);
-    if (!(amount > 0) || amount >= total) {
+    if (!(amount > 0) || cents(amount) >= cents(total)) {
       throw new InvoiceActionError(400, 'Partial amount must be greater than $0 and less than the invoice total.');
     }
-    data = { status: 'partial', paidAmount: amount, paidAt: null, paymentMethod: null, paymentReference: null, paymentMemo: null };
+    data = { status: 'partial', paidAmount: amount, paidAt: null, ...details };
   } else if (status === 'sent') {
     data = { status: 'sent', paidAmount: null, paidAt: null, paymentMethod: null, paymentReference: null, paymentMemo: null };
   } else {
@@ -357,7 +373,7 @@ async function applyInvoicePayment(db, { accountId, invoiceId, actorUserId, inpu
   // reads consistently with an invoice that went out through POST /:id/send.
   if (invoice.status === 'draft') data.sentAt = new Date();
 
-  const postingDate = status === 'paid' && paidAt ? new Date(paidAt) : new Date();
+  const postingDate = status !== 'sent' && paidAt ? new Date(paidAt) : new Date();
   if (Number.isNaN(postingDate.getTime())) throw new InvoiceActionError(400, 'Select a valid payment date.');
 
   const saved = await db.invoice.update({ where: { id: invoice.id }, data });
@@ -368,7 +384,7 @@ async function applyInvoicePayment(db, { accountId, invoiceId, actorUserId, inpu
     newPaidAmount: saved.paidAmount || 0,
     sourceType: 'manual_invoice_payment',
     actorUserId,
-    occurredAt: saved.paidAt || new Date(),
+    occurredAt: postingDate,
     paymentMethod: saved.paymentMethod,
     reference: saved.paymentReference,
     memo: saved.paymentMemo,
@@ -414,7 +430,7 @@ router.post('/:id/send-receipt', asyncHandler(async (req, res) => {
   const paidDateLabel = invoice.paidAt
     ? new Date(invoice.paidAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
     : null;
-  const methodLabel = { ach: 'ACH', check: 'Check', card: 'Credit/Debit Card', other: 'Other' }[invoice.paymentMethod];
+  const methodLabel = PAYMENT_METHOD_LABELS[invoice.paymentMethod];
   const methodLine = methodLabel
     ? `<p>Method: ${methodLabel}${invoice.paymentMethod === 'check' && invoice.paymentReference ? ` #${escapeHtml(invoice.paymentReference)}` : ''}</p>`
     : '';

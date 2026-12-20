@@ -22,7 +22,7 @@ test('owner creates and then edits a booking', async ({ page }) => {
   await signIn(page);
   await page.goto('/bookings/new');
   await page.getByTestId('booking-form-event-name-input').fill('Browser Booking');
-  await page.getByTestId('booking-form-event-date-input').fill('2026-10-10');
+  await page.getByTestId('booking-form-event-date-input').fill('2030-10-10');
   await page.getByTestId('booking-form-submit-button').click();
   await expect(page).toHaveURL(/\/bookings\/[^/]+$/);
   await expect(page.getByTestId('booking-form-event-name-input')).toHaveValue('Browser Booking');

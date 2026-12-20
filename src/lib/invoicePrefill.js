@@ -1,6 +1,6 @@
 import { computeOfferingsTotal } from './offerings';
 import { contractReference } from './documentReferences';
-import { formatVenueLine } from './format';
+import { formatVenueLine, formatEventDate } from './format';
 
 const money = (amount) => `$${Number(amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -39,7 +39,7 @@ export function invoiceContextFromContract(contract, booking, client, businessIn
 
 export function invoicePreset(context, kind, alreadyInvoiced = 0) {
   const prefix = context.reference ? `Contract #${context.reference}` : 'the event agreement';
-  const occasion = [context.eventName, context.event.date].filter(Boolean).join(' · ');
+  const occasion = [context.eventName, context.event.date ? formatEventDate(context.event.date) : ''].filter(Boolean).join(' · ');
   const coverage = context.coveredItems ? `Covers: ${context.coveredItems}.` : '';
   if (kind === 'deposit') {
     const amount = Math.min(context.depositAmount, Math.max(context.total - alreadyInvoiced, 0));
