@@ -155,3 +155,19 @@ test('someone who can only view bookings can read one', async ({ page }) => {
     await db.membership.update({ where: { id: membership.id }, data: { role: membership.role, permissions: membership.permissions } });
   }
 });
+
+test('the invoice form waits for existing invoices, so typing is never overwritten', async ({ page }) => {
+  await signIn(page);
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route(/\/api\/.*invoices/i, async (route) => { if (route.request().method() === 'GET') await held; await route.continue(); });
+  await open(page, E2E.signedBookingId, '?tab=invoices');
+  const memo = page.getByTestId('booking-form-invoice-memo-textarea');
+  await expect(page.getByTestId('booking-form-invoices-loading')).toBeVisible();
+  await expect(memo).toHaveCount(0);
+  release();
+  await expect(memo).toHaveValue(/Event services/);
+  await memo.fill('A long custom entry');
+  await page.waitForLoadState('networkidle');
+  await expect(memo).toHaveValue('A long custom entry');
+});

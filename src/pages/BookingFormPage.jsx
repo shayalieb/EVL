@@ -620,6 +620,7 @@ export default function BookingFormPage() {
   const [lastInvoicePayLink, setLastInvoicePayLink] = useState(null); // { invoiceId, link } — only known right after sending, same as contract sign links
   const [acceptPaymentInvoice, setAcceptPaymentInvoice] = useState(null); // invoice currently open in the Accept Payment popover, or null
   const [invoicesLoadedFor, setInvoicesLoadedFor] = useState(null); // booking id whose invoices have arrived
+  const [invoicesFailedFor, setInvoicesFailedFor] = useState(null);
   const [proposalPreviewUrl, setProposalPreviewUrl] = useState('');
   const [showProposalPreview, setShowProposalPreview] = useState(false);
   const [loadingProposalPreview, setLoadingProposalPreview] = useState(false);
@@ -906,10 +907,12 @@ export default function BookingFormPage() {
   }, [booking, proposalResponse?.id]);
 
   useEffect(() => {
-    setInvoicesLoadedFor(null);
+    // Not reset on a re-fetch: that would run the form prefill again, over whatever has been typed since.
     if (!booking) { setInvoices([]); return; }
     let cancelled = false;
-    listInvoices(booking.id).then((list) => { if (!cancelled) { setInvoices(list); setInvoicesLoadedFor(booking.id); } }).catch(() => {});
+    setInvoicesFailedFor(null);
+    listInvoices(booking.id).then((list) => { if (!cancelled) { setInvoices(list); setInvoicesLoadedFor(booking.id); } })
+      .catch(() => { if (!cancelled) setInvoicesFailedFor(booking.id); });
     return () => { cancelled = true; };
   }, [booking]);
 
@@ -3074,7 +3077,7 @@ export default function BookingFormPage() {
                 <>
                   <h3 className={cardTitleClass}>Move Proposal to Contract</h3>
                   <p className="text-sm text-slate-500 mb-5 max-w-xl">
-                    Sends a contract for signature, built from the current proposal. Terms are locked once sent — the client signs first, then it's returned to you to countersign.
+                    Sends a contract for signature, built from the current proposal. Terms are locked once sent. You and the client can sign in either order.
                   </p>
                 </>
               )}
@@ -3699,6 +3702,13 @@ export default function BookingFormPage() {
                       Go to Contract
                     </button>
                   </div>
+                </div>
+              ) : !editingInvoiceId && invoicesLoadedFor !== booking.id ? (
+                // The form is prefilled from these, so it stays closed until they arrive.
+                <div className={cardClass}>
+                  <p data-testid="booking-form-invoices-loading" className="text-sm text-slate-500 text-center py-8">
+                    {invoicesFailedFor === booking.id ? "Couldn't load this booking's invoices. Reload the page to try again." : 'Loading invoices…'}
+                  </p>
                 </div>
               ) : (
                 <>

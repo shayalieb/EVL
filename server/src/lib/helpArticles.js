@@ -502,7 +502,7 @@ export const HELP_CATEGORIES = [
           { type: 'steps', items: [
             "On the Contractors tab, click \"Pay\" on their row.",
             "Enter any overtime hours, the amount, date and method.",
-            "Click \"Accept Payment\" to record it.",
+            "Click \"Record payment\" to record it.",
           ] },
           { type: 'image', src: '/help/pay-contractor.png', alt: "The Pay window for a contractor with overtime hours, amount, date and payment method" },
           { type: 'h', text: "From Financials" },

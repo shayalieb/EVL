@@ -2860,6 +2860,7 @@ export default function EventFormPage() {
         open={!!payingContractorId}
         title={`Pay ${payingContractor ? `${payingContractor.firstName} ${payingContractor.lastName}` : 'Contractor'}`}
         amountDue={payingAmountDue}
+        confirmLabel="Record payment"
         amountLabel="Rate"
         overtime={payingOvertime}
         paymentDetails={payingContractor}
