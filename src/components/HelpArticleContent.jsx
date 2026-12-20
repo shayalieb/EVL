@@ -53,7 +53,7 @@ export default function HelpArticleContent({ blocks }) {
                   src={block.src}
                   alt={block.alt}
                   loading="lazy"
-                  className="w-full rounded-lg border border-slate-200 shadow-sm"
+                  className="mx-auto max-w-full rounded-lg border border-slate-200 shadow-sm"
                 />
                 {block.caption && (
                   <figcaption className="mt-1.5 text-xs text-slate-400 text-center">{block.caption}</figcaption>

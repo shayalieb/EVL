@@ -3423,7 +3423,7 @@ export default function BookingFormPage() {
                 <div className="mt-3 flex items-center justify-between gap-3 flex-wrap">
                   <p className="text-xs text-slate-400">{contract.status === 'fully_signed' ? 'Locked and view-only. Changes require a separately signed addendum.' : contract.clientSignedAt ? 'Locked after the client signed. Complete or resolve this version before making changes.' : contract.status === 'superseded' ? 'This version was replaced and is view-only.' : 'Editing creates a replacement that supersedes this unsigned version.'}</p>
                   {(!contract.clientSignedAt || contract.status === 'fully_signed') && contract.status !== 'superseded' && (
-                    <button type="button" onClick={startContractRevision} data-testid="booking-form-contract-edit-version-button" className="px-4 py-2 rounded-lg border border-indigo-300 text-indigo-600 text-sm font-semibold hover:bg-indigo-50">{contract.status === 'fully_signed' ? 'Create Addendum' : 'Edit &amp; Send Replacement'}</button>
+                    <button type="button" onClick={startContractRevision} data-testid="booking-form-contract-edit-version-button" className="px-4 py-2 rounded-lg border border-indigo-300 text-indigo-600 text-sm font-semibold hover:bg-indigo-50">{contract.status === 'fully_signed' ? 'Create Addendum' : 'Edit & Send Replacement'}</button>
                   )}
                 </div>
               </div>
