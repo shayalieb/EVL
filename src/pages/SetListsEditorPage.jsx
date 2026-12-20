@@ -13,6 +13,7 @@ import { renderSetListEmail, sendSetListEmail } from '../lib/setList';
 import DocumentPreviewModal from '../components/DocumentPreviewModal';
 import SetListEmailModal from '../components/SetListEmailModal';
 import Modal from '../components/ui/Modal';
+import SetListStageView from '../components/SetListStageView';
 import Tooltip from '../components/ui/Tooltip';
 import SearchInput from '../components/ui/SearchInput';
 import { useContractorHydration } from '../lib/useContractorHydration';
@@ -69,6 +70,7 @@ export default function SetListsEditorPage({ onClose } = {}) {
   const [uploadingItemId, setUploadingItemId] = useState(null);
   const [previewDocument, setPreviewDocument] = useState(null);
   const [emailModalOpen, setEmailModalOpen] = useState(false);
+  const [stageViewOpen, setStageViewOpen] = useState(false);
   const [sendingEmail, setSendingEmail] = useState(false);
   const dragIndex = useRef(null);
   const pendingDocumentDeletes = useRef(new Set());
@@ -352,6 +354,7 @@ export default function SetListsEditorPage({ onClose } = {}) {
   return (
     <div className={isModal ? 'w-full' : 'p-6 max-w-[1100px] mx-auto'}>
       {confirmDialog}
+      {stageViewOpen && <SetListStageView setLists={setLists} initialSetListId={activeSetListId} eventName={event.name} onClose={() => setStageViewOpen(false)} />}
       <div className="flex items-center justify-between mb-4">
         {isModal ? (
           <div />
@@ -361,8 +364,11 @@ export default function SetListsEditorPage({ onClose } = {}) {
             <h1 className="text-lg font-bold text-slate-800">Set Lists{event.name ? ` — ${event.name}` : ''}</h1>
           </div>
         )}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap justify-end">
           <span data-testid="setlist-save-status" className="text-xs text-slate-400">{dirty ? 'Unsaved changes' : 'Saved'}</span>
+          <button type="button" onClick={() => setStageViewOpen(true)} disabled={!setLists.some((list) => list.items.some((it) => it.songTitle?.trim() || it.documentId))} data-testid="setlist-stage-view-button" className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-semibold disabled:opacity-40">
+            Stage view
+          </button>
           {pdfDisabledReason ? (
             <Tooltip content={pdfDisabledReason}>
               <span className="px-4 py-2 rounded-lg border border-slate-200 text-sm font-semibold text-slate-300 cursor-default">
