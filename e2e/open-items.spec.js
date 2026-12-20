@@ -269,3 +269,28 @@ test('event financials show the signed contract value and what has not been invo
   await expect(page.getByTestId('event-form-financials-uninvoiced-note')).toBeVisible();
   await expect(page.getByTestId('event-form-financials-invoice-row').first()).toContainText(/Invoice #\d+/);
 });
+
+test('saving your profile changes your own name, not the account\'s', async ({ page }) => {
+  await createMember({});
+  const row = await prisma.accountData.findUniqueOrThrow({ where: { accountId } });
+  await prisma.accountData.update({ where: { accountId }, data: { data: { ...row.data, firstName: 'Shared', lastName: 'Name' } } });
+  try {
+    await signIn(page, MEMBER.email, MEMBER.password);
+    await page.goto('/settings?tab=user');
+    await expect(page.getByTestId('settings-user-firstname-input')).toHaveValue('Open');
+    await page.getByTestId('settings-user-firstname-input').fill('Renamed');
+    await page.getByTestId('settings-user-save-profile-button').click();
+    await expect(page.getByText('Profile updated')).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId('settings-user-firstname-input')).toHaveValue('Renamed');
+    expect((await prisma.accountData.findUniqueOrThrow({ where: { accountId } })).data.firstName).toBe('Shared');
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: ownerId } })).firstName).toBe('Browser');
+
+    await page.goto('/settings?tab=user');
+    await page.getByTestId('settings-user-firstname-input').fill('');
+    await page.getByTestId('settings-user-save-profile-button').click();
+    await expect(page.getByRole('alert')).toContainText('First and last name are required.');
+  } finally {
+    await prisma.accountData.update({ where: { accountId }, data: { data: row.data } });
+  }
+});

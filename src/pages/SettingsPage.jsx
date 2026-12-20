@@ -77,7 +77,7 @@ export default function SettingsPage() {
 }
 
 function UserInfoTab() {
-  const { currentUser, updateCurrentUser, changePassword } = useAuth();
+  const { currentUser, updateProfile, changePassword } = useAuth();
   const { showToast } = useToast();
   const [firstName, setFirstName] = useState(currentUser.firstName);
   const [lastName, setLastName] = useState(currentUser.lastName);
@@ -88,9 +88,19 @@ function UserInfoTab() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [pwError, setPwError] = useState('');
 
-  function handleSaveProfile(e) {
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  async function handleSaveProfile(e) {
     e.preventDefault();
-    updateCurrentUser({ firstName, lastName, phone });
+    setSavingProfile(true);
+    const result = await updateProfile({ firstName, lastName, phone });
+    setSavingProfile(false);
+    if (!result.ok) {
+      showToast(result.error, 'error');
+      return;
+    }
+    setFirstName(result.user.firstName);
+    setLastName(result.user.lastName);
     showToast('Profile updated');
   }
 
@@ -139,7 +149,7 @@ function UserInfoTab() {
           <label className={labelClass}>Phone</label>
           <input type="tel" value={phone} onChange={(e) => setPhone(formatPhoneNumber(e.target.value))} data-testid="settings-user-phone-input" className={inputClass} />
         </div>
-        <button type="submit" data-testid="settings-user-save-profile-button" className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700">
+        <button type="submit" disabled={savingProfile} data-testid="settings-user-save-profile-button" className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-60">
           Save Profile
         </button>
       </form>

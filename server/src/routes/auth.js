@@ -178,6 +178,24 @@ router.get('/me', asyncHandler(async (req, res) => {
   res.json({ user: sanitize(user, membership) });
 }));
 
+// A person's own name and phone. These belong to their login, not to the business account, so any signed-in
+// person may change their own and nobody else's: the only record ever written is the session's user.
+router.patch('/profile', requireAuth, asyncHandler(async (req, res) => {
+  const { firstName, lastName, phone } = req.body || {};
+  if (typeof firstName !== 'string' || typeof lastName !== 'string' || (phone != null && typeof phone !== 'string')) {
+    return res.status(400).json({ error: 'First and last name are required.' });
+  }
+  if (!firstName.trim() || !lastName.trim()) return res.status(400).json({ error: 'First and last name are required.' });
+  if (firstName.trim().length > 80 || lastName.trim().length > 80 || (phone || '').trim().length > 40) {
+    return res.status(400).json({ error: 'That name or phone number is too long.' });
+  }
+  const user = await prisma.user.update({
+    where: { id: req.session.userId },
+    data: { firstName: firstName.trim(), lastName: lastName.trim(), phone: phone?.trim() || null },
+  });
+  res.json({ user: sanitize(user, await getMembershipWithAccount(user.id)) });
+}));
+
 // A hijacked session must not be able to guess the current password at full speed
 // (the login limiter is per address and never sees this route).
 const changePasswordLimiter = createRateLimiter('auth-change-password', {

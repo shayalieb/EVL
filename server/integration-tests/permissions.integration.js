@@ -188,3 +188,26 @@ test('anyone on the team still sees every reminder', async () => {
   const { reminders } = await (await call('/api/reminders', { cookie: bobCookie })).json();
   assert.deepEqual(reminders.map((item) => item.note).sort(), ['Alice private', 'Proposal accepted']);
 });
+
+test('each person edits their own name and phone, and nobody else\'s', async () => {
+  const { account, user: owner } = await identity({ email: 'owner@example.com' });
+  await prisma.accountData.create({ data: { accountId: account.id, data: { firstName: 'Shared', lastName: 'Name' } } });
+  const cookie = await member(account, 'plain@example.com', {});
+  const save = (json, as = cookie) => call('/api/auth/profile', { method: 'PATCH', cookie: as, json });
+
+  const saved = await save({ firstName: '  Pat ', lastName: 'Lee', phone: '555-0100', email: 'taken@example.com', isPlatformAdmin: true, id: owner.id });
+  assert.equal(saved.status, 200, 'a member with no permissions can still edit their own profile');
+  const body = await saved.json();
+  assert.equal(body.user.firstName, 'Pat');
+  assert.equal(body.user.passwordHash, undefined);
+  const mine = await prisma.user.findUniqueOrThrow({ where: { email: 'plain@example.com' } });
+  assert.deepEqual([mine.firstName, mine.lastName, mine.phone, mine.isPlatformAdmin], ['Pat', 'Lee', '555-0100', false]);
+  const theirs = await prisma.user.findUniqueOrThrow({ where: { id: owner.id } });
+  assert.deepEqual([theirs.firstName, theirs.lastName], ['Test', 'User']);
+  assert.equal((await prisma.accountData.findUniqueOrThrow({ where: { accountId: account.id } })).data.firstName, 'Shared');
+
+  for (const bad of [{ firstName: ' ', lastName: 'Lee' }, { firstName: 'Pat' }, { firstName: 'Pat', lastName: 'Lee', phone: 5 }, { firstName: 'x'.repeat(81), lastName: 'Lee' }]) {
+    assert.equal((await save(bad)).status, 400);
+  }
+  assert.equal((await call('/api/auth/profile', { method: 'PATCH', json: { firstName: 'No', lastName: 'One' } })).status, 401);
+});

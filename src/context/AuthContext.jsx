@@ -378,6 +378,11 @@ export function AuthProvider({ children }) {
         ...localBlob,
         id: serverUser.id,
         email: serverUser.email,
+        // Each person's own, from their login. Older account data still carries a single shared name and
+        // phone, which must not win over these.
+        firstName: serverUser.firstName,
+        lastName: serverUser.lastName,
+        phone: serverUser.phone || '',
         accountId: serverUser.accountId,
         role: serverUser.role,
         permissions: serverUser.permissions,
@@ -490,8 +495,9 @@ export function AuthProvider({ children }) {
 
   const updateCurrentUser = useCallback((patch) => {
     if (!serverUser) return;
-    // id/email/accountId/role/permissions are server-authoritative and not locally patchable.
-    const { id: _id, email: _email, accountId: _accountId, role: _role, permissions: _permissions, ...safePatch } = patch;
+    // id/email/accountId/role/permissions are server-authoritative and not locally patchable, and the
+    // person's own name and phone are saved through updateProfile, never into the account's shared data.
+    const { id: _id, email: _email, accountId: _accountId, role: _role, permissions: _permissions, firstName: _firstName, lastName: _lastName, phone: _phone, ...safePatch } = patch;
     // Functional form so back-to-back calls in the same handler (e.g.
     // convertBookingToEvent's addEvent + updateBooking) each build on the
     // latest state instead of a stale `localBlob` closure clobbering
@@ -503,6 +509,17 @@ export function AuthProvider({ children }) {
       return updated;
     });
   }, [serverUser, saveAccountData]);
+
+  const updateProfile = useCallback(async ({ firstName, lastName, phone }) => {
+    if (!serverUser) return { ok: false, error: 'Not signed in.' };
+    try {
+      const data = await apiFetch('/auth/profile', { method: 'PATCH', body: JSON.stringify({ firstName, lastName, phone }) });
+      setServerUser((prev) => prev && { ...prev, firstName: data.user.firstName, lastName: data.user.lastName, phone: data.user.phone });
+      return { ok: true, user: data.user };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  }, [serverUser]);
 
   const can = useCallback((key) => {
     if (!serverUser) return false;
@@ -574,6 +591,7 @@ export function AuthProvider({ children }) {
     signIn,
     logout,
     updateCurrentUser,
+    updateProfile,
     changePassword,
     requestPasswordReset,
     resetPassword,
