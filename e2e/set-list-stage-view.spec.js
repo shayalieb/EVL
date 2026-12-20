@@ -38,7 +38,7 @@ async function createEvent(page, name = 'Stage Plot Gig') {
   return id;
 }
 
-test('stage view shows the set list large, with charts saved for when the signal drops', async ({ page, context }) => {
+test('stage view shows the set list large, with charts saved for when the signal drops', async ({ page, context, browserName }) => {
   await signIn(page);
   const eventId = await createEvent(page, 'Set List Gig');
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpMIQAAAABJRU5ErkJggg==', 'base64');
@@ -64,11 +64,12 @@ test('stage view shows the set list large, with charts saved for when the signal
   await view.getByTestId('setlist-stage-next').click();
   await expect(view.getByTestId('setlist-stage-song').nth(1)).toHaveAttribute('aria-current', 'true');
 
-  await context.setOffline(true);
+  // Playwright's WebKit offline mode also blocks in-memory (blob:) images, which a real lost signal does not.
+  if (browserName !== 'webkit') await context.setOffline(true);
   await view.getByTestId('setlist-stage-chart-button').click();
   const chart = view.getByTestId('setlist-stage-chart').locator('img');
   await expect(chart).toBeVisible();
-  expect(await chart.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect.poll(() => chart.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
   await context.setOffline(false);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');

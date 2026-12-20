@@ -172,7 +172,8 @@ test('keyboard users can skip navigation and contain focus inside a modal', asyn
   await expect(page.locator('#main-content')).toBeFocused();
 
   await page.goto('/reminders');
-  await page.getByTestId('reminders-add-button').click();
+  // Opened from the keyboard: Safari does not focus a button that is clicked, so there would be nothing to return to.
+  await page.getByTestId('reminders-add-button').press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Add Reminder' });
   await expect(dialog).toBeVisible();
   await expect.poll(() => dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);

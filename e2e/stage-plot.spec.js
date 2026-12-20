@@ -916,7 +916,8 @@ test.describe('venue-saved stages', () => {
 test.describe('tablet editing', () => {
   test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true });
 
-  test('two fingers pinch to zoom the canvas and tapping places an icon', async ({ page }) => {
+  test('two fingers pinch to zoom the canvas and tapping places an icon', async ({ page, browserName }) => {
+    test.skip(browserName === 'webkit', 'WebKit does not allow a script to construct Touch events.');
     await signIn(page);
     const eventId = await createEvent(page);
     await openEditor(page, eventId);

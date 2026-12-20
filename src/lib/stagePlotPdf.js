@@ -220,16 +220,24 @@ async function buildStagePlotDoc({ eventId, eventName, event, stagePlot, busines
 
 // "combined" is the whole rider in one PDF; "separate" is one PDF per checked part (cover, plot, input list, monitor
 // mixes, backline) so each can go straight to the person who needs it.
+const DOWNLOAD_GAP_MS = 700;
+
 function checkedSections(include) {
   return RIDER_SECTIONS.filter((section) => include[section.key]);
 }
 
 export async function generateStagePlotPdf({ eventId, eventName, event, stagePlot, businessInfo, include = DEFAULT_INCLUDE, mode = 'combined' }) {
   if (mode === 'separate') {
+    let saved = 0;
     for (const section of checkedSections(include)) {
       // eslint-disable-next-line no-await-in-loop
       const { doc, filename, empty } = await buildStagePlotDoc({ eventId, eventName, event, stagePlot, businessInfo, include: { [section.key]: true }, fileSuffix: section.fileSuffix });
-      if (!empty) doc.save(filename);
+      if (empty) continue;
+      // Safari drops a download that starts while the one before it is still being handed over.
+      // eslint-disable-next-line no-await-in-loop
+      if (saved) await new Promise((resolve) => { setTimeout(resolve, DOWNLOAD_GAP_MS); });
+      doc.save(filename);
+      saved += 1;
     }
     return;
   }

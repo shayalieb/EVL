@@ -102,7 +102,8 @@ test('event page: sections are real tabs, and the things that open on top of the
   // History opens a dialog, leaves the current section alone, and hands focus back when it closes.
   await page.getByRole('tab', { name: 'Contractors' }).click();
   const history = page.getByRole('button', { name: /^History/ });
-  await history.click();
+  // Opened from the keyboard: Safari does not focus a button that is clicked, so there would be nothing to return to.
+  await history.press('Enter');
   await expect(page.getByRole('dialog', { name: 'Event History' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
