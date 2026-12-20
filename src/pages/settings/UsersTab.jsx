@@ -7,47 +7,14 @@ import SearchInput from '../../components/ui/SearchInput';
 import FilterSelect from '../../components/ui/FilterSelect';
 import { matchesSearch } from '../../lib/search';
 import LinkExpirationPicker from '../../components/LinkExpirationPicker';
+import PermissionsEditor from './PermissionsEditor';
+import { PERMISSION_KEYS, PRESETS, has, permissionLabel, summarizePermissions } from '../../lib/permissions';
 import { emptyLinkExpiration, serializeLinkExpiration } from '../../lib/linkExpiration';
 
 const inputClass = 'w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';
 const labelClass = 'block text-xs font-semibold text-slate-500 mb-1';
 
-const PERMISSION_FIELDS = [
-  { key: 'manageContractors', label: 'Manage Contractors' },
-  { key: 'manageClients', label: 'Manage Clients' },
-  { key: 'manageVenues', label: 'Manage Venues' },
-  { key: 'manageBookings', label: 'Manage Bookings' },
-  { key: 'manageEvents', label: 'Manage Events' },
-  { key: 'manageEmailTemplates', label: 'Manage Email, Proposal & Contract Templates' },
-  { key: 'manageOfferings', label: 'Manage Offerings' },
-  { key: 'manageSettings', label: 'Manage Business Info & Custom Fields' },
-  { key: 'viewFinancials', label: 'View Financials' },
-  { key: 'recordFinancialTransactions', label: 'Record Financial Transactions' },
-  { key: 'exportFinancialReports', label: 'Export Financial Reports' },
-  { key: 'closeOutGigs', label: 'Settlements & Close Out Gigs' },
-  { key: 'viewClients', label: 'View Clients' },
-  { key: 'viewContractors', label: 'View Contractors' },
-  { key: 'viewBookings', label: 'View Bookings, Proposals, Contracts & Invoices' },
-  { key: 'viewEvents', label: 'View Events' },
-  { key: 'viewVenues', label: 'View Venues' },
-  { key: 'viewOfferings', label: 'View Offerings' },
-];
-
-// Managing an area, or an area that depends on it, always includes seeing it. Mirrors IMPLIED_VIEWS on the server.
-const VIEW_IMPLIED_BY = {
-  viewClients: ['manageClients', 'manageBookings', 'manageEvents'],
-  viewContractors: ['manageContractors', 'manageEvents'],
-  viewBookings: ['manageBookings'],
-  viewEvents: ['manageEvents', 'closeOutGigs'],
-  viewVenues: ['manageVenues', 'manageBookings', 'manageEvents'],
-  viewOfferings: ['manageOfferings', 'manageBookings', 'manageEvents'],
-};
-const impliedView = (key, permissions) => !!VIEW_IMPLIED_BY[key]?.some((manageKey) => permissions[manageKey]);
-
-// New members start able to see everything (as members always could); an owner narrows it by unticking.
-function emptyPermissions() {
-  return Object.fromEntries(PERMISSION_FIELDS.map((p) => [p.key, p.key.startsWith('view') && p.key !== 'viewFinancials']));
-}
+const viewOnly = () => ({ ...PRESETS.find((preset) => preset.id === 'viewOnly').permissions });
 
 export default function UsersTab() {
   const { role: myRole, currentUser } = useAuth();
@@ -58,6 +25,7 @@ export default function UsersTab() {
   const [loadError, setLoadError] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const [removeTarget, setRemoveTarget] = useState(null);
+  const [editing, setEditing] = useState(null);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
   const [permissionFilter, setPermissionFilter] = useState('');
@@ -78,16 +46,11 @@ export default function UsersTab() {
     }
   }
 
-  async function handlePermissionToggle(member, key, value) {
-    try {
-      const data = await apiFetch(`/team/members/${member.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ permissions: { ...member.permissions, [key]: value } }),
-      });
-      setMembers((prev) => prev.map((m) => (m.id === member.id ? data.member : m)));
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
+  async function handlePermissionsSave(member, permissions) {
+    const data = await apiFetch(`/team/members/${member.id}`, { method: 'PATCH', body: JSON.stringify({ permissions }) });
+    setMembers((prev) => prev.map((m) => (m.id === member.id ? data.member : m)));
+    setEditing(null);
+    showToast(`Permissions saved for ${member.firstName}`);
   }
 
   async function handleRemove() {
@@ -108,7 +71,7 @@ export default function UsersTab() {
   const hasFilters = !!(search || roleFilter || permissionFilter);
   const filteredMembers = members.filter((m) => {
     if (roleFilter && m.role !== roleFilter) return false;
-    if (permissionFilter && !m.permissions[permissionFilter]) return false;
+    if (permissionFilter && m.role === 'member' && !has(m.permissions, permissionFilter)) return false;
     return matchesSearch(search, [m.firstName, m.lastName, m.email]);
   });
 
@@ -143,7 +106,7 @@ export default function UsersTab() {
           value={permissionFilter}
           onChange={setPermissionFilter}
           allLabel="All Permissions"
-          options={PERMISSION_FIELDS.map((p) => ({ value: p.key, label: p.label }))}
+          options={PERMISSION_KEYS.map((key) => ({ value: key, label: permissionLabel(key) }))}
           testId="settings-users-permission-filter"
         />
         {hasFilters && (
@@ -158,9 +121,9 @@ export default function UsersTab() {
         )}
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <table className="w-full text-sm">
-          <thead>
+      <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+        <table className="block w-full text-sm sm:table">
+          <thead className="hidden sm:table-header-group">
             <tr className="border-b border-slate-100 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">
               <th className="px-4 py-3">Name</th>
               <th className="px-4 py-3">Email</th>
@@ -169,17 +132,17 @@ export default function UsersTab() {
               <th className="px-4 py-3 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="block sm:table-row-group">
             {filteredMembers.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-4 py-10 text-center text-slate-400">
+                <td colSpan={5} className="block sm:table-cell px-4 py-10 text-center text-slate-400">
                   {members.length === 0 ? 'No team members yet.' : 'No members match your search or filters.'}
                 </td>
               </tr>
             )}
             {filteredMembers.map((m) => (
-              <tr key={m.id} data-testid="settings-users-row" className="border-b border-slate-50 last:border-0">
-                <td className="px-4 py-3 font-medium text-slate-800">
+              <tr key={m.id} data-testid="settings-users-row" className="relative block border-b border-slate-100 py-2 last:border-0 sm:table-row sm:border-slate-50 sm:py-0">
+                <td className="block px-4 py-1 pr-14 font-medium text-slate-800 sm:table-cell sm:py-3 sm:pr-4">
                   {m.firstName} {m.lastName}
                   {m.invitation && m.invitation.status !== 'used' && (
                     <span className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${m.invitation.status === 'active' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}`}>
@@ -187,8 +150,8 @@ export default function UsersTab() {
                     </span>
                   )}
                 </td>
-                <td className="px-4 py-3 text-slate-500">{m.email}</td>
-                <td className="px-4 py-3">
+                <td className="block break-all px-4 py-1 text-slate-500 sm:table-cell sm:break-normal sm:py-3">{m.email}</td>
+                <td className="block px-4 py-1 sm:table-cell sm:py-3">
                   {m.role === 'owner' && <span className="text-xs font-semibold text-indigo-600">Owner</span>}
                   {m.role !== 'owner' && isOwner && (
                     <select
@@ -203,28 +166,14 @@ export default function UsersTab() {
                   )}
                   {m.role !== 'owner' && !isOwner && <span className="text-xs text-slate-500 capitalize">{m.role}</span>}
                 </td>
-                <td className="px-4 py-3">
+                <td className="block px-4 py-1 sm:table-cell sm:py-3">
                   {m.role === 'member' ? (
-                    <div className="flex flex-wrap gap-2">
-                      {PERMISSION_FIELDS.map((p) => (
-                        <label key={p.key} className="flex items-center gap-1 text-xs text-slate-500">
-                          <input
-                            type="checkbox"
-                            checked={!!m.permissions[p.key] || impliedView(p.key, m.permissions)}
-                            disabled={impliedView(p.key, m.permissions)}
-                            title={impliedView(p.key, m.permissions) ? 'Included because this member can manage something that needs it' : undefined}
-                            onChange={(e) => handlePermissionToggle(m, p.key, e.target.checked)}
-                            data-testid="settings-users-row-permission-checkbox"
-                          />
-                          {p.label}
-                        </label>
-                      ))}
-                    </div>
+                    <MemberAccess permissions={m.permissions} onEdit={() => setEditing(m)} />
                   ) : (
                     <span className="text-xs text-slate-400">All (role-based)</span>
                   )}
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td className="absolute right-2 top-2 sm:static sm:table-cell sm:px-4 sm:py-3 sm:text-right">
                   {m.role !== 'owner' && m.userId !== currentUser.id && (m.role !== 'admin' || isOwner) && (
                     <button
                       type="button"
@@ -242,6 +191,8 @@ export default function UsersTab() {
           </tbody>
         </table>
       </div>
+
+      {editing && <EditPermissionsModal member={editing} onClose={() => setEditing(null)} onSave={handlePermissionsSave} />}
 
       <AddMemberModal
         open={addOpen}
@@ -264,10 +215,52 @@ export default function UsersTab() {
   );
 }
 
+function MemberAccess({ permissions, onEdit }) {
+  const { title, lines } = summarizePermissions(permissions);
+  return (
+    <div className="min-w-[12rem]">
+      <p className="text-sm font-semibold text-slate-700" data-testid="settings-users-row-access">{title}</p>
+      {lines.map((line) => <p key={line} className="text-xs text-slate-400">{line}</p>)}
+      <button type="button" onClick={onEdit} data-testid="settings-users-row-edit-permissions" className="mt-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700">Edit permissions</button>
+    </div>
+  );
+}
+
+function EditPermissionsModal({ member, onClose, onSave }) {
+  const [permissions, setPermissions] = useState(member.permissions);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setError('');
+    setSaving(true);
+    try {
+      await onSave(member, permissions);
+    } catch (err) {
+      setError(err.message);
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title={`Permissions for ${member.firstName} ${member.lastName}`}>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {error && <div role="alert" className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{error}</div>}
+        <PermissionsEditor value={permissions} onChange={setPermissions} />
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>
+          <button type="submit" disabled={saving} data-testid="settings-users-permissions-save-button" className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-60">{saving ? 'Saving…' : 'Save permissions'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function AddMemberModal({ open, onClose, onAdded }) {
   const [form, setForm] = useState({ firstName: '', lastName: '', email: '' });
   const [expiration, setExpiration] = useState(() => emptyLinkExpiration('7_days'));
-  const [permissions, setPermissions] = useState(emptyPermissions());
+  const [permissions, setPermissions] = useState(viewOnly);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -275,7 +268,7 @@ function AddMemberModal({ open, onClose, onAdded }) {
     if (open) {
       setForm({ firstName: '', lastName: '', email: '' });
       setExpiration(emptyLinkExpiration('7_days'));
-      setPermissions(emptyPermissions());
+      setPermissions(viewOnly());
       setError('');
     }
   }, [open]);
@@ -324,23 +317,7 @@ function AddMemberModal({ open, onClose, onAdded }) {
 
         <LinkExpirationPicker value={expiration} onChange={setExpiration} label="Invitation expiration" testId="settings-users-invite-expiration" />
 
-        <div>
-          <label className={labelClass}>Permissions</label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {PERMISSION_FIELDS.map((p) => (
-              <label key={p.key} className="flex items-center gap-2 text-sm text-slate-600">
-                <input
-                  type="checkbox"
-                  checked={permissions[p.key] || impliedView(p.key, permissions)}
-                  disabled={impliedView(p.key, permissions)}
-                  onChange={(e) => setPermissions((prev) => ({ ...prev, [p.key]: e.target.checked }))}
-                  data-testid="settings-users-add-permission-checkbox"
-                />
-                {p.label}
-              </label>
-            ))}
-          </div>
-        </div>
+        <PermissionsEditor value={permissions} onChange={setPermissions} />
 
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={onClose} data-testid="settings-users-add-cancel-button" className="px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>

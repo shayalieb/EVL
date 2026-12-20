@@ -65,7 +65,7 @@ export function sanitizePermissions(input) {
   return safe;
 }
 
-export const RECORD_PAYMENT_MESSAGE = 'Recording a payment needs the "Record Financial Transactions" permission. Ask your account owner.';
+export const RECORD_PAYMENT_MESSAGE = 'Recording a payment needs the "Record payments and expenses" permission. Ask your account owner.';
 
 // Writing anything at all, such as a reminder, takes at least one permission to change or record something.
 // A member who can only look cannot.

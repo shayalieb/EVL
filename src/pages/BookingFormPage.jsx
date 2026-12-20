@@ -3622,7 +3622,7 @@ export default function BookingFormPage() {
                   </div>
                   <div className="flex items-end pb-2.5">
                     <label className="flex items-center gap-1.5 text-sm text-slate-600">
-                      <input type="checkbox" checked={form.depositPaid} disabled={!can('recordFinancialTransactions')} title={can('recordFinancialTransactions') ? undefined : 'Needs the Record Financial Transactions permission'} onChange={(e) => update('depositPaid', e.target.checked)} data-testid="booking-form-deposit-paid-checkbox" />
+                      <input type="checkbox" checked={form.depositPaid} disabled={!can('recordFinancialTransactions')} title={can('recordFinancialTransactions') ? undefined : 'Needs the “Record payments and expenses” permission'} onChange={(e) => update('depositPaid', e.target.checked)} data-testid="booking-form-deposit-paid-checkbox" />
                       Deposit paid
                     </label>
                   </div>

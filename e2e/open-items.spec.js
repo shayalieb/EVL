@@ -312,3 +312,25 @@ test('templates are editable by whoever the server lets save them', async ({ pag
   await page.reload();
   await expect(page.getByRole('button', { name: '+ New Template' }).first()).toBeEnabled();
 });
+
+test('permissions are set by area or role preset, and saved as chosen', async ({ page }) => {
+  await createMember({ manageBookings: true, recordFinancialTransactions: false, viewFinancials: false });
+  const stored = async () => (await prisma.membership.findFirstOrThrow({ where: { user: { email: MEMBER.email } } })).permissions;
+  await signIn(page);
+  await page.goto('/settings?tab=users');
+  const row = page.getByTestId('settings-users-row').filter({ hasText: MEMBER.email });
+  await row.getByTestId('settings-users-row-edit-permissions').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByTestId('permission-viewClients-none')).toBeDisabled();
+
+  await dialog.getByTestId('permissions-preset-select').selectOption('bookkeeper');
+  await dialog.getByTestId('settings-users-permissions-save-button').click();
+  await expect(row.getByTestId('settings-users-row-access')).toHaveText('Bookkeeper');
+  expect(await stored()).toMatchObject({ manageBookings: false, viewBookings: true, recordFinancialTransactions: true, closeOutGigs: true, viewClients: false });
+
+  await row.getByTestId('settings-users-row-edit-permissions').click();
+  await dialog.getByText('Manage', { exact: true }).first().click();
+  await dialog.getByTestId('settings-users-permissions-save-button').click();
+  await expect(row.getByTestId('settings-users-row-access')).toHaveText('Custom');
+  expect(await stored()).toMatchObject({ manageClients: true, viewClients: true, recordFinancialTransactions: true });
+});
