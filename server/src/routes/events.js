@@ -36,6 +36,7 @@ export function validateEventSetLists(setLists) {
       if (typeof item.songTitle !== 'string' || item.songTitle.length > 500) return 'Song titles must be text under 500 characters.';
       if (item.description != null && (typeof item.description !== 'string' || item.description.length > 2000)) return 'Song notes must be text under 2,000 characters.';
       if (item.link != null && (typeof item.link !== 'string' || item.link.length > 2048 || (item.link && !/^https?:\/\//i.test(item.link)))) return 'Song links must be valid http or https links.';
+      if (item.sheetLink != null && (typeof item.sheetLink !== 'string' || item.sheetLink.length > 2048 || (item.sheetLink && !/^https?:\/\//i.test(item.sheetLink)))) return 'Sheet music links must be valid http or https links.';
       for (const key of ['documentId', 'documentName', 'documentContentType', 'documentShareToken']) if (item[key] != null && (typeof item[key] !== 'string' || item[key].length > 500)) return 'Song attachment information is invalid.';
     }
   }

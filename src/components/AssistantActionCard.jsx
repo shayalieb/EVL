@@ -13,6 +13,7 @@ const CONFIRM_LABELS = {
   record_invoice_payment: 'Record payment',
   convert_booking_to_event: 'Convert to event',
   resource_delete_resource: 'Delete',
+  resource_add_song_links: 'Add links',
 };
 
 export default function AssistantActionCard({ pendingAction, onConfirm, onDismiss, confirming }) {
@@ -50,6 +51,18 @@ export default function AssistantActionCard({ pendingAction, onConfirm, onDismis
               <div><strong>To</strong> {to}</div>
               <div><strong>Subject</strong> {subject}</div>
               <p className="mt-2 whitespace-pre-wrap text-slate-700">{body}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {pendingAction.type === 'resource_add_song_links' && (
+        <ul className="mb-3 max-h-64 space-y-1 overflow-auto" data-testid="assistant-song-links">
+          {(pendingAction.fields?.songs || []).map((song) => (
+            <li key={song.itemId} className="flex flex-wrap items-baseline gap-x-3 rounded-md border border-slate-200 bg-white px-2 py-1.5">
+              <span className="min-w-0 flex-1 break-words font-semibold text-slate-700">{song.title}</span>
+              {song.videoUrl && <a href={song.videoUrl} target="_blank" rel="noreferrer" className="text-xs font-semibold text-indigo-600 hover:underline">{song.videoFound ? 'Recording' : 'Search YouTube'}</a>}
+              {song.sheetUrl && <a href={song.sheetUrl} target="_blank" rel="noreferrer" className="text-xs font-semibold text-indigo-600 hover:underline">{song.sheetFound ? 'Sheet music' : 'Search sheet music'}</a>}
             </li>
           ))}
         </ul>

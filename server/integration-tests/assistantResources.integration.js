@@ -84,6 +84,28 @@ test('assistant resources: new records save at once; changes and deletions wait 
   const setList = await rawPrisma.setListLibraryItem.findFirst({ where: { accountId, name: 'Jewish wedding' } });
   assert.deepEqual(setList.items.map((item) => [item.songTitle, item.description]), [['Od Yishama', 'Traditional · chuppah'], ['Siman Tov', '']]);
 
+  // --- links are asked about, only real search results count, and nothing already there is replaced ---
+  const found = { type: 'web_search_tool_result', tool_use_id: 's', content: [{ type: 'web_search_result', url: 'https://youtube.example/od', title: 'Od Yishama' }] };
+  const asking = scripted({ stop_reason: 'tool_use', content: [{ type: 'server_tool_use', id: 's', name: 'web_search', input: {} }, found, { type: 'tool_use', id: 'l', name: 'propose_add_song_links', input: { id: setList.id, links: [{ title: 'od yishama', videoUrl: 'https://youtube.example/od', sheetUrl: 'https://made-up.example/od' }] } }] });
+  const links = await ask(asking);
+  assert.equal(links.pendingAction.type, 'resource_add_song_links');
+  const [first, second] = links.pendingAction.fields.songs;
+  assert.deepEqual([first.videoUrl, first.videoFound, first.sheetFound], ['https://youtube.example/od', true, false]);
+  assert.match(first.sheetUrl, /google\.com\/search\?q=Od%20Yishama%20Traditional.*sheet%20music/);
+  assert.match(second.videoUrl, /youtube\.com\/results\?search_query=Siman%20Tov/);
+  assert.equal((await rawPrisma.setListLibraryItem.findUnique({ where: { id: setList.id } })).items[0].link, '');
+  await rawPrisma.setListLibraryItem.update({ where: { id: setList.id }, data: { items: setList.items.map((item, i) => (i === 1 ? { ...item, link: 'https://mine.example/siman' } : item)) } });
+  assert.equal((await confirm(links)).status, 201);
+  const linked = (await rawPrisma.setListLibraryItem.findUnique({ where: { id: setList.id } })).items;
+  assert.equal(linked[0].link, 'https://youtube.example/od');
+  assert.equal(linked[1].link, 'https://mine.example/siman');
+  assert.ok(linked[1].sheetLink);
+
+  // --- a save and a question in one reply: the save still happens ---
+  model = scripted({ stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'c', name: 'create_set_list', input: { name: 'Both at once', songs: [{ title: 'One' }] } }, { type: 'tool_use', id: 'd', name: 'propose_delete_resource', input: { kind: 'set_list', id: setList.id } }] }, say('Saved it.'));
+  await ask(model);
+  assert.ok(await rawPrisma.setListLibraryItem.findFirst({ where: { accountId, name: 'Both at once' } }));
+
   // --- web search not switched on for the provider account: everything else still works ---
   const refused = Object.assign(new Error('web_search is not enabled for this organization'), { status: 400 });
   model = scripted(refused, say('Without search.'));

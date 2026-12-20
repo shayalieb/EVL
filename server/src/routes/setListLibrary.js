@@ -28,6 +28,7 @@ function validItems(items) {
     if (typeof item.songTitle !== 'string' || item.songTitle.length > 500) return false;
     if (item.description != null && (typeof item.description !== 'string' || item.description.length > 2000)) return false;
     if (item.link != null && (typeof item.link !== 'string' || item.link.length > 2048 || (item.link && !/^https?:\/\//i.test(item.link)))) return false;
+    if (item.sheetLink != null && (typeof item.sheetLink !== 'string' || item.sheetLink.length > 2048 || (item.sheetLink && !/^https?:\/\//i.test(item.sheetLink)))) return false;
     return ['documentId', 'documentName', 'documentContentType', 'documentShareToken'].every((key) => item[key] == null || (typeof item[key] === 'string' && item[key].length <= 500));
   });
 }

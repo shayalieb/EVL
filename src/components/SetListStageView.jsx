@@ -149,6 +149,7 @@ export default function SetListStageView({ setLists, initialSetListId, eventName
                 </button>
                 {song.documentId && <button type="button" onClick={() => { setCurrent(index); setChartSong(song); }} data-testid="setlist-stage-chart-button" className={`shrink-0 ${button}`}>Chart</button>}
                 {song.link && <a href={song.link} target="_blank" rel="noreferrer" className={`shrink-0 ${button}`}>Link</a>}
+                {song.sheetLink && <a href={song.sheetLink} target="_blank" rel="noreferrer" className={`shrink-0 ${button}`}>Sheet</a>}
               </li>
             ))}
           </ol>

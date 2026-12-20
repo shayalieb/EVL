@@ -99,7 +99,7 @@ router.post('/set-list', requireVertical('band_orchestra'), allow('manageEvents'
   for (const entry of library) {
     for (const song of entry.items || []) {
       const key = String(song.songTitle || '').trim().toLowerCase();
-      if (key && !songs.has(key) && songs.size < 800) songs.set(key, { songTitle: song.songTitle, description: song.description || '', link: song.link || '', documentId: song.documentId || null });
+      if (key && !songs.has(key) && songs.size < 800) songs.set(key, { songTitle: song.songTitle, description: song.description || '', link: song.link || '', sheetLink: song.sheetLink || '', documentId: song.documentId || null });
     }
   }
   if (!songs.size) fail(400, 'Your set list library has no songs yet. Add some under Set Lists first.');

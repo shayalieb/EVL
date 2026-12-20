@@ -32,7 +32,7 @@ function emptySetList(name) {
 }
 
 function emptySetListItem() {
-  return { id: uid('song'), songTitle: '', description: '', link: '', documentId: null, documentName: null, documentContentType: null, documentShareToken: null };
+  return { id: uid('song'), songTitle: '', description: '', link: '', sheetLink: '', documentId: null, documentName: null, documentContentType: null, documentShareToken: null };
 }
 
 // Event.setLists lives in the same low-write-frequency JSON-blob convention
@@ -145,7 +145,7 @@ export default function SetListsEditorPage({ onClose } = {}) {
           attachmentFailures++;
         }
       }
-      return { id: uid('song'), songTitle: it.songTitle, description: it.description, link: it.link, ...doc };
+      return { id: uid('song'), songTitle: it.songTitle, description: it.description, link: it.link, sheetLink: it.sheetLink, ...doc };
     }));
     return { items, attachmentFailures };
   }
@@ -515,29 +515,41 @@ export default function SetListsEditorPage({ onClose } = {}) {
                 >
                   <span className="cursor-grab text-slate-300 select-none shrink-0" aria-hidden="true">⠿</span>
                   <span className="text-slate-400 text-sm w-5 shrink-0 text-right">{i + 1}.</span>
-                  <input
-                    placeholder="Song title"
-                    value={item.songTitle}
-                    onChange={(e) => updateItem(item.id, { songTitle: e.target.value })}
-                    data-testid="setlist-item-title-input"
-                    className={`${inputClass} flex-[2] min-w-0`}
-                  />
-                  <input
-                    placeholder="Description / notes"
-                    value={item.description}
-                    onChange={(e) => updateItem(item.id, { description: e.target.value })}
-                    data-testid="setlist-item-description-input"
-                    className={`${inputClass} flex-[2] min-w-0`}
-                  />
-                  <input
-                    placeholder="Link"
-                    value={item.link}
-                    onChange={(e) => updateItem(item.id, { link: e.target.value })}
-                    onBlur={(e) => updateItem(item.id, { link: normalizeUrl(e.target.value) })}
-                    data-testid="setlist-item-link-input"
-                    className={`${inputClass} flex-1 min-w-0`}
-                  />
-                  <div className="flex items-center gap-1 shrink-0">
+                  {/* Stacked on a phone, two across on a tablet, one line on a wide screen. */}
+                  <div className="grid min-w-0 flex-1 gap-1.5 sm:grid-cols-2 xl:grid-cols-[2fr_2fr_1fr_1fr]">
+                    <input
+                      placeholder="Song title"
+                      value={item.songTitle}
+                      onChange={(e) => updateItem(item.id, { songTitle: e.target.value })}
+                      data-testid="setlist-item-title-input"
+                      className={`${inputClass} min-w-0`}
+                    />
+                    <input
+                      placeholder="Description / notes"
+                      value={item.description}
+                      onChange={(e) => updateItem(item.id, { description: e.target.value })}
+                      data-testid="setlist-item-description-input"
+                      className={`${inputClass} min-w-0`}
+                    />
+                    <input
+                      placeholder="Link"
+                      value={item.link}
+                      onChange={(e) => updateItem(item.id, { link: e.target.value })}
+                      onBlur={(e) => updateItem(item.id, { link: normalizeUrl(e.target.value) })}
+                      data-testid="setlist-item-link-input"
+                      className={`${inputClass} min-w-0`}
+                    />
+                    <input
+                      aria-label={`Song ${i + 1} sheet music link`}
+                      placeholder="Sheet music link"
+                      value={item.sheetLink || ''}
+                      onChange={(e) => updateItem(item.id, { sheetLink: e.target.value })}
+                      onBlur={(e) => updateItem(item.id, { sheetLink: normalizeUrl(e.target.value) })}
+                      data-testid="setlist-item-sheet-link-input"
+                      className={`${inputClass} min-w-0`}
+                    />
+                  </div>
+                  <div className="flex flex-col items-center gap-1 shrink-0 sm:flex-row">
                     <button type="button" onClick={() => moveItem(i, -1)} disabled={i === 0} className="w-7 h-7 rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 disabled:opacity-20" aria-label={`Move song ${i + 1} up`}>↑</button>
                     <button type="button" onClick={() => moveItem(i, 1)} disabled={i === activeSetList.items.length - 1} className="w-7 h-7 rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 disabled:opacity-20" aria-label={`Move song ${i + 1} down`}>↓</button>
                     {item.documentId ? (

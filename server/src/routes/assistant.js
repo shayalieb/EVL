@@ -133,7 +133,10 @@ router.post('/ask', assistantLimiter, asyncHandler(async (req, res) => {
       result.answer = isAssistantEmailAction(proposal.type)
         ? 'Review the recipients and message below before sending.'
         : 'Review the details below, then click Confirm. This record is not saved in Gigworks yet.';
+      // Something may already have been saved before this question, such as a new set list before its links.
+      if (result.saved?.length) result.answer = `Saved: ${result.saved.join(', ')}. Review the details below, then click Confirm to apply them as well.`;
     }
+    delete result.saved;
     // A proposed action can come back with no accompanying text (e.g. the
     // model went straight to propose_update_booking) — pendingAction/link
     // themselves are never persisted (a stale re-confirmable card for a

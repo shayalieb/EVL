@@ -34,6 +34,7 @@ const autoWrite = [
 ];
 const proposals = [
   { name: 'propose_update_set_list', description: 'Propose changing a set list: rename it, add songs, remove songs by title, or replace every song (which also sets their order).', input_schema: obj({ id: str(), name: str(), description: str(), addSongs: arr(songSchema), removeTitles: arr(str()), replaceSongs: arr(songSchema) }, ['id']) },
+  { name: 'propose_add_song_links', description: 'Ask the user whether to add song links and sheet music to a set list. Call this after creating a set list, or when asked for links. Search the web first. videoUrl (a YouTube or other recording) and sheetUrl (sheet music or a chord chart from a legitimate publisher or library, never a pirated copy) must be copied exactly from search results; leave one out when you did not find it. Songs without one get a search page link automatically.', input_schema: obj({ id: str('The set list.'), links: arr(obj({ title: str('Song title as saved on the set list.'), videoUrl: str(), sheetUrl: str() }, ['title'])) }, ['id', 'links']) },
   { name: 'propose_update_venue', description: 'Propose changing details of a saved venue.', input_schema: obj({ id: str(), ...Object.fromEntries(VENUE_FIELDS.map((field) => [field, str()])) }, ['id']) },
   { name: 'propose_update_run_of_show_template', description: 'Propose renaming a run of show template or replacing its lines.', input_schema: obj({ id: str(), name: str(), items: arr(lineSchema) }, ['id']) },
   { name: 'propose_save_offering', description: 'Propose a new offering, or a change to one (give its id). type is general (flat price in amount) or perUnit (unitCount and ratePerUnit). Ask for the price if it was not given.', input_schema: obj({ id: str(), name: str(), details: str(), type: { type: 'string', enum: ['general', 'perUnit'] }, amount: str(), unitCount: str(), ratePerUnit: str(), category: str() }) },
@@ -57,7 +58,7 @@ const KINDS = {
   email_template: { label: 'email template', manage: 'manageEmailTemplates', view: 'manageEmailTemplates' },
 };
 const kindOfTool = {
-  add_venues: 'venue', create_set_list: 'set_list', create_run_of_show_template: 'run_of_show', propose_update_set_list: 'set_list', propose_update_venue: 'venue',
+  add_venues: 'venue', create_set_list: 'set_list', propose_add_song_links: 'set_list', create_run_of_show_template: 'run_of_show', propose_update_set_list: 'set_list', propose_update_venue: 'venue',
   propose_update_run_of_show_template: 'run_of_show', propose_save_offering: 'offering', propose_save_email_template: 'email_template', propose_rename_stage_plot_template: 'stage_plot',
 };
 
@@ -172,6 +173,30 @@ export async function runResourceRead(name, input, context, db = prisma) {
   return rows.map((row) => ({ id: row.id, name: row.name, ...(Array.isArray(row.items) ? { lines: row.items.length } : {}) }));
 }
 
+// ---- Song links ----
+
+const searchUrl = (base, words) => `${base}${encodeURIComponent(words)}`;
+
+// A link is only treated as the song's own page if a web search actually returned it, so nothing made up is saved.
+// Every other song gets a search page, labelled as one.
+function songLinks(setList, links, foundUrls = new Set()) {
+  const key = (value) => clean(value, 500).toLowerCase();
+  const found = new Map((Array.isArray(links) ? links : []).map((link) => [key(link?.title), link]));
+  const real = (url) => (foundUrls.has(url) && webUrl(url) === url ? url : '');
+  return (setList.items || []).filter((item) => item.songTitle && (!item.link || !item.sheetLink)).map((item) => {
+    const match = found.get(key(item.songTitle));
+    const words = [item.songTitle, String(item.description || '').split(' · ')[0]].filter(Boolean).join(' ');
+    const video = real(match?.videoUrl);
+    const sheet = real(match?.sheetUrl);
+    return {
+      itemId: item.id,
+      title: item.songTitle,
+      ...(item.link ? {} : { videoUrl: video || searchUrl('https://www.youtube.com/results?search_query=', words), videoFound: Boolean(video) }),
+      ...(item.sheetLink ? {} : { sheetUrl: sheet || searchUrl('https://www.google.com/search?q=', `${words} sheet music`), sheetFound: Boolean(sheet) }),
+    };
+  });
+}
+
 // ---- Proposals: described now, applied only on confirmation ----
 
 export async function buildResourceProposal(accountId, name, input, context, db = prisma) {
@@ -186,6 +211,17 @@ export async function buildResourceProposal(accountId, name, input, context, db 
   if (name === 'propose_delete_resource') {
     need(current, `Choose which ${label} to delete.`);
     description = `Permanently delete the ${label} "${current.name}". This cannot be undone.`;
+  } else if (name === 'propose_add_song_links') {
+    need(current, 'Choose which set list to add links to.');
+    const songs = songLinks(current, input.links, context.foundUrls);
+    need(songs.length, 'Every song on that set list already has both links.');
+    const direct = songs.reduce((count, song) => count + Number(Boolean(song.videoFound)) + Number(Boolean(song.sheetFound)), 0);
+    return {
+      type: 'resource_add_song_links',
+      description: `Add links to ${songs.length} ${songs.length === 1 ? 'song' : 'songs'} on "${current.name}"? ${direct ? `${direct} found directly; the rest open a search page.` : 'No direct pages were found, so these open a search page.'} Links you already have are kept.`,
+      // Only empty fields are filled in, so later edits to the list do not matter.
+      fields: { id: current.id, kind: kindName, songs, expectedUpdatedAt: null },
+    };
   } else if (name === 'propose_update_set_list') {
     need(current, 'Choose which set list to change.');
     const changes = [
@@ -242,7 +278,15 @@ export async function applyResourceAction(accountId, type, fields, db = prisma) 
   if (fields.expectedUpdatedAt) need(current.updatedAt.toISOString() === fields.expectedUpdatedAt, 'It changed after the Assistant prepared this. Ask again.');
 
   if (type === 'resource_delete_resource') return applyDelete(accountId, fields, db);
-  if (type === 'resource_update_set_list') {
+  if (type === 'resource_add_song_links') {
+    const adding = new Map((fields.songs || []).map((song) => [song.itemId, song]));
+    const items = (current.items || []).map((item) => {
+      const song = adding.get(item.id);
+      if (!song) return item;
+      return { ...item, ...(!item.link && song.videoUrl ? { link: song.videoUrl } : {}), ...(!item.sheetLink && song.sheetUrl ? { sheetLink: song.sheetUrl } : {}) };
+    });
+    await db.setListLibraryItem.update({ where: { id: current.id }, data: { items } });
+  } else if (type === 'resource_update_set_list') {
     const removed = new Set((fields.removeTitles || []).map((title) => clean(title, 500).toLowerCase()));
     const kept = fields.replaceSongs?.length ? songItems(fields.replaceSongs) : (current.items || []).filter((item) => !removed.has(String(item.songTitle).toLowerCase()));
     const items = [...kept, ...songItems(fields.addSongs)].slice(0, MAX_SONGS);
@@ -276,4 +320,4 @@ export async function applyResourceAction(accountId, type, fields, db = prisma) 
 
 // The permission a confirmed action needs, from the stored proposal.
 export const resourcePermission = (fields) => KINDS[fields?.kind]?.manage;
-export const RESOURCE_ACTION_TYPES = ['delete_resource', 'update_set_list', 'update_venue', 'update_run_of_show_template', 'rename_stage_plot_template', 'save_offering', 'save_email_template'].map((type) => `resource_${type}`);
+export const RESOURCE_ACTION_TYPES = ['delete_resource', 'add_song_links', 'update_set_list', 'update_venue', 'update_run_of_show_template', 'rename_stage_plot_template', 'save_offering', 'save_email_template'].map((type) => `resource_${type}`);

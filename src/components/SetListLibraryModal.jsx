@@ -12,7 +12,7 @@ const inputClass = 'w-full px-3 py-2 rounded-lg border border-slate-300 text-sm 
 const labelClass = 'block text-xs font-semibold text-slate-500 mb-1';
 
 function emptySong() {
-  return { id: uid('song'), songTitle: '', description: '', link: '', documentId: null, documentName: null, documentContentType: null, documentShareToken: null };
+  return { id: uid('song'), songTitle: '', description: '', link: '', sheetLink: '', documentId: null, documentName: null, documentContentType: null, documentShareToken: null };
 }
 
 // Add/edit modal for a reusable Set List Library entry — same song fields
@@ -243,6 +243,15 @@ export default function SetListLibraryModal({ open, onClose, setList, onSaved })
                     onChange={(e) => updateItem(item.id, { link: e.target.value })}
                     onBlur={(e) => updateItem(item.id, { link: normalizeUrl(e.target.value) })}
                     data-testid="setlist-library-modal-item-link-input"
+                    className={`${inputClass} sm:flex-1 min-w-0`}
+                  />
+                  <input
+                    aria-label={`Song ${i + 1} sheet music link`}
+                    placeholder="Sheet music link"
+                    value={item.sheetLink || ''}
+                    onChange={(e) => updateItem(item.id, { sheetLink: e.target.value })}
+                    onBlur={(e) => updateItem(item.id, { sheetLink: normalizeUrl(e.target.value) })}
+                    data-testid="setlist-library-modal-item-sheet-link-input"
                     className={`${inputClass} sm:flex-1 min-w-0`}
                   />
                 </div>

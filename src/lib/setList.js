@@ -25,9 +25,10 @@ export function renderSetListEmail(eventName, eventDate, setList, businessInfo) 
       const downloadCell = item.documentShareToken
         ? `<a href="${escapeHtml(songSheetPublicDownloadUrl(item.documentShareToken))}" style="color:${accentColor};">Download PDF</a>`
         : '';
-      const openLinkCell = item.link
-        ? `<a href="${escapeHtml(item.link)}" style="color:${accentColor};">Open Link</a>`
-        : '';
+      const openLinkCell = [[item.link, 'Open Link'], [item.sheetLink, 'Sheet Music']]
+        .filter(([url]) => url)
+        .map(([url, label]) => `<a href="${escapeHtml(url)}" style="color:${accentColor};">${label}</a>`)
+        .join('<br>');
       return `<tr>
         <td style="padding:6px 12px 6px 0;font-weight:600;vertical-align:top;">${escapeHtml(item.songTitle)}</td>
         <td style="padding:6px 12px 6px 0;color:#475569;vertical-align:top;">${escapeHtml(item.description)}</td>
