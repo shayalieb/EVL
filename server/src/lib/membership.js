@@ -21,12 +21,15 @@ export const PERMISSION_KEYS = [
   'viewEvents',
   'viewVenues',
   'viewOfferings',
+  // Seeing a gig's settlement and closing it out: the owner, or a trusted office user or CPA.
+  'closeOutGigs',
 ];
 
 export const VIEW_KEYS = ['viewClients', 'viewContractors', 'viewBookings', 'viewEvents', 'viewVenues', 'viewOfferings'];
 
 // Managing something means seeing the records it depends on: you cannot book a client you cannot see.
 export const IMPLIED_VIEWS = {
+  closeOutGigs: ['viewEvents'],
   manageClients: ['viewClients'],
   manageContractors: ['viewContractors'],
   manageVenues: ['viewVenues'],

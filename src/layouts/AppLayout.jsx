@@ -20,6 +20,7 @@ const NAV_GROUPS = [
       { to: '/bookings', label: 'Bookings', icon: '🤝', permission: 'viewBookings' },
       { to: '/events', label: 'Events', icon: '📅', permission: 'viewEvents' },
       { to: '/financials', label: 'Financials', icon: '💵', permission: 'viewFinancials' },
+      { to: '/settlements', label: 'Settlements', icon: '🧾', permission: 'closeOutGigs' },
       { to: '/inbox', label: 'Inbox', icon: '✉️', permission: 'manageBookings' },
       { to: '/reminders', label: 'Reminders', icon: '🔔' },
     ],

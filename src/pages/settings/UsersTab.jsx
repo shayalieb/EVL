@@ -24,6 +24,7 @@ const PERMISSION_FIELDS = [
   { key: 'viewFinancials', label: 'View Financials' },
   { key: 'recordFinancialTransactions', label: 'Record Financial Transactions' },
   { key: 'exportFinancialReports', label: 'Export Financial Reports' },
+  { key: 'closeOutGigs', label: 'Settlements & Close Out Gigs' },
   { key: 'viewClients', label: 'View Clients' },
   { key: 'viewContractors', label: 'View Contractors' },
   { key: 'viewBookings', label: 'View Bookings, Proposals, Contracts & Invoices' },
@@ -37,7 +38,7 @@ const VIEW_IMPLIED_BY = {
   viewClients: ['manageClients', 'manageBookings', 'manageEvents'],
   viewContractors: ['manageContractors', 'manageEvents'],
   viewBookings: ['manageBookings'],
-  viewEvents: ['manageEvents'],
+  viewEvents: ['manageEvents', 'closeOutGigs'],
   viewVenues: ['manageVenues', 'manageBookings', 'manageEvents'],
   viewOfferings: ['manageOfferings', 'manageBookings', 'manageEvents'],
 };

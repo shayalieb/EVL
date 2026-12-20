@@ -50,6 +50,8 @@ const DesignPartnerAgreementPrintPage = lazy(() => import('./pages/admin/DesignP
 const CanvasEngineDemoPage = lazy(() => import('./pages/dev/CanvasEngineDemoPage'));
 const StagePlotEditorPage = lazy(() => import('./pages/StagePlotEditorPage'));
 const SetListsEditorPage = lazy(() => import('./pages/SetListsEditorPage'));
+const SettlementsPage = lazy(() => import('./pages/SettlementsPage'));
+const SettlementPage = lazy(() => import('./pages/SettlementPage'));
 const SetListLibraryPage = lazy(() => import('./pages/SetListLibraryPage'));
 const StagePlotLibraryPage = lazy(() => import('./pages/StagePlotLibraryPage'));
 const StagePlotLibraryEditorPage = lazy(() => import('./pages/StagePlotLibraryEditorPage'));
@@ -237,6 +239,8 @@ function AppRoutes() {
         <Route path="events" element={<PermissionGate permission="viewEvents"><EventsPage /></PermissionGate>} />
         <Route path="events/new" element={<PermissionGate permission="viewEvents"><EventFormPage /></PermissionGate>} />
         <Route path="events/:eventId" element={<PermissionGate permission="viewEvents"><EventFormPage /></PermissionGate>} />
+        <Route path="settlements" element={<PermissionGate permission="closeOutGigs"><SettlementsPage /></PermissionGate>} />
+        <Route path="settlements/:eventId" element={<PermissionGate permission="closeOutGigs"><SettlementPage /></PermissionGate>} />
         <Route path="inbox" element={<PermissionGate permission="manageBookings"><InboxPage /></PermissionGate>} />
         <Route path="reminders" element={<RemindersPage />} />
         <Route path="email-templates" element={<EmailTemplatesPage />} />

@@ -1498,6 +1498,11 @@ export default function EventFormPage() {
               View Booking →
             </button>
           )}
+          {isEditing && can('closeOutGigs') && (
+            <button type="button" onClick={() => navigate(`/settlements/${eventId}`)} data-testid="event-form-settlement-button" className="min-h-11 shrink-0 px-4 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-600 hover:bg-slate-50">
+              Settlement
+            </button>
+          )}
           {isEditing && can('manageBookings') && <EmailButton type="event" id={eventId} name={event?.name} />}
           {isEditing && <NotesButton type="event" id={eventId} name={event?.name} canEdit className="min-h-11 shrink-0" />}
           <button type="button" onClick={handleLeaveWithoutSaving} data-testid="event-form-cancel-button" className="min-h-11 shrink-0 px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-100">

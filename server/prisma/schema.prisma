@@ -112,6 +112,9 @@ model Account {
   financialBudgets          FinancialBudget[]
   financialPeriods          FinancialPeriod[]
   financialPeriodActivities FinancialPeriodActivity[]
+  eventSettlements          EventSettlement[]
+  // Default commission for new settlements: { rate, base }.
+  settlementDefaults        Json                      @default("{}")
 
   // Stripe Connect (Express) — set once onboarding starts. The three
   // booleans are a local cache of the connected Account object, synced by
@@ -2167,6 +2170,7 @@ model Event {
   createdAt                 DateTime                   @default(now())
   updatedAt                 DateTime                   @updatedAt
   contractorPaymentRequests ContractorPaymentRequest[]
+  settlement                EventSettlement?
   prepFormLink              EventPrepFormLink?
 
   @@index([accountId])
@@ -2477,4 +2481,27 @@ model StagePlotIcon {
   updatedAt      DateTime @updatedAt
 
   @@index([category, sortOrder])
+}
+
+// The close-out record of one gig. While open, figures are calculated live; closing stores them in `snapshot` so
+// later edits to the event or its invoices cannot silently change a finished show.
+model EventSettlement {
+  id             String    @id @default(cuid())
+  accountId      String
+  account        Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  eventId        String    @unique
+  event          Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  commissionRate Float     @default(0)
+  commissionBase String    @default("full") // full | band_fee | musician_pay
+  bandFeeCents   Int? // typed in when there is no signed contract, or to correct it
+  note           String?   @db.Text
+  status         String    @default("open") // open | closed
+  snapshot       Json?
+  history        Json      @default("[]") // [{ action, at, by }]
+  closedAt       DateTime?
+  closedByName   String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([accountId])
 }
