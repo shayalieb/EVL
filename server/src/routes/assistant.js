@@ -7,6 +7,8 @@ import { createRateLimiter } from '../lib/rateLimiter.js';
 import { emailSendLimiter, requireEmailSendPermission } from '../lib/emailSendPolicy.js';
 import { sendContractorEmail } from './emailThreads.js';
 import { sendContractAction, sendProposalAction } from '../lib/assistantSend.js';
+import { applyResourceAction, resourcePermission, RESOURCE_ACTION_TYPES } from '../lib/assistantResources.js';
+import { activeVerticals } from '../lib/verticals.js';
 import { convertBookingToEventAction, recordInvoicePaymentAction, sendInvoiceAction, voidInvoiceAction } from '../lib/assistantDocuments.js';
 import { assistantEmailBodyHtml, assistantEmailPermissions, buildAssistantEmailDraft, isAssistantEmailAction, sendAssistantPricingEmail } from '../lib/assistantEmail.js';
 import {
@@ -119,7 +121,7 @@ router.post('/ask', assistantLimiter, asyncHandler(async (req, res) => {
   try {
     let result;
     try {
-      result = await answerAssistantQuestion(req.membership.accountId, trimmedQuestion, history, effectivePermissions(req.membership));
+      result = await answerAssistantQuestion(req.membership.accountId, trimmedQuestion, history, effectivePermissions(req.membership), { userId: req.session.userId, verticals: activeVerticals(req.membership.account) });
     } catch (error) {
       result = fallbackTrainingAnswer(trimmedQuestion);
       if (!result) throw error;
@@ -246,6 +248,10 @@ const ACTION_HANDLERS = {
   convert_booking_to_event: { handler: (req, fields, db) => convertBookingToEventAction(req.membership.accountId, fields, db), requirePermission: ['manageBookings', 'manageEvents'], targetType: 'event' },
 };
 
+for (const type of RESOURCE_ACTION_TYPES) {
+  ACTION_HANDLERS[type] = { handler: (req, fields, db) => applyResourceAction(req.membership.accountId, type, fields, db), permissionFrom: resourcePermission, targetType: null };
+}
+
 router.post('/confirm-action', assistantLimiter, asyncHandler(async (req, res) => {
   const proposalId = String(req.body?.proposalId || '');
   if (!proposalId) return res.status(400).json({ error: 'A valid Assistant proposal is required.' });
@@ -256,7 +262,8 @@ router.post('/confirm-action', assistantLimiter, asyncHandler(async (req, res) =
       const action = ACTION_HANDLERS[proposal.type];
       if (!action) throw new Error('Unknown action type.');
       const permissions = effectivePermissions(req.membership);
-      if (action.requirePermission && ![action.requirePermission].flat().every((permission) => permissions[permission])) throw Object.assign(new Error('Not authorized.'), { status: 403 });
+      const needed = action.permissionFrom ? action.permissionFrom(proposal.fields) || 'manageSettings' : action.requirePermission;
+      if (needed && ![needed].flat().every((permission) => permissions[permission])) throw Object.assign(new Error('Not authorized.'), { status: 403 });
       if (LEGAL_ACK_TYPES.has(proposal.type) && req.body?.acknowledged !== true) throw Object.assign(new Error(LEGAL_ACK_MESSAGE), { status: 400 });
       const fields = { ...proposal.fields };
       if (proposal.type === 'add_client' && req.body?.clientChoice && req.body.clientChoice !== 'new') {

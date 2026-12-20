@@ -9,7 +9,7 @@ import { useAuth } from '../context/AuthContext';
 import { ASSISTANT_GUIDES } from '../lib/assistantGuides';
 
 const inputClass = 'w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';
-const STARTER_PROMPTS = ['What needs my attention this week?', 'Teach me how to create and send an invoice', 'Show my overdue invoices', 'How do I build a stage plot?'];
+const STARTER_PROMPTS = ['What needs my attention this week?', 'Teach me how to create and send an invoice', 'Show my overdue invoices', 'How do I build a stage plot?', 'Create a set list of 20 wedding reception songs', 'Find a venue online and add it to my venues'];
 
 function formatActivityTime(iso) {
   return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });

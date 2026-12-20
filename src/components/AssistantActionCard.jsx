@@ -12,6 +12,7 @@ const CONFIRM_LABELS = {
   void_invoice: 'Void invoice',
   record_invoice_payment: 'Record payment',
   convert_booking_to_event: 'Convert to event',
+  resource_delete_resource: 'Delete',
 };
 
 export default function AssistantActionCard({ pendingAction, onConfirm, onDismiss, confirming }) {
@@ -39,7 +40,7 @@ export default function AssistantActionCard({ pendingAction, onConfirm, onDismis
   return (
     <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3 text-sm" data-testid="assistant-action-card">
       <div className="mb-1 text-[10px] font-bold uppercase tracking-wide text-indigo-600">{emailPreview ? 'Review before sending' : 'Review before saving'}</div>
-      <div className="font-semibold text-slate-700 mb-2">{pendingAction.description}</div>
+      <div className="font-semibold text-slate-700 mb-2 whitespace-pre-wrap break-words">{pendingAction.description}</div>
       {pendingAction.expiresAt && <p className="mb-3 text-xs text-slate-500">This confirmation expires at {new Date(pendingAction.expiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.</p>}
 
       {emailPreview && (
@@ -79,7 +80,7 @@ export default function AssistantActionCard({ pendingAction, onConfirm, onDismis
           onClick={handleConfirmClick}
           disabled={confirmDisabled}
           data-testid="assistant-action-confirm-button"
-          className={`px-3 py-1.5 rounded-lg text-white text-xs font-semibold disabled:opacity-60 flex items-center gap-2 ${pendingAction.type === 'void_invoice' ? 'bg-red-600 hover:bg-red-700' : 'bg-indigo-600 hover:bg-indigo-700'}`}
+          className={`px-3 py-1.5 rounded-lg text-white text-xs font-semibold disabled:opacity-60 flex items-center gap-2 ${['void_invoice', 'resource_delete_resource'].includes(pendingAction.type) ? 'bg-red-600 hover:bg-red-700' : 'bg-indigo-600 hover:bg-indigo-700'}`}
         >
           {confirming && <span className="w-3 h-3 rounded-full border-2 border-white/40 border-t-white animate-spin" />}
           {confirming ? 'Working…' : emailPreview ? (emailPreview.length === 1 ? 'Send email' : `Send ${emailPreview.length} emails`) : (CONFIRM_LABELS[pendingAction.type] || 'Confirm')}
