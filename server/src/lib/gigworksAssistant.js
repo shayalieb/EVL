@@ -1,4 +1,5 @@
 import { computeOfferingTotal } from './offeringPricing.js';
+import { moneyInOutCents } from './ledgerTotals.js';
 import { assistantEmailTools, assistantEmailPermissions, buildAssistantEmailDraft } from './assistantEmail.js';
 import { assistantSendTools, assistantSendPermissions, assistantSendToolNames, buildAssistantSendDraft, isAssistantSendAction } from './assistantSend.js';
 import { assistantDocumentTools, assistantDocumentPermissions, assistantDocumentTerminalTools, buildAssistantDocumentDraft, findInvoices, isAssistantDocumentAction } from './assistantDocuments.js';
@@ -76,8 +77,9 @@ export function financialSnapshot({ invoices = [], requests = [], transactions =
   const outstanding = invoices.reduce((sum, invoice) => sum + balance(invoice), 0);
   const overdue = invoices.filter((invoice) => invoice.dueDate && invoice.dueDate < now).reduce((sum, invoice) => sum + balance(invoice), 0);
   const contractorRequests = requests.reduce((sum, request) => sum + request.amountCents, 0) / 100;
-  const cashIn = transactions.reduce((sum, transaction) => sum + Math.max(0, transaction.amountCents), 0) / 100;
-  const cashOut = Math.abs(transactions.reduce((sum, transaction) => sum + Math.min(0, transaction.amountCents), 0)) / 100;
+  const { inflowCents, outflowCents } = moneyInOutCents(transactions);
+  const cashIn = inflowCents / 100;
+  const cashOut = outflowCents / 100;
   return { outstandingClientBalance: outstanding, overdueClientBalance: overdue, openInvoiceCount: invoices.length, submittedContractorRequests: contractorRequests, submittedRequestCount: requests.length, last30Days: { cashIn, cashOut, netCash: cashIn - cashOut } };
 }
 
@@ -489,7 +491,7 @@ async function runTool(name, input, accountId) {
     const [invoices, requests, transactions] = await Promise.all([
       prisma.invoice.findMany({ where: { accountId, status: { in: ['sent', 'partial'] } }, select: { status: true, snapshot: true, paidAmount: true, dueDate: true } }),
       prisma.contractorPaymentRequest.findMany({ where: { accountId, status: 'submitted' }, select: { amountCents: true } }),
-      prisma.financialTransaction.findMany({ where: { accountId, occurredAt: { gte: since } }, select: { amountCents: true } }),
+      prisma.financialTransaction.findMany({ where: { accountId, occurredAt: { gte: since } }, select: { amountCents: true, invoiceId: true } }),
     ]);
     return financialSnapshot({ invoices, requests, transactions });
   }

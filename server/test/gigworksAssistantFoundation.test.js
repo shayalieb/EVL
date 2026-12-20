@@ -110,7 +110,7 @@ test('financial snapshot separates receivables, requests, and recent cash', () =
     now: new Date('2026-09-08T12:00:00Z'),
     invoices: [{ snapshot: { lineItems: [{ amount: 1000 }] }, paidAmount: 250, dueDate: new Date('2026-09-01T12:00:00Z') }],
     requests: [{ amountCents: 12500 }],
-    transactions: [{ amountCents: 50000 }, { amountCents: -20000 }],
+    transactions: [{ amountCents: 60000, invoiceId: 'i' }, { amountCents: -10000, invoiceId: 'i' }, { amountCents: -30000 }, { amountCents: 10000 }],
   });
   assert.equal(result.outstandingClientBalance, 750);
   assert.equal(result.overdueClientBalance, 750);

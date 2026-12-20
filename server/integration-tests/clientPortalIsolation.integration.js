@@ -57,11 +57,11 @@ test('client portal sessions only ever see their own client’s records', { time
   const invoiceSource = await rawPrisma.invoice.findUnique({ where: { id: tenantA.ids.get('Invoice') } });
   await rawPrisma.booking.create({ data: { ...bookingSource, id: 'PORTAL2-booking', clientId: secondClient.id, eventName: 'PORTAL2-SECRET-booking' } });
   await rawPrisma.event.create({ data: { ...eventSource, id: 'PORTAL2-event', clientId: secondClient.id, name: 'PORTAL2-SECRET-event' } });
-  await rawPrisma.invoice.create({ data: { ...invoiceSource, id: 'PORTAL2-invoice', number: 77, displayNumber: 100077, stripeCheckoutSessionId: null, stripePaymentIntentId: null, bookingId: 'PORTAL2-booking', payTokenHash: hashToken('tok-portal2-pay') } });
+  await rawPrisma.invoice.create({ data: { ...invoiceSource, id: 'PORTAL2-invoice', number: 77, displayNumber: 900077, stripeCheckoutSessionId: null, stripePaymentIntentId: null, bookingId: 'PORTAL2-booking', payTokenHash: hashToken('tok-portal2-pay') } });
 
   // Tenant B holds an invoice that points at A's first client's booking.
   const bInvoice = await rawPrisma.invoice.findUnique({ where: { id: tenantB.ids.get('Invoice') } });
-  await rawPrisma.invoice.create({ data: { ...bInvoice, id: 'POISON-B-invoice', number: 88, displayNumber: 100088, stripeCheckoutSessionId: null, stripePaymentIntentId: null, bookingId: tenantA.ids.get('Booking'), status: 'sent', payTokenHash: hashToken('tok-poison-b-pay') } });
+  await rawPrisma.invoice.create({ data: { ...bInvoice, id: 'POISON-B-invoice', number: 88, displayNumber: 900088, stripeCheckoutSessionId: null, stripePaymentIntentId: null, bookingId: tenantA.ids.get('Booking'), status: 'sent', payTokenHash: hashToken('tok-poison-b-pay') } });
 
   const sessions = [
     { name: 'A client 1', clientId: clientA1, token: 'tok-portal-a1', accountId: tenantA.account.id },

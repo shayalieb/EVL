@@ -5,8 +5,10 @@ import { requireAuth } from '../middleware/requireAuth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { attachMembership, effectivePermissions } from '../lib/membership.js';
 import { dollarsToCents } from '../lib/financialLedger.js';
+import { moneyInOutCents } from '../lib/ledgerTotals.js';
+import { undoContractorPayment, undoInvoicePayment, UndoPaymentError } from '../lib/undoPayment.js';
 import { invoiceTotal } from './invoices.js';
-import { bookingProfitabilitySnapshot, contractorAssignmentCost, contractorPaymentTiming, inIsoDateRange, plausibleIsoDate, receivableAgingBucket } from '../lib/financialReports.js';
+import { bookingProfitabilitySnapshot, contractorAssignmentCost, contractorPaymentTiming, plausibleIsoDate, receivableAgingBucket } from '../lib/financialReports.js';
 import { createSignedUpload, deleteFile, getSignedDownloadUrl, getSignedPreviewUrl, uploadedFileSize } from '../lib/fileStorage.js';
 
 const router = Router();
@@ -50,7 +52,7 @@ async function enrichTransactions(accountId, transactions) {
     prisma.booking.findMany({ where: { accountId, id: { in: bookingIds } }, select: { id: true, eventName: true } }),
     prisma.event.findMany({ where: { accountId, id: { in: eventIds } }, select: { id: true, name: true } }),
     prisma.contractor.findMany({ where: { accountId, id: { in: contractorIds } }, select: { id: true, firstName: true, lastName: true } }),
-    prisma.invoice.findMany({ where: { accountId, id: { in: invoiceIds } }, select: { id: true, number: true, bookingId: true } }),
+    prisma.invoice.findMany({ where: { accountId, id: { in: invoiceIds } }, select: { id: true, number: true, displayNumber: true, bookingId: true } }),
   ]);
   const bookingById = new Map(bookings.map((item) => [item.id, item]));
   const eventById = new Map(events.map((item) => [item.id, item]));
@@ -58,7 +60,7 @@ async function enrichTransactions(accountId, transactions) {
   const invoiceById = new Map(invoices.map((item) => [item.id, item]));
   return transactions.map((tx) => {
     const contractor = contractorById.get(tx.contractorId);
-    return serialize({ ...tx, relatedBooking: bookingById.get(tx.bookingId) || null, relatedEvent: eventById.get(tx.eventId) || null, relatedContractor: contractor ? { id: contractor.id, name: `${contractor.firstName} ${contractor.lastName}`.trim() } : null, relatedInvoice: invoiceById.get(tx.invoiceId) || null });
+    return serialize({ ...tx, relatedBooking: bookingById.get(tx.bookingId) || null, relatedEvent: eventById.get(tx.eventId) || null, relatedContractor: contractor ? { id: contractor.id, name: `${contractor.firstName} ${contractor.lastName}`.trim() } : null, relatedInvoice: invoiceById.has(tx.invoiceId) ? { ...invoiceById.get(tx.invoiceId), number: invoiceById.get(tx.invoiceId).displayNumber ?? invoiceById.get(tx.invoiceId).number } : null });
   });
 }
 
@@ -99,19 +101,24 @@ router.get('/summary', requireFinancialPermission('viewFinancials'), asyncHandle
   const accountId = req.membership.accountId;
   const occurredAt = dateRange(req);
   const groupFilter = req.query.groupId ? { groupId: req.query.groupId } : {};
-  const [transactions, invoices, events, bookings, contractors, accountData, paymentRequests] = await Promise.all([
-    prisma.financialTransaction.findMany({ where: { accountId, ...groupFilter, ...(occurredAt ? { occurredAt } : {}) }, select: { amountCents: true, category: true } }),
+  const [transactions, allInvoices, events, bookings, contractors, accountData, paymentRequests, deletedBookings, expenses] = await Promise.all([
+    prisma.financialTransaction.findMany({ where: { accountId, ...groupFilter, ...(occurredAt ? { occurredAt } : {}) }, select: { amountCents: true, invoiceId: true } }),
     prisma.invoice.findMany({ where: { accountId, status: { in: ['sent', 'partial', 'paid'] } } }),
     prisma.event.findMany({ where: { accountId, deletedAt: null, ...groupFilter }, select: { id: true, name: true, eventDate: true, noOutsideContractorsNeeded: true, contractorBookings: true, otherExpenses: true } }),
     prisma.booking.findMany({ where: { accountId, deletedAt: null, ...groupFilter }, select: { id: true, eventName: true, convertedEventId: true } }),
     prisma.contractor.findMany({ where: { accountId }, select: { id: true, firstName: true, lastName: true, pricingTiers: true } }),
     prisma.accountData.findUnique({ where: { accountId }, select: { data: true } }),
     prisma.contractorPaymentRequest.findMany({ where: { accountId }, select: { id: true, eventId: true, contractorId: true, status: true, amountCents: true, invoiceNumber: true, note: true, submittedAt: true } }),
+    prisma.booking.findMany({ where: { accountId, deletedAt: { not: null } }, select: { id: true } }),
+    // Costs entered on the Payments tab count against profit; contractor pay is already counted from the gig itself.
+    prisma.financialTransaction.findMany({ where: { accountId, sourceType: 'manual_expense', reversedBy: null }, select: { amountCents: true, category: true, bookingId: true, eventId: true } }),
   ]);
+  // Nothing is owed on a booking that has been deleted. Restoring it brings the balance back.
+  const deletedBookingIds = new Set(deletedBookings.map((booking) => booking.id));
+  const invoices = allInvoices.filter((invoice) => !deletedBookingIds.has(invoice.bookingId));
   const scopedBookingIds = new Set(bookings.map((booking) => booking.id));
   const scopedInvoices = req.query.groupId ? invoices.filter((invoice) => scopedBookingIds.has(invoice.bookingId)) : invoices;
-  const inflowCents = transactions.reduce((sum, tx) => sum + Math.max(0, tx.amountCents), 0);
-  const outflowCents = Math.abs(transactions.reduce((sum, tx) => sum + Math.min(0, tx.amountCents), 0));
+  const { inflowCents, outflowCents } = moneyInOutCents(transactions);
   const receivableCents = scopedInvoices.reduce((sum, invoice) => sum + Math.max(0, dollarsToCents(invoiceTotal(invoice)) - dollarsToCents(invoice.paidAmount)), 0);
   const contractorById = new Map(contractors.map((c) => [c.id, c]));
   const bookingByEvent = new Map(bookings.filter((booking) => booking.convertedEventId).map((booking) => [booking.convertedEventId, booking]));
@@ -162,6 +169,16 @@ router.get('/summary', requireFinancialPermission('viewFinancials'), asyncHandle
     const event = events.find((item) => bookingByEvent.get(item.id)?.id === booking.id);
     const assignments = (event?.contractorBookings || []).filter((assignment) => !isUnavailable(assignment));
     const snapshot = bookingProfitabilitySnapshot({ billed, event, assignments, contractorById });
+    const recorded = expenses
+      .filter((tx) => (tx.bookingId === booking.id || (event && tx.eventId === event.id)) && (tx.category !== 'contractor_payment' || assignments.length === 0))
+      .reduce((sum, tx) => sum - tx.amountCents / 100, 0);
+    if (recorded) {
+      snapshot.estimatedCosts += recorded;
+      if (snapshot.costsComplete) {
+        snapshot.estimatedProfit = billed - snapshot.estimatedCosts;
+        snapshot.margin = billed > 0 ? (snapshot.estimatedProfit / billed) * 100 : null;
+      }
+    }
     return billed > 0 ? { bookingId: booking.id, eventId: event?.id || null, name: booking.eventName || event?.name || 'Untitled booking', billed, ...snapshot } : null;
   }).filter(Boolean).sort((a, b) => b.billed - a.billed).slice(0, 10);
   const paymentPriority = { overdue: 0, due: 1, missing: 2, upcoming: 3 };
@@ -254,12 +271,13 @@ router.patch('/contractor-payments/:eventId/:assignmentId', requireFinancialPerm
   const contractor = await prisma.contractor.findFirst({ where: { id: existing.contractorId, accountId: event.accountId }, select: { firstName: true, lastName: true } });
   const contractorName = contractor ? `${contractor.firstName} ${contractor.lastName}`.trim() : 'Contractor';
   assignments[assignmentIndex] = { ...existing, paymentStatus: 'paid', paidAmount: amount, paidAt: paymentDate, paymentMethod, paymentReference: String(req.body?.paymentReference || '').trim().slice(0, 160) || null, paymentMemo: String(req.body?.paymentMemo || '').trim().slice(0, 1000) || null };
+  let transactionId = null;
   await prisma.$transaction(async (tx) => {
     await tx.event.update({ where: { id: event.id }, data: { contractorBookings: assignments } });
-    await tx.financialTransaction.create({ data: { accountId: event.accountId, groupId: event.groupId, eventId: event.id, contractorId: existing.contractorId || null, category: 'contractor_payment', amountCents: -dollarsToCents(amount), description: `Contractor paid · ${contractorName}`, occurredAt: new Date(`${paymentDate}T12:00:00.000Z`), sourceType: 'event_contractor_payment', sourceId: randomUUID(), paymentMethod, reference: String(req.body?.paymentReference || '').trim().slice(0, 160) || null, memo: String(req.body?.paymentMemo || '').trim().slice(0, 1000) || null, metadata: { contractorBookingId: existing.id || req.params.assignmentId, previousPaidAmount: 0, newPaidAmount: amount }, createdById: req.session.userId } });
+    transactionId = (await tx.financialTransaction.create({ data: { accountId: event.accountId, groupId: event.groupId, eventId: event.id, contractorId: existing.contractorId || null, category: 'contractor_payment', amountCents: -dollarsToCents(amount), description: `Contractor paid · ${contractorName}`, occurredAt: new Date(`${paymentDate}T12:00:00.000Z`), sourceType: 'event_contractor_payment', sourceId: randomUUID(), paymentMethod, reference: String(req.body?.paymentReference || '').trim().slice(0, 160) || null, memo: String(req.body?.paymentMemo || '').trim().slice(0, 1000) || null, metadata: { contractorBookingId: existing.id || req.params.assignmentId, previousPaidAmount: 0, newPaidAmount: amount }, createdById: req.session.userId } })).id;
     await tx.contractorPaymentRequest.updateMany({ where: { accountId: event.accountId, eventId: event.id, contractorId: existing.contractorId }, data: { status: 'paid', paidAt: new Date(`${paymentDate}T12:00:00.000Z`), reviewedAt: new Date() } });
   });
-  res.json({ payment: { eventId: event.id, assignmentId: req.params.assignmentId, paymentStatus: 'paid', paidAmount: amount, paidAt: paymentDate, paymentMethod } });
+  res.json({ payment: { eventId: event.id, assignmentId: req.params.assignmentId, paymentStatus: 'paid', paidAmount: amount, paidAt: paymentDate, paymentMethod, transactionId } });
 }));
 
 router.get('/reports', requireFinancialPermission('viewFinancials'), asyncHandler(async (req, res) => {
@@ -271,7 +289,7 @@ router.get('/reports', requireFinancialPermission('viewFinancials'), asyncHandle
   const asOf = to ? new Date(`${to}T23:59:59.999Z`) : new Date();
   if (Number.isNaN(asOf.getTime())) return res.status(400).json({ error: 'Select a valid report date range.' });
 
-  const [invoices, events, bookings, contractors, clients, accountData, account] = await Promise.all([
+  const [invoices, events, bookings, contractors, clients, accountData, account, deletedBookings] = await Promise.all([
     prisma.invoice.findMany({ where: { accountId, status: { notIn: ['draft', 'void'] } }, orderBy: { dueDate: 'asc' } }),
     prisma.event.findMany({ where: { accountId, deletedAt: null, ...groupFilter }, select: { id: true, groupId: true, name: true, eventDate: true, contractorBookings: true, otherExpenses: true } }),
     prisma.booking.findMany({ where: { accountId, deletedAt: null, ...groupFilter }, select: { id: true, groupId: true, eventName: true, eventDate: true, clientId: true, convertedEventId: true } }),
@@ -279,7 +297,9 @@ router.get('/reports', requireFinancialPermission('viewFinancials'), asyncHandle
     prisma.client.findMany({ where: { accountId }, select: { id: true, firstName: true, lastName: true } }),
     prisma.accountData.findUnique({ where: { accountId }, select: { data: true } }),
     prisma.account.findUnique({ where: { id: accountId }, select: { planTier: true } }),
+    prisma.booking.findMany({ where: { accountId, deletedAt: { not: null } }, select: { id: true } }),
   ]);
+  const deletedBookingIds = new Set(deletedBookings.map((booking) => booking.id));
 
   const bookingById = new Map(bookings.map((booking) => [booking.id, booking]));
   const eventById = new Map(events.map((event) => [event.id, event]));
@@ -287,7 +307,7 @@ router.get('/reports', requireFinancialPermission('viewFinancials'), asyncHandle
   const clientById = new Map(clients.map((client) => [client.id, client]));
   const inquiryStatuses = accountData?.data?.inquiryStatuses || [];
   const scopedBookingIds = new Set(bookings.map((booking) => booking.id));
-  const scopedInvoices = invoices.filter((invoice) => (!groupId || scopedBookingIds.has(invoice.bookingId)) && (!invoice.sentAt || invoice.sentAt <= asOf));
+  const scopedInvoices = invoices.filter((invoice) => !deletedBookingIds.has(invoice.bookingId) && (!groupId || scopedBookingIds.has(invoice.bookingId)) && (!invoice.sentAt || invoice.sentAt <= asOf));
 
   const agingTotals = { current: 0, days1to30: 0, days31to60: 0, days61to90: 0, days90plus: 0 };
   const receivables = scopedInvoices.map((invoice) => {
@@ -311,7 +331,8 @@ router.get('/reports', requireFinancialPermission('viewFinancials'), asyncHandle
       const contractor = contractorById.get(assignment.contractorId);
       const expectedAmount = contractorAssignmentCost(assignment, contractor);
       if (expectedAmount === null) { incompleteEventCosts.add(event.id); continue; }
-      if (assignment.paymentStatus !== 'paid' && inIsoDateRange(event.eventDate, from, to)) {
+      // Owed is owed: an upcoming gig belongs here too, so this matches the Overview total.
+      if (assignment.paymentStatus !== 'paid') {
         const timing = contractorPaymentTiming({ dueDate: assignment.paymentDueDate, eventDate: event.eventDate, today: asOf.toISOString().slice(0, 10) });
         payables.push({ assignmentId: assignment.id || assignment.contractorId, eventId: event.id, eventName: event.name || 'Untitled event', eventDate: event.eventDate, paymentDueDate: plausibleIsoDate(assignment.paymentDueDate), contractorId: assignment.contractorId, contractorName: contractor ? `${contractor.firstName} ${contractor.lastName}`.trim() : 'Contractor', expectedAmount, pricingComplete: true, preferredPaymentMethod: contractor?.preferredPaymentMethod || null, venmoHandle: contractor?.venmoHandle || null, zelleContact: contractor?.zelleContact || null, ...timing });
       }
@@ -357,8 +378,8 @@ router.post('/bookkeeper-export', requireFinancialPermission('exportFinancialRep
   const receipts = activeExpenses.filter((tx) => tx.metadata?.receipt);
   const summary = {
     transactionCount: transactions.length,
-    moneyReceived: activeTransactions.reduce((sum, tx) => sum + Math.max(0, tx.amount), 0),
-    moneyPaidOut: Math.abs(activeTransactions.reduce((sum, tx) => sum + Math.min(0, tx.amount), 0)),
+    moneyReceived: moneyInOutCents(activeTransactions).inflowCents / 100,
+    moneyPaidOut: moneyInOutCents(activeTransactions).outflowCents / 100,
     receiptCount: receipts.length,
     receiptBytes: receipts.reduce((sum, tx) => sum + (Number(tx.metadata.receipt.size) || 0), 0),
     missingReceiptCount: activeExpenses.filter((tx) => !tx.metadata?.receipt).length,
@@ -480,7 +501,19 @@ router.post('/:id/reverse', requireFinancialPermission('recordFinancialTransacti
   if (original.reversalOfId || original.reversedBy) return res.status(400).json({ error: 'This transaction is already a correction or has already been reversed.' });
   const reason = String(req.body?.reason || '').trim();
   if (!reason) return res.status(400).json({ error: 'A correction reason is required.' });
-  const transaction = await prisma.financialTransaction.create({ data: { accountId: original.accountId, groupId: original.groupId, bookingId: original.bookingId, eventId: original.eventId, invoiceId: original.invoiceId, contractorId: original.contractorId, clientId: original.clientId, category: 'reversal', amountCents: -original.amountCents, currency: original.currency, description: `Reversal · ${original.description}`, occurredAt: new Date(), sourceType: 'reversal', sourceId: original.id, memo: reason, metadata: { originalCategory: original.category, originalMetadata: original.metadata }, reversalOfId: original.id, createdById: req.session.userId } });
+  let transaction;
+  try {
+    transaction = await prisma.$transaction(async (tx) => {
+    const created = await tx.financialTransaction.create({ data: { accountId: original.accountId, groupId: original.groupId, bookingId: original.bookingId, eventId: original.eventId, invoiceId: original.invoiceId, contractorId: original.contractorId, clientId: original.clientId, category: 'reversal', amountCents: -original.amountCents, currency: original.currency, description: `Reversal · ${original.description}`, occurredAt: original.occurredAt, sourceType: 'reversal', sourceId: original.id, memo: reason, metadata: { originalCategory: original.category, originalMetadata: original.metadata }, reversalOfId: original.id, createdById: req.session.userId } });
+      // Dated like the entry it cancels, so the period that counted the money no longer does.
+      if (original.invoiceId) await undoInvoicePayment(tx, original);
+      else if (original.eventId && original.sourceType === 'event_contractor_payment') await undoContractorPayment(tx, original);
+      return created;
+    });
+  } catch (error) {
+    if (error instanceof UndoPaymentError) return res.status(error.status).json({ error: error.message });
+    throw error;
+  }
   res.status(201).json({ transaction: serialize({ ...transaction, reversedBy: null }) });
 }));
 
