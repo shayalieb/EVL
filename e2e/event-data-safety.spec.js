@@ -83,3 +83,33 @@ test('Escape in the stage plot closes the window on top, not the editor', async 
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('event-form-stage-plot-panel')).toBeVisible();
 });
+
+test('leaving straight after typing still saves the change', async ({ page }) => {
+  const id = await makeEvent(page);
+  await page.getByTestId('event-form-guest-count-input').fill('222');
+  await page.getByRole('link', { name: /Home/ }).first().click();
+  await expect.poll(async () => String((await read(page, id)).guestCount)).toBe('222');
+});
+
+test('removing a filled-in row asks first', async ({ page }) => {
+  const id = await makeEvent(page, { otherExpenses: [{ id: 'x1', name: 'Van', amount: 100 }] });
+  await page.getByTestId('event-form-tab-financials').click();
+  await page.getByTestId('event-form-expense-remove-button').click();
+  await page.getByTestId('confirm-dialog-cancel-button').click();
+  await expect(page.getByTestId('event-form-expense-row')).toHaveCount(1);
+  await page.getByTestId('event-form-expense-remove-button').click();
+  await page.getByTestId('confirm-dialog-confirm-button').click();
+  await expect.poll(async () => (await read(page, id)).otherExpenses.length).toBe(0);
+});
+
+test('a sidebar link asks before dropping unsaved set lists', async ({ page }) => {
+  await makeEvent(page);
+  await page.getByTestId('event-form-tab-set-lists').click();
+  const panel = page.getByTestId('event-form-set-lists-panel');
+  await panel.getByRole('button', { name: /new set list|add set list|\+ set list/i }).first().click();
+  let asked = 0;
+  page.on('dialog', (dialog) => { asked += 1; dialog.dismiss(); });
+  await page.getByRole('link', { name: /Home/ }).first().click();
+  await expect.poll(() => asked).toBe(1);
+  await expect(panel).toBeVisible();
+});

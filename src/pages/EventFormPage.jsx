@@ -360,6 +360,7 @@ export default function EventFormPage() {
     return {
       id: event.id,
       groupId: event.groupId || '',
+      eventStatus: event.eventStatus || '',
       // ?? '' throughout: a saved event can hold null for any of these, and a null value turns a controlled field uncontrolled.
       name: event.name ?? '', eventType: event.eventType ?? '', eventDate: event.eventDate ?? '',
       eventDayOfTheWeek: event.eventDayOfTheWeek || dayOfWeekFromDate(event.eventDate),
@@ -489,6 +490,26 @@ export default function EventFormPage() {
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form]);
+
+  // Leaving inside the autosave delay must not lose the last edit.
+  const flushRef = useRef(null);
+  flushRef.current = () => {
+    const base = baseRef.current;
+    if (!base || !Object.keys(changedFields(base.form, formRef.current)).length) return false;
+    saveEdits(base.id).catch((err) => showToast(err.message || 'Your last change to the event could not be saved.', 'error'));
+    return true;
+  };
+  useEffect(() => () => { flushRef.current(); }, [eventId]);
+  useEffect(() => {
+    // Closing or reloading the tab: start the save and let the browser ask. A new event is not on the server yet.
+    const beforeUnload = (browserEvent) => {
+      if (!flushRef.current() && !(window.location.pathname.endsWith('/events/new') && touchedRef.current)) return;
+      browserEvent.preventDefault();
+      browserEvent.returnValue = '';
+    };
+    window.addEventListener('beforeunload', beforeUnload);
+    return () => window.removeEventListener('beforeunload', beforeUnload);
+  }, []);
 
   // Other things write to an open event: the Run of Show panel, payments recorded elsewhere,
   // contractor response links, client forms and other users. Keep the form current with them.
@@ -867,8 +888,12 @@ export default function EventFormPage() {
   function updateOtherExpense(id, patch) {
     setForm((f) => ({ ...f, otherExpenses: f.otherExpenses.map((e) => (e.id === id ? { ...e, ...patch } : e)) }));
   }
-  function removeOtherExpense(id) {
+  function dropOtherExpense(id) {
     setForm((f) => ({ ...f, otherExpenses: f.otherExpenses.filter((e) => e.id !== id) }));
+  }
+  function removeOtherExpense(id) {
+    const row = (form.otherExpenses || []).find((item) => item.id === id);
+    confirmRemoval(!!row?.name || !!row?.description || !!row?.amount, 'Remove this expense?', 'The expense is removed from this event.', () => dropOtherExpense(id));
   }
 
   const payingBooking = form.contractorBookings.find((b) => b.contractorId === payingContractorId);
@@ -916,7 +941,21 @@ export default function EventFormPage() {
     setTierPickerContractor(null);
   }
 
+  // Removing is saved at once, so anything with content is confirmed first. Blank rows just go.
+  function confirmRemoval(filled, title, description, remove) {
+    if (!filled) return remove();
+    askConfirm({ title, description, confirmLabel: 'Remove', onConfirm: remove });
+  }
+
   function removeContractorFromEvent(contractorId) {
+    const booking = form.contractorBookings.find((b) => b.contractorId === contractorId);
+    const contractor = contractors.find((c) => c.id === contractorId);
+    const name = contractor ? `${contractor.firstName} ${contractor.lastName}`.trim() : 'this musician';
+    const paid = booking?.paymentStatus === 'paid' ? ` They are marked paid ${currency(Number(booking.paidAmount) || 0)}. The payment stays in your financial records but will no longer show on this event.` : '';
+    confirmRemoval(true, `Remove ${name} from this event?`, `Their status, times and payment details on this event are removed.${paid}`, () => dropContractor(contractorId));
+  }
+
+  function dropContractor(contractorId) {
     setForm((f) => ({ ...f, contractorBookings: f.contractorBookings.filter((b) => b.contractorId !== contractorId) }));
   }
 
@@ -1041,8 +1080,12 @@ export default function EventFormPage() {
     setForm((f) => ({ ...f, schedule: f.schedule.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
   }
 
-  function removeScheduleItem(id) {
+  function dropScheduleItem(id) {
     setForm((f) => ({ ...f, schedule: f.schedule.filter((s) => s.id !== id) }));
+  }
+  function removeScheduleItem(id) {
+    const row = form.schedule.find((item) => item.id === id);
+    confirmRemoval(!!row?.time || !!row?.name || !!row?.details, 'Remove this timeline line?', 'It is also removed from the Run of Show.', () => dropScheduleItem(id));
   }
 
   function addRequestItem() {
@@ -1059,8 +1102,12 @@ export default function EventFormPage() {
   function updateShotListItem(id, patch) {
     setForm((f) => ({ ...f, shotList: f.shotList.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
   }
-  function removeShotListItem(id) {
+  function dropShotListItem(id) {
     setForm((f) => ({ ...f, shotList: f.shotList.filter((s) => s.id !== id) }));
+  }
+  function removeShotListItem(id) {
+    const row = form.shotList.find((item) => item.id === id);
+    confirmRemoval(!!row?.label || !!row?.notes, 'Remove this shot?', 'It is removed from the shot list.', () => dropShotListItem(id));
   }
 
   function addSecondShooter() {
@@ -1069,16 +1116,24 @@ export default function EventFormPage() {
   function updateSecondShooter(id, patch) {
     setForm((f) => ({ ...f, secondShooters: f.secondShooters.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
   }
-  function removeSecondShooter(id) {
+  function dropSecondShooter(id) {
     setForm((f) => ({ ...f, secondShooters: f.secondShooters.filter((s) => s.id !== id) }));
   }
+  function removeSecondShooter(id) {
+    const row = form.secondShooters.find((item) => item.id === id);
+    confirmRemoval(!!row?.role || !!row?.notes || !!row?.contractorId, 'Remove this second shooter?', 'It is removed from this event.', () => dropSecondShooter(id));
+  }
 
-  function removeRequestItem(id) {
+  function dropRequestItem(id) {
     const item = form.requests.find((r) => r.id === id);
     setForm((f) => ({ ...f, requests: f.requests.filter((r) => r.id !== id) }));
     if (item?.documentId) {
       deleteDocument(item.documentId).then(() => refreshDocuments(form.id)).catch(() => {});
     }
+  }
+  function removeRequestItem(id) {
+    const row = form.requests.find((item) => item.id === id);
+    confirmRemoval(!!row?.name || !!row?.link || !!row?.documentId, 'Remove this request?', 'The request and any file attached to it are deleted. This cannot be undone.', () => dropRequestItem(id));
   }
 
   const fromName = businessInfo?.name || `${currentUser.firstName} ${currentUser.lastName}`;
@@ -1360,7 +1415,7 @@ export default function EventFormPage() {
     const wasNew = !event;
     setTimeout(async () => {
       const confirmedStatus = eventStatuses.find((s) => s.label.toLowerCase() === 'confirmed');
-      const { patch, promise } = persistEvent(event?.eventStatus || confirmedStatus?.id || draftStatus?.id);
+      const { patch, promise } = persistEvent(form.eventStatus || confirmedStatus?.id || draftStatus?.id);
       try {
         await promise;
         showToast(wasNew ? 'Event added' : 'Event updated');
@@ -1535,12 +1590,16 @@ export default function EventFormPage() {
           )}
           {isEditing && can('manageBookings') && <EmailButton type="event" id={eventId} name={event?.name} />}
           {isEditing && <NotesButton type="event" id={eventId} name={event?.name} canEdit className="min-h-11 shrink-0" />}
-          <button type="button" onClick={handleLeaveWithoutSaving} data-testid="event-form-cancel-button" className="min-h-11 shrink-0 px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-100">
-            Cancel
-          </button>
-          <button type="button" onClick={handleSaveDraft} data-testid="event-form-save-draft-button" className="min-h-11 shrink-0 px-4 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-600 hover:bg-slate-50">
-            Save as Draft
-          </button>
+          {!isEditing && (
+            <>
+              <button type="button" onClick={handleLeaveWithoutSaving} data-testid="event-form-cancel-button" className="min-h-11 shrink-0 px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-100">
+                Cancel
+              </button>
+              <button type="button" onClick={handleSaveDraft} data-testid="event-form-save-draft-button" className="min-h-11 shrink-0 px-4 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-600 hover:bg-slate-50">
+                Save as Draft
+              </button>
+            </>
+          )}
           <button
             type="submit"
             form="event-form"
@@ -1627,6 +1686,16 @@ export default function EventFormPage() {
                     <label className={labelClass}>Groom's Name</label>
                     <input value={form.groomName} onChange={(e) => update('groomName', e.target.value)} data-testid="event-form-groomname-input" className={inputClass} />
                   </div>
+                </div>
+              )}
+
+              {isEditing && (
+                <div>
+                  <label className={labelClass} htmlFor="event-status">Status</label>
+                  <select id="event-status" value={form.eventStatus || ''} onChange={(e) => update('eventStatus', e.target.value)} data-testid="event-form-status-select" className={inputClass}>
+                    {!eventStatuses.some((s) => s.id === form.eventStatus) && <option value={form.eventStatus || ''}>Choose a status</option>}
+                    {eventStatuses.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                  </select>
                 </div>
               )}
 

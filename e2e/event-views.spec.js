@@ -30,5 +30,8 @@ test('a deleted event can be restored, and the phone layouts fit the screen', as
 
   await page.getByTestId('event-row-name-link').click();
   await expect(page.getByTestId('event-form-submit-button')).toBeInViewport({ ratio: 1 });
-  await expect(page.getByTestId('event-form-save-draft-button')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('event-form-status-select')).toBeVisible();
+  // An existing event saves itself, so it has no Cancel or Save as Draft.
+  await expect(page.getByTestId('event-form-save-draft-button')).toHaveCount(0);
+  await expect(page.getByTestId('event-form-cancel-button')).toHaveCount(0);
 });

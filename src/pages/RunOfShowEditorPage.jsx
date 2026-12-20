@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useUnsavedWarning } from '../lib/useUnsavedWarning';
 import { useSidePanelGuard } from '../components/ui/sidePanelGuard';
 import { Link, useParams } from 'react-router-dom';
 import { useData } from '../context/DataContext';
@@ -76,11 +77,7 @@ export default function RunOfShowEditorPage({ onClose } = {}) {
 
   const confirmLeave = () => !dirty || window.confirm('You have unsaved run of show changes. Leave without saving?');
   const dirty = JSON.stringify(canonicalize(schedule)) !== JSON.stringify(canonicalize(event?.schedule || []));
-  // No in-app navigation blocker here — react-router's useBlocker requires a
-  // data router (createBrowserRouter/RouterProvider), and this app renders a
-  // plain <BrowserRouter> (App.jsx), so it throws at render time. The
-  // beforeunload guard below still covers tab-close/refresh; in-app
-  // navigation away from unsaved changes isn't intercepted.
+
   const filteredLibrary = runOfShowLibrary.filter((item) => matchesSearch(librarySearch, [
     item.name,
     item.description,
@@ -89,15 +86,7 @@ export default function RunOfShowEditorPage({ onClose } = {}) {
 
   useSidePanelGuard(confirmLeave);
 
-  useEffect(() => {
-    if (!dirty) return undefined;
-    const warnBeforeUnload = (browserEvent) => {
-      browserEvent.preventDefault();
-      browserEvent.returnValue = '';
-    };
-    window.addEventListener('beforeunload', warnBeforeUnload);
-    return () => window.removeEventListener('beforeunload', warnBeforeUnload);
-  }, [dirty]);
+  useUnsavedWarning(dirty, 'You have unsaved run of show changes. Leave without saving?');
 
   function addLine() {
     setSchedule((prev) => [...prev, emptyScheduleItem()]);

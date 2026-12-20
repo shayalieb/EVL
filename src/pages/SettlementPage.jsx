@@ -5,6 +5,7 @@ import { useToast } from '../components/ui/Toast';
 import useConfirm from '../components/ui/useConfirm';
 import { formatEventDate } from '../lib/format';
 import { BASE_LABELS, closeSettlement, getSettlement, money, reopenSettlement, saveSettlement, summaryRows } from '../lib/settlements';
+import { useUnsavedWarning } from '../lib/useUnsavedWarning';
 import { generateSettlementPdf } from '../lib/settlementPdf';
 import { useAgencyBranding } from '../lib/useAgencyBranding';
 
@@ -35,6 +36,8 @@ export default function SettlementPage() {
   }, []);
 
   useEffect(() => { getSettlement(eventId).then(apply).catch((err) => setError(err.message)); }, [eventId, apply]);
+
+  useUnsavedWarning(!!form && (makeDefault || JSON.stringify(form) !== JSON.stringify(saved)), 'You have unsaved settlement changes. Leave without saving?');
 
   if (error && !settlement) return <p role="alert" className="text-sm text-red-600">{error}</p>;
   if (!settlement || !form) return <p className="text-sm text-slate-400">Loading…</p>;

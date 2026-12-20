@@ -1544,3 +1544,12 @@ test.describe('section tabs', () => {
     await expect(page.getByTestId('stageplot-email-button')).toBeVisible();
   });
 });
+
+test('undoing an edit before it autosaves leaves the plot marked saved', async ({ page }) => {
+  await signIn(page);
+  const eventId = await createEvent(page);
+  await openEditor(page, eventId);
+  await placeVocalMic(page);
+  await page.getByTestId('stageplot-undo-button').click();
+  await expect(page.getByTestId('stageplot-save-status')).toHaveText('Saved');
+});

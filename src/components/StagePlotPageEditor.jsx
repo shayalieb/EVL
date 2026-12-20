@@ -53,8 +53,9 @@ function initialSceneForPage(page) {
   try {
     const recovered = sessionStorage.getItem(recoveryKey(page.id));
     if (!recovered) return persisted;
-    const parsed = JSON.parse(recovered);
-    return parsed?.elements && parsed?.layers ? parsed : persisted;
+    // Only restore edits made on top of this same version; anything older would overwrite newer work.
+    const { scene: kept, baseUpdatedAt } = JSON.parse(recovered);
+    return baseUpdatedAt === page.updatedAt && kept?.elements && kept?.layers ? kept : persisted;
   } catch {
     return persisted;
   }
@@ -224,7 +225,9 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
     showToast(`Added the ${layout.name} layout${created ? ` and ${created} input list rows` : ''}`);
   }
 
+  const savingRef = useRef(false);
   const persist = useCallback(async () => {
+    savingRef.current = true;
     setSaveStatus('saving');
     try {
       // Render one editor-free frame before capturing. Selection outlines,
@@ -239,11 +242,13 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
       persistedSceneRef.current = JSON.stringify(saved.scene);
       dirtyRef.current = false;
       sessionStorage.removeItem(recoveryKey(page.id));
+      savingRef.current = false;
       setSaveStatus('saved');
       return saved;
     } catch (err) {
       setCleanCapture(false);
-      setSaveStatus(err?.status === 409 ? 'conflict' : 'unsaved');
+      savingRef.current = false;
+      setSaveStatus(err?.status === 409 ? 'conflict' : 'failed');
       return null;
     }
   }, [onSavePage, page.id, page.updatedAt, onSaved]);
@@ -266,10 +271,20 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
     hasUnsavedChanges: () => dirtyRef.current,
   }), []);
 
+  // A ref, not an effect dependency: re-running the autosave effect on each save is how it once looped.
+  const updatedAtRef = useRef(page.updatedAt);
+  updatedAtRef.current = page.updatedAt;
+
   useEffect(() => {
-    if (JSON.stringify(scene) === persistedSceneRef.current) return undefined;
+    if (JSON.stringify(scene) === persistedSceneRef.current && !savingRef.current) {
+      // Undone back to what is saved: nothing is waiting any more.
+      dirtyRef.current = false;
+      try { sessionStorage.removeItem(recoveryKey(page.id)); } catch { /* storage is best-effort */ }
+      setSaveStatus((status) => (status === 'conflict' ? status : 'saved'));
+      return undefined;
+    }
     dirtyRef.current = true;
-    try { sessionStorage.setItem(recoveryKey(page.id), JSON.stringify(scene)); } catch { /* storage is best-effort */ }
+    try { sessionStorage.setItem(recoveryKey(page.id), JSON.stringify({ scene, baseUpdatedAt: updatedAtRef.current })); } catch { /* storage is best-effort */ }
     setSaveStatus('unsaved');
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => persistRef.current(), AUTOSAVE_DELAY_MS);
@@ -824,10 +839,10 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
           )}
         </ToolGroup>
         <span data-testid="stageplot-save-status" className="ml-auto self-center text-xs text-slate-400">
-          {saveStatus === 'saving' ? 'Saving…' : saveStatus === 'unsaved' ? (
+          {saveStatus === 'saving' ? 'Saving…' : saveStatus === 'unsaved' ? 'Unsaved changes…' : saveStatus === 'failed' ? (
             <button type="button" className="font-semibold text-amber-600 underline" onClick={() => persistRef.current()}>Couldn't save — retry</button>
           ) : saveStatus === 'conflict' ? (
-            <button type="button" className="font-semibold text-red-600 underline" onClick={() => window.location.reload()}>Updated elsewhere — reload</button>
+            <button type="button" className="font-semibold text-red-600 underline" onClick={() => { if (window.confirm('Someone else saved this page. Reloading shows their version and discards your unsaved changes here.')) window.location.reload(); }}>Updated elsewhere — reload</button>
           ) : 'Saved'}
         </span>
       </div>

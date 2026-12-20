@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useUnsavedWarning } from '../lib/useUnsavedWarning';
 import { useSidePanelGuard } from '../components/ui/sidePanelGuard';
 import useConfirm from '../components/ui/useConfirm';
 import { Link, useParams } from 'react-router-dom';
@@ -94,12 +95,7 @@ export default function SetListsEditorPage({ onClose } = {}) {
 
   const confirmLeave = () => !dirty || window.confirm('You have unsaved set list changes. Leave without saving?');
   const dirty = JSON.stringify(setLists) !== JSON.stringify(event?.setLists || []);
-  // No in-app navigation blocker here — react-router's useBlocker requires a
-  // data router (createBrowserRouter/RouterProvider), and this app renders a
-  // plain <BrowserRouter> (App.jsx), so it throws at render time. The
-  // beforeunload guard below still covers tab-close/refresh; in-app
-  // navigation away from unsaved changes isn't intercepted. (Same fix as
-  // RunOfShowEditorPage.jsx — see its header comment.)
+
   const activeSetList = setLists.find((s) => s.id === activeSetListId);
   const filteredLibrary = setListLibrary.filter((setList) => matchesSearch(librarySearch, [
     setList.name,
@@ -109,15 +105,7 @@ export default function SetListsEditorPage({ onClose } = {}) {
 
   useSidePanelGuard(confirmLeave);
 
-  useEffect(() => {
-    if (!dirty) return undefined;
-    const warnBeforeUnload = (browserEvent) => {
-      browserEvent.preventDefault();
-      browserEvent.returnValue = '';
-    };
-    window.addEventListener('beforeunload', warnBeforeUnload);
-    return () => window.removeEventListener('beforeunload', warnBeforeUnload);
-  }, [dirty]);
+  useUnsavedWarning(dirty, 'You have unsaved set list changes. Leave without saving?');
 
   useEffect(() => () => {
     uploadedDraftDocuments.current.forEach((id) => deleteDocument(id).catch(() => {}));
