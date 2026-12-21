@@ -31,27 +31,35 @@ export default function StagePlotAiReview({ onReview, onApply }) {
   async function turn(history) {
     setLoading(true);
     setQuickReplies([]);
+    setMessages(history); // the person's own message shows straight away
     const result = await onReview(history);
     setLoading(false);
     if (!result) return false;
     setMessages([...history, ...(result.reply ? [{ role: 'assistant', text: result.reply }] : [])]);
-    setSuggestions(result.suggestions);
+    // Each reply carries only what is new or changed; a later suggestion for the same row replaces the earlier one.
+    setSuggestions((previous) => { const merged = new Map(previous.map((s) => [keyOf(s), s])); for (const s of result.suggestions) merged.set(keyOf(s), s); return [...merged.values()]; });
     setQuickReplies(result.quickReplies || []);
     setDone(!!result.done);
     return true;
   }
 
-  async function start() {
+  // Starts the conversation, optionally with the person's own first message. If it fails, the typed text stays put.
+  async function start(first = '') {
+    const text = first.trim();
     setOpen(true);
     setUnticked(new Set());
-    if (!await turn([])) setOpen(false);
+    setSuggestions([]);
+    const ok = await turn(text ? [{ role: 'user', text }] : []);
+    if (!ok) { setOpen(false); setMessages([]); return false; }
+    setDraft('');
+    return true;
   }
 
   async function send(text) {
     const trimmed = text.trim();
     if (!trimmed || loading) return;
     setDraft('');
-    await turn([...messages, { role: 'user', text: trimmed }]);
+    if (!await turn([...messages, { role: 'user', text: trimmed }])) { setMessages(messages); setDraft(trimmed); }
   }
 
   const chosen = suggestions.filter((s) => !unticked.has(keyOf(s)));
@@ -64,12 +72,19 @@ export default function StagePlotAiReview({ onReview, onApply }) {
 
   if (!open) {
     return (
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/60 p-3">
-        <div className="text-xs text-slate-600"><span className="font-semibold text-slate-800">Talk through this list with the assistant.</span> It adds the mics and details a sound engineer would expect, and asks about anything it can't tell.</div>
-        <button type="button" onClick={start} disabled={loading} data-testid="stage-plot-ai-review-button" className="flex shrink-0 items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
-          {loading ? <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/40 border-t-white" /> : <SparkleIcon className="h-4 w-4" />}
-          {loading ? 'Reading your list…' : 'Review with AI'}
-        </button>
+      <div className="space-y-2 rounded-xl border border-indigo-100 bg-indigo-50/60 p-3" data-testid="stage-plot-ai-start">
+        <form onSubmit={async (e) => { e.preventDefault(); if (draft.trim() && !loading) await start(draft); }} className="flex items-center gap-2">
+          <SparkleIcon className="h-4 w-4 shrink-0 text-indigo-500" />
+          <input type="text" value={draft} maxLength={500} onChange={(e) => setDraft(e.target.value)} disabled={loading} placeholder={'Ask the assistant: "What does this list need?" or "Add 8pc drum mics"'} data-testid="stage-plot-ai-prompt-input"
+            className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100" />
+          <button type="submit" disabled={loading || !draft.trim()} data-testid="stage-plot-ai-prompt-submit-button" className="flex shrink-0 items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
+            {loading && <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/40 border-t-white" />}Ask AI
+          </button>
+        </form>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+          <span>It adds the mics and details a sound engineer would expect, and asks about anything it can't tell.</span>
+          <button type="button" onClick={() => start('')} disabled={loading} data-testid="stage-plot-ai-review-button" className="font-semibold text-indigo-700 hover:underline disabled:opacity-60">{loading ? 'Reading your list…' : 'Review my whole list'}</button>
+        </div>
       </div>
     );
   }

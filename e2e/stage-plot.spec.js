@@ -1630,7 +1630,7 @@ test.describe('placing and sizing', () => {
     await signIn(page);
     const eventId = await createEvent(page);
     await openEditor(page, eventId);
-    await page.route('**/ai-items', (route) => route.fulfill({ status: 502, json: { error: 'The AI is unavailable.' } }));
+    await page.route('**/ai-review', (route) => route.fulfill({ status: 502, json: { error: 'The AI is unavailable.' } }));
     await showTab(page, 'production');
     const input = page.getByTestId('stage-plot-ai-prompt-input');
     await input.fill('two vocal mics');
@@ -1730,12 +1730,13 @@ test.describe('AI review of the production list', () => {
         ? { reply: 'Bass on a DI it is. That completes the kit and bass.', quickReplies: [], done: true, suggestions }
         : { reply: 'I see a bass and a kick. Amp mic or DI for the bass?', quickReplies: ['Amp mic', 'DI'], done: false, suggestions: suggestions.slice(0, 1) } });
     });
-    await page.getByTestId('stage-plot-ai-review-button').click();
+    await page.getByTestId('stage-plot-ai-prompt-input').fill('Give ideas based on my stage plot of what this production list needs?');
+    await page.getByTestId('stage-plot-ai-prompt-submit-button').click();
     await expect(page.getByTestId('stage-plot-ai-chat')).toContainText('Amp mic or DI for the bass?');
-    expect(bodies[0].messages).toEqual([]);
+    expect(bodies[0].messages).toEqual([{ role: 'user', text: 'Give ideas based on my stage plot of what this production list needs?' }]);
     await page.getByTestId('stage-plot-ai-quick-replies').getByRole('button', { name: 'DI', exact: true }).click();
     await expect(page.getByTestId('stage-plot-ai-chat')).toContainText('That completes the kit and bass.');
-    expect(bodies[1].messages).toEqual([{ role: 'assistant', text: 'I see a bass and a kick. Amp mic or DI for the bass?' }, { role: 'user', text: 'DI' }]);
+    expect(bodies[1].messages.slice(1)).toEqual([{ role: 'assistant', text: 'I see a bass and a kick. Amp mic or DI for the bass?' }, { role: 'user', text: 'DI' }]);
     // A typed reply works too, and a row can be unticked before applying.
     await page.getByLabel('Add Snare Top').uncheck();
     await expect(page.getByTestId('stage-plot-ai-apply-button')).toContainText('Apply 2 selected');

@@ -16,7 +16,6 @@ import { getThreadSummaries } from '../lib/email/threads';
 import StagePlotPageEditor from '../components/StagePlotPageEditor';
 import StagePlotChannelList from '../components/StagePlotChannelList';
 import StagePlotBacklineList from '../components/StagePlotBacklineList';
-import StagePlotAiPromptBar from '../components/StagePlotAiPromptBar';
 import StagePlotAiReview from '../components/StagePlotAiReview';
 import StagePlotProposalCard from '../components/StagePlotProposalCard';
 import StagePlotSuggestionBanner from '../components/StagePlotSuggestionBanner';
@@ -674,7 +673,6 @@ export default function StagePlotEditorPage({ onClose } = {}) {
                   loading={aiProposing}
                 />
               ))}
-            <StagePlotAiPromptBar onSubmit={handleAiPropose} loading={aiProposing} />
             <StagePlotAiReview onReview={handleAiReview} onApply={handleAiReviewApply} />
             {aiProposal && (
               <StagePlotProposalCard

@@ -42,8 +42,8 @@ function taskText() {
 Your job:
 1. ADD rows a professional would obviously need for instruments already on the list or plot. Example: an 8 piece drum kit needs kick in, kick out, snare top, snare bottom, hi-hat, rack tom 1, rack tom 2, floor tom and two overheads. A bass needs a DI or amp mic. Keys need a stereo DI pair. Never add what is already there, and never invent instruments nobody mentioned.
 2. FILL the missing details of existing rows (mic or DI, a common model, stand, connection, 48V for condensers, AC power). Use "fill" with that row's channelNumber. Only fill what is empty. Never contradict something already entered.
-3. TALK. Open (when there is no conversation yet) with one or two sentences on what you noticed, then ask at most ${MAX_QUESTIONS_PER_TURN} short questions that change the list and cannot be worked out from it: how the bassist plays (amp mic, DI or both), wedges or in-ears, who sings, what keys or electronics are plugged in, what needs AC power. Build on each answer, and never repeat a question that was answered. If the person asks you something (why a mic, can you change something), answer it briefly and adjust the suggestions. When you have what a spec sheet needs, say what you set up, set done to "yes" and stop asking.
-Return the COMPLETE current set of suggestions every turn, not only new ones, so earlier ones stay. Prefer fewer, high-value suggestions over many guesses. Leave a field empty when unsure. Use these values only: inputType = mic, di, line, playback or wireless; standType = straight, boom, short-boom, clip or none; connectionType = xlr, trs, ts, usb or ethernet.`;
+3. TALK. Open (when the conversation is empty, or the artist's first message is only a request) with one or two sentences on what you noticed, then ask at most ${MAX_QUESTIONS_PER_TURN} short questions that change the list and cannot be worked out from it: how the bassist plays (amp mic, DI or both), wedges or in-ears, who sings, what keys or electronics are plugged in, what needs AC power. Build on each answer, and never repeat a question that was answered. If the person asks you something (why a mic, can you change something), answer it briefly and adjust the suggestions. When you have what a spec sheet needs, say what you set up, set done to "yes" and stop asking.
+Return ONLY the suggestions that are new or changed this turn (the page keeps the earlier ones), so replies stay short. If the artist asks for something specific such as "add 8pc drum mics" or "what does this list need?", do exactly that: add the rows or answer. Prefer fewer, high-value suggestions over many guesses. Leave a field empty when unsure. Use these values only: inputType = mic, di, line, playback or wireless; standType = straight, boom, short-boom, clip or none; connectionType = xlr, trs, ts, usb or ethernet.`;
 }
 
 const describeChannel = (c) => ({
@@ -104,7 +104,7 @@ export function cleanSuggestions(raw, channels) {
 }
 
 export async function reviewProductionList({ channels, backlineItems, elements, messages }, ask = askJson) {
-  const answer = await ask({ task: taskText(), system: SYSTEM, data: reviewData({ channels, backlineItems, elements, messages }), schema: SCHEMA, maxTokens: 6000, effort: 'low' });
+  const answer = await ask({ task: taskText(), system: SYSTEM, data: reviewData({ channels, backlineItems, elements, messages }), schema: SCHEMA, maxTokens: 4000, effort: 'low', model: process.env.STAGE_PLOT_AI_MODEL || 'claude-sonnet-5-5' });
   return {
     reply: clip(answer.reply, 1200),
     quickReplies: (Array.isArray(answer.quickReplies) ? answer.quickReplies : []).map((o) => clip(o, 60)).filter(Boolean).slice(0, 5),
