@@ -1,3 +1,4 @@
+import { isNetworkError, networkErrorMessage, reportNetworkFailure, reportNetworkSuccess } from '../lib/network';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { loadUserData, uid } from '../lib/storage';
 import { buildSeedUserData, buildDefaultBookingStatuses, buildDefaultEventStatuses, buildDefaultInquiryStatuses } from '../lib/seed';
@@ -40,11 +41,24 @@ export function csrfHeader() {
 }
 
 export async function apiFetch(path, options = {}) {
-  const res = await fetch(`${API_BASE}${path}`, {
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-    ...options,
-  });
+  let res;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+      ...options,
+    });
+  } catch (error) {
+    // The browser reports a request that never reached the server as a bare TypeError ("Failed to fetch",
+    // "Load failed"). Say what happened, and let the app-wide notice know.
+    if (!isNetworkError(error)) throw error;
+    reportNetworkFailure();
+    const offline = new Error(networkErrorMessage());
+    offline.status = 0;
+    offline.offline = true;
+    throw offline;
+  }
+  reportNetworkSuccess();
   let body = null;
   try {
     body = await res.json();

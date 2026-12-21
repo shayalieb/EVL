@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { changedFields, mergeEventForm, same } from '../lib/eventMerge';
 import { useUnsavedWarning } from '../lib/useUnsavedWarning';
+import { getNetworkState } from '../lib/network';
 import useConfirm from '../components/ui/useConfirm';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import ClientModal from '../components/ClientModal';
@@ -807,6 +808,21 @@ export default function BookingFormPage() {
     };
     window.addEventListener('beforeunload', beforeUnload);
     return () => window.removeEventListener('beforeunload', beforeUnload);
+  }, []);
+
+  // A save that failed because the connection was down is tried again when it returns, and every few seconds
+  // meanwhile, until the edit is saved. The offline notice already tells the person; nothing is typed again.
+  useEffect(() => {
+    const retry = () => {
+      const base = baseRef.current;
+      if (!base || getNetworkState() === 'offline') return;
+      if (!Object.keys(changedFields(base.form, formRef.current)).length) return;
+      enqueueBookingUpdate(base.id).then(() => setError('')).catch(() => {});
+    };
+    const interval = window.setInterval(retry, 6000);
+    window.addEventListener('online', retry);
+    return () => { window.clearInterval(interval); window.removeEventListener('online', retry); };
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Other things write to an open booking: a client's signature or inquiry, the assistant, other users.

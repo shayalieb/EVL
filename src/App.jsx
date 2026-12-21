@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { DataProvider } from './context/DataContext';
 import { AgencyGroupProvider } from './context/AgencyGroupContext';
 import { PortalAuthProvider, usePortalAuth } from './context/PortalAuthContext';
+import NetworkBanner from './components/ui/NetworkBanner';
 import { ToastProvider } from './components/ui/Toast';
 import { SavingIndicatorProvider } from './components/ui/SavingIndicator';
 import SeoMetadata from './components/SeoMetadata';
@@ -293,6 +294,7 @@ function App() {
       <AuthProvider>
         <ToastProvider>
           <SavingIndicatorProvider>
+            <NetworkBanner />
             <AppRoutes />
           </SavingIndicatorProvider>
         </ToastProvider>
