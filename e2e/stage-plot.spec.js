@@ -990,7 +990,11 @@ test.describe('rider details', () => {
     await page.getByTestId('stageplot-rider-notes-general-input').fill('No pyro');
     await page.getByTestId('stageplot-rider-notes-general-input').blur();
     await expect.poll(async () => (await getPlot(page, eventId)).riderNotes?.general).toBe('No pyro');
+    await page.getByTestId('stageplot-rider-notes-power-input').fill('2 x 20A circuits stage left');
+    await page.getByTestId('stageplot-rider-notes-power-input').blur();
+    await expect.poll(async () => (await getPlot(page, eventId)).riderNotes?.power).toBe('2 x 20A circuits stage left');
     await page.reload();
+    await expect(page.getByTestId('stageplot-rider-notes-power-input')).toHaveValue('2 x 20A circuits stage left');
     await expect(page.getByTestId('stageplot-rider-notes-hospitality-input')).toHaveValue('Hot meal for 6, green room');
 
     // A past due date shows as overdue until the item is confirmed.

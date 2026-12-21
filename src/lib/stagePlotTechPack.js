@@ -6,6 +6,7 @@ import { STAGE_PLOT_ICONS } from './canvasEngine/stagePlotIcons';
 import { getDocumentStyle } from './documentLayouts';
 import { drawLetterhead, drawHeaderRule, getAutoTableStyle } from './documentPdfKit';
 import { eventDetailRows, summaryBlocks } from './stagePlotPdf';
+import { formatEventTime } from './format';
 import { stagePlotNotesToPlainText } from './stagePlotNotes';
 import { getStagePlotTechnicalDetailLines } from './stagePlotTechnicalDetails';
 import { groupMonitorMixes } from './stagePlotMonitorMixes';
@@ -76,6 +77,8 @@ export async function buildTechPackDoc({ eventName, event, stagePlot, businessIn
   doc.setFontSize(18); doc.text(`${businessInfo?.name ? `${businessInfo.name} — ` : ''}${eventName || event?.name || 'Event'}`, MARGIN, y + 5);
   y = table(y + 10, null, eventDetailRows({ event, stagePlot, businessInfo }));
   for (const block of summaryBlocks(riderSummary({ stagePlot, event }))) y = table(y - 1, block.head, block.body);
+  const runOfShow = (event?.schedule || []).filter((item) => item.time || item.name || item.details);
+  if (runOfShow.length) table(y - 1, ['Time', 'Run of show', 'Details'], runOfShow.map((item) => [formatEventTime(item.time), item.name || '', item.details || '']));
 
   // 2. Dimensioned stage plot, one sheet per page of the plot, followed by its numbered key.
   for (const page of pages) {

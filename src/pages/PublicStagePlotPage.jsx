@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { riderNoteRows } from '../lib/riderNotes';
 import { useParams } from 'react-router-dom';
 import { getPublicStagePlot } from '../lib/stagePlotShare';
 import { stagePlotNotesToPlainText } from '../lib/stagePlotNotes';
@@ -19,7 +20,7 @@ export default function PublicStagePlotPage() {
   const venue = typeof event.venue === 'object' && event.venue ? event.venue : {};
   const monitorMixes = groupMonitorMixes(stagePlot.channels);
   const riderNotes = stagePlot.riderNotes || {};
-  const hasRiderNotes = !!(riderNotes.hospitality || riderNotes.general);
+  const hasRiderNotes = riderNoteRows(riderNotes).length > 0;
   const advanced = stagePlot.channels.some((channel) => channel.inputType || channel.preferredDevice || channel.monitorMix || channel.stageboxName || channel.splitTo || channel.talkback);
   const tabs = [['plot', 'Stage Plot'], ['inputs', 'Production List'], ...(advanced ? [['audio', 'Audio Details']] : []), ['backline', 'Backline'], ...(hasRiderNotes ? [['notes', 'Hospitality & Notes']] : [])];
   return (
@@ -49,8 +50,7 @@ export default function PublicStagePlotPage() {
         )}
         {tab === 'notes' && (
           <div className="space-y-6" data-testid="public-rider-notes">
-            {riderNotes.hospitality && <section><h2 className="mb-2 text-sm font-bold text-slate-700">Hospitality</h2><p className="whitespace-pre-wrap text-sm text-slate-700">{riderNotes.hospitality}</p></section>}
-            {riderNotes.general && <section><h2 className="mb-2 text-sm font-bold text-slate-700">Rider notes</h2><p className="whitespace-pre-wrap text-sm text-slate-700">{riderNotes.general}</p></section>}
+            {riderNoteRows(riderNotes).map(([label, text]) => <section key={label}><h2 className="mb-2 text-sm font-bold text-slate-700">{label}</h2><p className="whitespace-pre-wrap text-sm text-slate-700">{text}</p></section>)}
           </div>
         )}
         {tab === 'backline' && (stagePlot.backlineItems.length ? <ResponsiveTable headings={['Item', 'Qty', 'Provided by', 'Notes']} rows={stagePlot.backlineItems.map((item) => [item.fragile ? `${item.item} — FRAGILE` : item.item, item.quantity, PROVIDED[item.providedBy] || item.providedBy || 'TBD', stagePlotNotesToPlainText(item.notesHtml) || '—'])} /> : <p className="py-10 text-center text-sm text-slate-400">No backline requirements were included.</p>)}

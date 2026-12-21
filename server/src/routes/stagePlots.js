@@ -506,7 +506,7 @@ router.patch('/:eventId/advancing', asyncHandler(async (req, res) => {
   res.json({ advancing: updated.advancing });
 }));
 
-const RIDER_NOTE_KEYS = ['hospitality', 'general'];
+const RIDER_NOTE_KEYS = ['power', 'stage', 'sound', 'crew', 'logistics', 'hospitality', 'dietary', 'emergency', 'general'];
 
 // Hospitality (catering, dressing room, parking, guest list) and general rider notes, as plain text.
 router.patch('/:eventId/rider-notes', asyncHandler(async (req, res) => {

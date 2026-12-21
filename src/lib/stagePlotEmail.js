@@ -1,4 +1,5 @@
 import { formatEventDate, formatEventTime } from './format';
+import { riderNoteRows } from './riderNotes';
 import { escapeHtml } from './htmlEscape';
 import { fetchStagePlotPageThumbnail } from './stagePlots';
 import { stagePlotNotesToPlainText } from './stagePlotNotes';
@@ -72,7 +73,7 @@ export async function buildStagePlotViewsHtml({ eventId, event, businessInfo, st
       ['Load-in', venue.loadInInfo], ['Venue production contact', [venue.contactName, venue.contactPhone, venue.contactEmail].filter(Boolean).join(' · ')],
       ['Day-of contact', [event?.contactPhone, event?.contactEmail].filter(Boolean).join(' · ')],
       ['Artist contact', [businessInfo?.name, businessInfo?.phone, businessInfo?.email].filter(Boolean).join(' · ')],
-      ['Hospitality', stagePlot.riderNotes?.hospitality], ['Rider notes', stagePlot.riderNotes?.general],
+      ...riderNoteRows(stagePlot.riderNotes),
     ].filter(([, value]) => value).map(([label, value]) => `<tr><td style="${headStyle}">${escapeHtml(label)}</td><td style="${cellStyle}">${escapeHtml(value)}</td></tr>`);
     const scheduleRows = (event?.schedule || []).filter((item) => item.time || item.name || item.details).map((item) => `<tr><td style="${cellStyle}">${escapeHtml(formatEventTime(item.time))}</td><td style="${cellStyle}">${escapeHtml(item.name || '')}</td><td style="${cellStyle}">${escapeHtml(item.details || '')}</td></tr>`);
     sections.push(`<h3 style="${sectionHeadingStyle}">Event & Production Contacts</h3><table style="width:100%;border-collapse:collapse;font-size:12px;"><tbody>${eventRows.join('')}</tbody></table>${scheduleRows.length ? `<h3 style="${sectionHeadingStyle}">Schedule</h3>${tableHtml(['Time', 'Item', 'Details'], scheduleRows)}` : ''}`);

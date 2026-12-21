@@ -8,6 +8,7 @@ import { stagePlotNotesToPlainText } from './stagePlotNotes';
 import { formatEventDate, formatEventTime } from './format';
 import { getStagePlotTechnicalDetailLines } from './stagePlotTechnicalDetails';
 import { groupMonitorMixes } from './stagePlotMonitorMixes';
+import { riderNoteRows } from './riderNotes';
 import { riderSummary } from './stagePlotTechPackData';
 
 const PROVIDED_BY_LABELS = { band: 'Band', venue: 'Venue', rental: 'Rental' };
@@ -48,7 +49,7 @@ export function eventDetailRows({ event, stagePlot, businessInfo }) {
     ['Address', [venue.address1, venue.address2, venue.city, venue.state, venue.zip].filter(Boolean).join(', ')], ['Load-in', venue.loadInInfo],
     ['Venue production contact', [venue.contactName, venue.contactPhone, venue.contactEmail].filter(Boolean).join(' · ')], ['Day-of contact', [event?.contactPhone, event?.contactEmail].filter(Boolean).join(' · ')], ['Artist contact', [businessInfo?.name, businessInfo?.phone, businessInfo?.email].filter(Boolean).join(' · ')],
     ['Confirmed with venue', advancingSummary(stagePlot.advancing)],
-    ['Hospitality', stagePlot.riderNotes?.hospitality], ['Rider notes', stagePlot.riderNotes?.general],
+    ...riderNoteRows(stagePlot.riderNotes),
   ].filter(([, value]) => value);
 }
 

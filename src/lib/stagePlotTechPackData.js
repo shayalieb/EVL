@@ -167,6 +167,8 @@ export function riderSummary({ stagePlot = {}, event = {} } = {}) {
   if (channels.some((c) => !c.source)) toConfirm.push('Some input channels have no source named');
   if (!event?.venue?.loadInInfo) toConfirm.push('Load-in time and location');
   if (!event?.venue?.contactName && !event?.venue?.contactPhone) toConfirm.push('Venue production contact');
+  if (channels.some((c) => c.powerNeeded || c.powerDetails) && !stagePlot.riderNotes?.power) toConfirm.push('Power: what is needed at each position (Rider details)');
+  if (!(event?.schedule || []).some((item) => item.time || item.name)) toConfirm.push('Run of show for the day');
   if (channels.length && !stagePlot.advancing?.inputs) toConfirm.push('Input list confirmed by the venue');
   return { glance, venueNeeds, toConfirm };
 }

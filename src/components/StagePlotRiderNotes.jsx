@@ -1,11 +1,9 @@
 import { useState } from 'react';
+import { RIDER_FIELDS } from '../lib/riderNotes';
 
-const FIELDS = [
-  { key: 'hospitality', label: 'Hospitality', placeholder: 'Meals, dressing room, drinks and water, parking, guest list, towels…' },
-  { key: 'general', label: 'Rider notes', placeholder: 'Anything else the venue should know: power quirks, curfew, special requests…' },
-];
+const FIELDS = RIDER_FIELDS;
 
-// Hospitality and general rider notes. They travel with the rider: the PDF cover, the email and the share page.
+// The written rider details. They travel with the rider: the PDF cover, the email and the share page.
 export default function StagePlotRiderNotes({ notes = {}, onSave, canEdit = true }) {
   const [drafts, setDrafts] = useState({});
   const filled = FIELDS.filter((field) => notes[field.key]).length;
@@ -20,10 +18,10 @@ export default function StagePlotRiderNotes({ notes = {}, onSave, canEdit = true
   return (
     <details className="rounded-xl border border-slate-200 bg-white p-4" data-testid="stageplot-rider-notes" open={filled > 0 ? true : undefined}>
       <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-sm font-bold text-slate-800">
-        <span>Hospitality &amp; rider notes</span>
+        <span>Rider details: power, stage, crew, hospitality</span>
         <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">{filled ? 'Added to the rider' : 'Optional'}</span>
       </summary>
-      <div className="mt-3 grid gap-3 md:grid-cols-2">
+      <div className="mt-3 grid gap-3 md:grid-cols-2 lg:grid-cols-3">
         {FIELDS.map((field) => (
           <label key={field.key} className="block text-xs font-semibold text-slate-500">
             {field.label}
