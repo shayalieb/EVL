@@ -6,6 +6,7 @@ import { hashToken } from '../lib/resetToken.js';
 import { statusBucket } from '../lib/inquiryStatusBucket.js';
 import { contractorAssignmentCost, contractorPaymentTiming } from '../lib/financialReports.js';
 import { contractorCalendarPaymentInfo } from '../lib/contractorCalendarPayment.js';
+import { buildContractorFeed } from '../lib/contractorCalendarFeed.js';
 import { withSerializableTransaction } from '../lib/serializableTransaction.js';
 
 // Public (unauthenticated, token-based) — mounted separately in index.js,
@@ -89,10 +90,8 @@ publicContractorCalendarRouter.get('/:token/manifest.webmanifest', calendarViewL
   });
 }));
 
-publicContractorCalendarRouter.get('/:token', calendarViewLimiter, asyncHandler(async (req, res) => {
-  const link = await findLinkByToken(req.params.token);
-  if (!link) return res.status(404).json({ error: 'This link is invalid.' });
-
+// The gigs a link may show: the contractor's own bookings, minus anything unavailable, honoring the link's confirmed/tentative switches.
+async function loadLinkGigs(link) {
   const [contractor, accountData, events, paymentRequests] = await Promise.all([
     prisma.contractor.findUnique({ where: { id: link.contractorId }, select: { id: true, firstName: true, accountId: true, pricingTiers: true } }),
     prisma.accountData.findUnique({ where: { accountId: link.accountId } }),
@@ -102,7 +101,7 @@ publicContractorCalendarRouter.get('/:token', calendarViewLimiter, asyncHandler(
     }),
     prisma.contractorPaymentRequest.findMany({ where: { accountId: link.accountId, contractorId: link.contractorId } }),
   ]);
-  if (!contractor || contractor.accountId !== link.accountId) return res.status(404).json({ error: 'This contractor could not be found.' });
+  if (!contractor || contractor.accountId !== link.accountId) return null;
 
   const inquiryStatuses = accountData?.data?.inquiryStatuses || [];
   const gigs = [];
@@ -118,12 +117,38 @@ publicContractorCalendarRouter.get('/:token', calendarViewLimiter, asyncHandler(
     gigs.push(publicGigInfo(event, booking, bucket, contractorAssignmentCost(booking, contractor), paymentRequest));
   }
   gigs.sort((a, b) => (a.eventDate || '').localeCompare(b.eventDate || ''));
+  return { contractor, accountData, gigs };
+}
 
+publicContractorCalendarRouter.get('/:token', calendarViewLimiter, asyncHandler(async (req, res) => {
+  const link = await findLinkByToken(req.params.token);
+  if (!link) return res.status(404).json({ error: 'This link is invalid.' });
+  const loaded = await loadLinkGigs(link);
+  if (!loaded) return res.status(404).json({ error: 'This contractor could not be found.' });
   res.json({
-    contractor: { firstName: contractor.firstName },
-    businessInfo: accountData?.data?.businessInfo || null,
-    gigs,
+    contractor: { firstName: loaded.contractor.firstName },
+    businessInfo: loaded.accountData?.data?.businessInfo || null,
+    gigs: loaded.gigs,
   });
+}));
+
+// The same gigs as a subscribable calendar (Google, Apple, Outlook). Read-only by design: a GET that confirmed or declined a
+// gig would fire whenever a link previewer or calendar service fetched it, so answering a gig stays on the gigs page.
+publicContractorCalendarRouter.get('/:token/feed.ics', calendarViewLimiter, asyncHandler(async (req, res) => {
+  const link = await findLinkByToken(req.params.token);
+  if (!link) return res.status(404).send('This link is invalid.');
+  const loaded = await loadLinkGigs(link);
+  if (!loaded) return res.status(404).send('This contractor could not be found.');
+  const body = buildContractorFeed({
+    gigs: loaded.gigs,
+    businessName: loaded.accountData?.data?.businessInfo?.name,
+    token: req.params.token,
+    frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
+  });
+  res.set('Content-Type', 'text/calendar; charset=utf-8');
+  res.set('Content-Disposition', 'inline; filename="my-gigs.ics"');
+  res.set('Cache-Control', 'private, max-age=300');
+  res.send(body);
 }));
 
 const paymentRequestLimiter = createRateLimiter('contractor-payment-request', {

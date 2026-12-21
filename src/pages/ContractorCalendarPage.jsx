@@ -19,6 +19,12 @@ const BUCKET_COLORS = [
   { id: 'tentative', color: '#eab308' },
 ];
 
+// The subscribable version of this page's gigs. Google and Apple/Outlook add it as a calendar that keeps itself up to date.
+function calendarFeedUrls(token) {
+  const feed = new URL(`${API_BASE}/contractor-calendar/${encodeURIComponent(token)}/feed.ics`, window.location.origin).href;
+  return { feed, webcal: feed.replace(/^https?:/, 'webcal:'), google: `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(feed.replace(/^https?:/, 'webcal:'))}` };
+}
+
 export default function ContractorCalendarPage() {
   const { token } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -32,6 +38,7 @@ export default function ContractorCalendarPage() {
   const [paymentRequestError, setPaymentRequestError] = useState('');
   const [darkMode, setDarkMode] = useState(false);
   const [responseNotice, setResponseNotice] = useState('');
+  const [feedCopied, setFeedCopied] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -171,6 +178,28 @@ export default function ContractorCalendarPage() {
             <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-yellow-500" /> Pending Confirmation</span>
           </div>
         </div>
+
+        {(() => {
+          const urls = calendarFeedUrls(token);
+          return (
+            <div data-testid="contractor-calendar-subscribe" className={`${darkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'} rounded-xl border px-4 py-3 text-sm`}>
+              <div className="font-semibold">See these gigs in your own calendar</div>
+              <p className="text-xs text-slate-500 mt-0.5">Add this once and every gig, and any change to it, shows up in your calendar by itself. To accept or decline a gig, come back to this page.</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <a data-testid="contractor-calendar-add-google" href={urls.google} target="_blank" rel="noopener noreferrer" className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">Add to Google Calendar</a>
+                <a data-testid="contractor-calendar-add-apple" href={urls.webcal} className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold hover:bg-slate-100/60">Apple / Outlook</a>
+                <button
+                  type="button"
+                  data-testid="contractor-calendar-copy-feed"
+                  onClick={async () => {
+                    try { await navigator.clipboard.writeText(urls.feed); setFeedCopied(true); setTimeout(() => setFeedCopied(false), 2000); } catch { window.prompt('Copy this calendar link', urls.feed); }
+                  }}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold hover:bg-slate-100/60"
+                >{feedCopied ? 'Copied' : 'Copy calendar link'}</button>
+              </div>
+            </div>
+          );
+        })()}
 
         {gigs.length === 0 ? (
           <div data-testid="contractor-calendar-empty" className={`${darkMode ? 'bg-slate-800 border-slate-700' : 'bg-white border-slate-200'} rounded-xl border text-sm text-slate-400 text-center py-6`}>No upcoming gigs yet.</div>
