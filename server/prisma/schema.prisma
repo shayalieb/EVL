@@ -114,7 +114,7 @@ model Account {
   financialPeriodActivities FinancialPeriodActivity[]
   eventSettlements          EventSettlement[]
   // Default commission for new settlements: { rate, base }.
-  settlementDefaults        Json                      @default("{}")
+  settlementDefaults        Json                        @default("{}")
 
   // Stripe Connect (Express) — set once onboarding starts. The three
   // booleans are a local cache of the connected Account object, synced by
@@ -152,33 +152,34 @@ model Account {
   // platform's Stripe account, never created with a {stripeAccount} option.
   // See server/src/lib/plans.js for the tier table and
   // server/src/routes/subscriptionWebhooks.js for what keeps this in sync.
-  stripeCustomerId          String?                   @unique
-  stripeSubscriptionId      String?                   @unique
+  stripeCustomerId            String?                      @unique
+  stripeSubscriptionId        String?                      @unique
   // Mirrors Stripe's own subscription status verbatim ('trialing' |
   // 'active' | 'past_due' | 'canceled' | 'unpaid' | 'incomplete' |
   // 'incomplete_expired'). Null means this account has never started a
   // checkout — distinct from any of the real statuses, and deliberately
   // never gated on in membership.js's attachMembership, so accounts that
   // predate billing (or that an admin created directly) aren't affected.
-  subscriptionStatus        String?
-  planTier                  String? // 'solo' | 'team' | 'studio' | 'agency' — see lib/plans.js
-  billingInterval           String? // 'month' | 'year'
+  subscriptionStatus          String?
+  planTier                    String? // 'solo' | 'team' | 'studio' | 'agency' — see lib/plans.js
+  billingInterval             String? // 'month' | 'year'
   // Denormalized from planTier so team.js's invite route can check the seat
   // cap with a plain count query, no Stripe API call needed per invite.
-  seatLimit                 Int?
-  agencyGroupLimit          Int? // purchased managed-group capacity for Agency tier
-  trialEndsAt               DateTime?
+  seatLimit                   Int?
+  agencyGroupLimit            Int? // purchased managed-group capacity for Agency tier
+  trialEndsAt                 DateTime?
   // Acquisition context, captured when the account is created so platform
   // admins can distinguish public signups from manually-created accounts.
-  signupSource              String                    @default("admin") // 'public' | 'admin' | 'test'
-  signupPlan                String? // landing-page selection before checkout
-  signupInterval            String? // 'month' | 'year'
-  messagingProfile          MessagingProfile?
-  quickBooksConnection      QuickBooksConnection?
-  googleCalendarConnection  GoogleCalendarConnection?
-  quickBooksPilot           QuickBooksPilot?
-  quickBooksAccessEnabled   Boolean                   @default(false)
-  quickBooksAccessEnabledAt DateTime?
+  signupSource                String                       @default("admin") // 'public' | 'admin' | 'test'
+  signupPlan                  String? // landing-page selection before checkout
+  signupInterval              String? // 'month' | 'year'
+  messagingProfile            MessagingProfile?
+  quickBooksConnection        QuickBooksConnection?
+  googleCalendarConnection    GoogleCalendarConnection?
+  contractorGoogleConnections ContractorGoogleConnection[]
+  quickBooksPilot             QuickBooksPilot?
+  quickBooksAccessEnabled     Boolean                      @default(false)
+  quickBooksAccessEnabledAt   DateTime?
 
   // Design partner / test user program (server/src/lib/designPartnerAgreements.js).
   // isDesignPartner is just a display tag; agreementsRequiredAt/SignedAt is
@@ -2511,4 +2512,28 @@ model EventSettlement {
   updatedAt      DateTime  @updatedAt
 
   @@index([accountId])
+}
+
+// A contractor's own Google Calendar, connected from their gigs link. GigWorks keeps one calendar it created in their
+// Google account ("GigWorks gigs") and writes their gigs into it; it can read and change only calendars it created.
+// Tokens are encrypted before they reach Prisma.
+model ContractorGoogleConnection {
+  id                    String    @id @default(cuid())
+  accountId             String
+  account               Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  contractorId          String
+  accessTokenEncrypted  String    @db.Text
+  refreshTokenEncrypted String?   @db.Text
+  accessTokenExpiresAt  DateTime
+  calendarId            String?
+  timeZone              String?
+  // Google event ids last written, so a gig that disappears is removed from their calendar.
+  syncedEventIds        Json      @default("[]")
+  status                String    @default("active")
+  lastError             String?   @db.Text
+  lastSyncedAt          DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([accountId, contractorId])
 }

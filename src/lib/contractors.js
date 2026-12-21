@@ -91,6 +91,19 @@ export async function getContractorCalendarByToken(token) {
   return apiFetch(`/contractor-calendar/${encodeURIComponent(token)}`);
 }
 
+export async function getContractorGoogleStatus(token) {
+  return (await apiFetch(`/contractor-calendar/${encodeURIComponent(token)}/google`)).google;
+}
+export async function startContractorGoogleConnect(token) {
+  return (await apiFetch(`/contractor-calendar/${encodeURIComponent(token)}/google/connect-url`, { method: 'POST' })).url;
+}
+export async function syncContractorGoogle(token) {
+  return (await apiFetch(`/contractor-calendar/${encodeURIComponent(token)}/google/sync`, { method: 'POST' })).google;
+}
+export async function disconnectContractorGoogle(token) {
+  return (await apiFetch(`/contractor-calendar/${encodeURIComponent(token)}/google`, { method: 'DELETE' })).google;
+}
+
 export async function respondToGigByToken(token, eventId, action) {
   return apiFetch(`/contractor-calendar/${encodeURIComponent(token)}/gigs/${encodeURIComponent(eventId)}/respond`, {
     method: 'POST',

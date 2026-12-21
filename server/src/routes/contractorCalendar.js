@@ -4,8 +4,10 @@ import { prisma } from '../lib/prisma.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { hashToken } from '../lib/resetToken.js';
 import { statusBucket } from '../lib/inquiryStatusBucket.js';
-import { contractorAssignmentCost, contractorPaymentTiming } from '../lib/financialReports.js';
-import { contractorCalendarPaymentInfo } from '../lib/contractorCalendarPayment.js';
+import { contractorAssignmentCost } from '../lib/financialReports.js';
+import { loadLinkGigs } from '../lib/contractorGigs.js';
+import { contractorGoogleAuthorizationUrl, contractorGoogleConfigured, createContractorGoogleState, encryptedTokens, exchangeContractorGoogleCode, revokeContractorGoogle, verifyContractorGoogleState } from '../lib/contractorGoogleCalendar.js';
+import { syncContractorGoogleConnection } from '../lib/contractorGoogleSync.js';
 import { buildContractorFeed } from '../lib/contractorCalendarFeed.js';
 import { withSerializableTransaction } from '../lib/serializableTransaction.js';
 
@@ -31,41 +33,6 @@ async function findLinkByToken(token) {
   return prisma.contractorCalendarLink.findUnique({ where: { tokenHash: hashToken(token) } });
 }
 
-// Only what a contractor needs to see their own gig on the calendar — same
-// "narrow projection for a public route" reasoning as guests.js's
-// publicEventInfo, plus the derived `bucket` this route computes.
-function publicGigInfo(event, booking, bucket, expectedAmount, paymentRequest) {
-  const paymentTiming = contractorPaymentTiming({ dueDate: booking?.paymentDueDate, eventDate: event.eventDate });
-  return {
-    id: event.id,
-    name: event.name || '',
-    eventDate: event.eventDate || '',
-    startTime: booking?.startTime || event.startTime || '',
-    endTime: booking?.endTime || event.endTime || '',
-    callTime: booking?.callTime || '',
-    venue: {
-      name: event.venue?.name || '',
-      address: event.venue?.address || '',
-      city: event.venue?.city || '',
-      state: event.venue?.state || '',
-      zipCode: event.venue?.zipCode || '',
-      notes: event.venue?.notes || '',
-    },
-    bucket,
-    // This token is scoped to one contractor, so it can show that person's
-    // own payment details. Internal bookkeeping memos remain private.
-    ...contractorCalendarPaymentInfo(booking, expectedAmount, paymentTiming),
-    paymentRequest: paymentRequest ? {
-      status: paymentRequest.status,
-      amount: paymentRequest.amountCents / 100,
-      invoiceNumber: paymentRequest.invoiceNumber,
-      note: paymentRequest.note,
-      reviewNote: paymentRequest.reviewNote,
-      submittedAt: paymentRequest.submittedAt,
-    } : null,
-  };
-}
-
 publicContractorCalendarRouter.get('/:token/manifest.webmanifest', calendarViewLimiter, asyncHandler(async (req, res) => {
   const link = await findLinkByToken(req.params.token);
   if (!link) return res.status(404).json({ error: 'This link is invalid.' });
@@ -89,36 +56,6 @@ publicContractorCalendarRouter.get('/:token/manifest.webmanifest', calendarViewL
     ],
   });
 }));
-
-// The gigs a link may show: the contractor's own bookings, minus anything unavailable, honoring the link's confirmed/tentative switches.
-async function loadLinkGigs(link) {
-  const [contractor, accountData, events, paymentRequests] = await Promise.all([
-    prisma.contractor.findUnique({ where: { id: link.contractorId }, select: { id: true, firstName: true, accountId: true, pricingTiers: true } }),
-    prisma.accountData.findUnique({ where: { accountId: link.accountId } }),
-    prisma.event.findMany({
-      where: { accountId: link.accountId, deletedAt: null },
-      select: { id: true, name: true, eventDate: true, startTime: true, endTime: true, venue: true, contractorBookings: true },
-    }),
-    prisma.contractorPaymentRequest.findMany({ where: { accountId: link.accountId, contractorId: link.contractorId } }),
-  ]);
-  if (!contractor || contractor.accountId !== link.accountId) return null;
-
-  const inquiryStatuses = accountData?.data?.inquiryStatuses || [];
-  const gigs = [];
-  for (const event of events) {
-    const booking = (event.contractorBookings || []).find((b) => b.contractorId === link.contractorId);
-    if (!booking) continue;
-    const status = inquiryStatuses.find((s) => s.id === booking.inquiryStatusId);
-    const bucket = statusBucket(status);
-    if (bucket === 'unavailable') continue; // not really "their" gig anymore
-    if (bucket === 'confirmed' && !link.showConfirmed) continue;
-    if (bucket === 'tentative' && !link.showTentative) continue;
-    const paymentRequest = paymentRequests.find((request) => request.eventId === event.id);
-    gigs.push(publicGigInfo(event, booking, bucket, contractorAssignmentCost(booking, contractor), paymentRequest));
-  }
-  gigs.sort((a, b) => (a.eventDate || '').localeCompare(b.eventDate || ''));
-  return { contractor, accountData, gigs };
-}
 
 publicContractorCalendarRouter.get('/:token', calendarViewLimiter, asyncHandler(async (req, res) => {
   const link = await findLinkByToken(req.params.token);
@@ -149,6 +86,77 @@ publicContractorCalendarRouter.get('/:token/feed.ics', calendarViewLimiter, asyn
   res.set('Content-Disposition', 'inline; filename="my-gigs.ics"');
   res.set('Cache-Control', 'private, max-age=300');
   res.send(body);
+}));
+
+// ---- Connect the contractor's own Google Calendar --------------------------------------------------------------------
+// Anyone holding the gigs link may connect their own Google account to it; the link is already what grants access to the gigs.
+const googleLimiter = createRateLimiter('contractor-google', { windowMs: 15 * 60 * 1000, limit: 30, message: { error: 'Too many requests. Please try again shortly.' } });
+const googleStatus = (connection) => ({
+  configured: contractorGoogleConfigured(),
+  connected: connection?.status === 'active',
+  needsReconnect: connection?.status === 'needs_reconnect',
+  lastSyncedAt: connection?.lastSyncedAt || null,
+  lastError: connection?.lastError || null,
+});
+const googleConnectionFor = (link) => prisma.contractorGoogleConnection.findUnique({ where: { accountId_contractorId: { accountId: link.accountId, contractorId: link.contractorId } } });
+
+// Google sends the browser back here with no token in the path, so this is registered before the "/:token" routes.
+publicContractorCalendarRouter.get('/google/callback', googleLimiter, asyncHandler(async (req, res) => {
+  const frontend = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
+  let token = '';
+  try {
+    const state = verifyContractorGoogleState(req.query.state);
+    token = state.token;
+    const link = await findLinkByToken(token);
+    if (!link) throw new Error('This gigs link is no longer valid.');
+    if (req.query.error) throw new Error('Google connection was cancelled.');
+    const tokens = await exchangeContractorGoogleCode(String(req.query.code || ''));
+    const existing = await googleConnectionFor(link);
+    const tokenData = encryptedTokens(tokens, existing?.refreshTokenEncrypted || null);
+    if (!tokenData.refreshTokenEncrypted) throw new Error('Google did not allow ongoing access. Please try again.');
+    const connection = await prisma.contractorGoogleConnection.upsert({
+      where: { accountId_contractorId: { accountId: link.accountId, contractorId: link.contractorId } },
+      update: { ...tokenData, status: 'active', lastError: null },
+      create: { accountId: link.accountId, contractorId: link.contractorId, ...tokenData },
+    });
+    await syncContractorGoogleConnection(connection);
+    return res.redirect(`${frontend}/gigs/${encodeURIComponent(token)}?google=connected`);
+  } catch (error) {
+    const target = token ? `${frontend}/gigs/${encodeURIComponent(token)}` : frontend;
+    return res.redirect(`${target}?google=error&message=${encodeURIComponent(String(error.message || 'Unable to connect Google.').slice(0, 160))}`);
+  }
+}));
+
+publicContractorCalendarRouter.get('/:token/google', googleLimiter, asyncHandler(async (req, res) => {
+  const link = await findLinkByToken(req.params.token);
+  if (!link) return res.status(404).json({ error: 'This link is invalid.' });
+  res.json({ google: googleStatus(await googleConnectionFor(link)) });
+}));
+
+publicContractorCalendarRouter.post('/:token/google/connect-url', googleLimiter, asyncHandler(async (req, res) => {
+  const link = await findLinkByToken(req.params.token);
+  if (!link) return res.status(404).json({ error: 'This link is invalid.' });
+  if (!contractorGoogleConfigured()) return res.status(503).json({ error: 'Google connection is not available yet.' });
+  res.json({ url: contractorGoogleAuthorizationUrl({ state: createContractorGoogleState({ token: req.params.token }) }) });
+}));
+
+publicContractorCalendarRouter.post('/:token/google/sync', googleLimiter, asyncHandler(async (req, res) => {
+  const link = await findLinkByToken(req.params.token);
+  if (!link) return res.status(404).json({ error: 'This link is invalid.' });
+  const connection = await googleConnectionFor(link);
+  if (!connection) return res.status(400).json({ error: 'Connect Google first.' });
+  res.json({ google: googleStatus(await syncContractorGoogleConnection(connection)) });
+}));
+
+publicContractorCalendarRouter.delete('/:token/google', googleLimiter, asyncHandler(async (req, res) => {
+  const link = await findLinkByToken(req.params.token);
+  if (!link) return res.status(404).json({ error: 'This link is invalid.' });
+  const connection = await googleConnectionFor(link);
+  if (connection) {
+    try { await revokeContractorGoogle(connection); } catch { /* disconnecting here still wins */ }
+    await prisma.contractorGoogleConnection.delete({ where: { id: connection.id } });
+  }
+  res.json({ google: googleStatus(null) });
 }));
 
 const paymentRequestLimiter = createRateLimiter('contractor-payment-request', {

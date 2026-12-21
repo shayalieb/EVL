@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { API_BASE } from '../context/AuthContext';
-import { getContractorCalendarByToken, requestContractorPaymentByToken, respondToGigByToken } from '../lib/contractors';
+import { disconnectContractorGoogle, getContractorCalendarByToken, getContractorGoogleStatus, startContractorGoogleConnect, syncContractorGoogle, requestContractorPaymentByToken, respondToGigByToken } from '../lib/contractors';
 import EventsCalendarView from '../components/events/EventsCalendarView';
 import { Skeleton, SkeletonTable } from '../components/ui/Skeleton';
 import Modal from '../components/ui/Modal';
@@ -39,6 +39,38 @@ export default function ContractorCalendarPage() {
   const [darkMode, setDarkMode] = useState(false);
   const [responseNotice, setResponseNotice] = useState('');
   const [feedCopied, setFeedCopied] = useState(false);
+  const [google, setGoogle] = useState(null);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [googleMessage, setGoogleMessage] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    getContractorGoogleStatus(token).then((status) => { if (!cancelled) setGoogle(status); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [token]);
+
+  useEffect(() => {
+    const result = searchParams.get('google');
+    if (!result) return;
+    setGoogleMessage(result === 'connected' ? 'Google Calendar connected. Your gigs are on their way.' : (searchParams.get('message') || 'Could not connect Google.'));
+    const next = new URLSearchParams(searchParams);
+    next.delete('google'); next.delete('message');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
+
+  async function runGoogle(action) {
+    setGoogleBusy(true);
+    setGoogleMessage('');
+    try {
+      if (action === 'connect') { window.location.assign(await startContractorGoogleConnect(token)); return; }
+      setGoogle(action === 'sync' ? await syncContractorGoogle(token) : await disconnectContractorGoogle(token));
+      if (action === 'disconnect') setGoogleMessage('Disconnected. You can delete the "gigs" calendar in Google if you no longer want it.');
+    } catch (err) {
+      setGoogleMessage(err.message || 'Something went wrong. Please try again.');
+    } finally {
+      setGoogleBusy(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -197,6 +229,28 @@ export default function ContractorCalendarPage() {
                   className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold hover:bg-slate-100/60"
                 >{feedCopied ? 'Copied' : 'Copy calendar link'}</button>
               </div>
+              {google?.configured && (
+                <div data-testid="contractor-google-connect" className="mt-3 border-t border-slate-200/70 pt-3">
+                  {google.connected || google.needsReconnect ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs text-slate-600">
+                        {google.needsReconnect ? 'Google needs to be connected again.' : `Connected to your Google Calendar${google.lastSyncedAt ? `, last updated ${new Date(google.lastSyncedAt).toLocaleString()}` : ''}.`}
+                      </span>
+                      {google.needsReconnect
+                        ? <button type="button" disabled={googleBusy} onClick={() => runGoogle('connect')} data-testid="contractor-google-reconnect" className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold disabled:opacity-50">Reconnect</button>
+                        : <button type="button" disabled={googleBusy} onClick={() => runGoogle('sync')} data-testid="contractor-google-sync" className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold disabled:opacity-50">Update now</button>}
+                      <button type="button" disabled={googleBusy} onClick={() => runGoogle('disconnect')} data-testid="contractor-google-disconnect" className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold disabled:opacity-50">Disconnect</button>
+                    </div>
+                  ) : (
+                    <div>
+                      <button type="button" disabled={googleBusy} onClick={() => runGoogle('connect')} data-testid="contractor-google-connect-button" className="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold hover:bg-slate-50 disabled:opacity-50">Connect Google Calendar</button>
+                      <p className="text-xs text-slate-500 mt-1">Adds a "gigs" calendar to your Google account and keeps it up to date. GigWorks can only see the calendar it creates, not your others.</p>
+                    </div>
+                  )}
+                  {google.lastError && !googleMessage && <p className="text-xs text-red-600 mt-1">{google.lastError}</p>}
+                </div>
+              )}
+              {googleMessage && <p data-testid="contractor-google-message" className="text-xs text-slate-600 mt-2">{googleMessage}</p>}
             </div>
           );
         })()}

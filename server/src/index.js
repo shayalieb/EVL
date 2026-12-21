@@ -70,6 +70,7 @@ import { startReminderRuleEngine } from './lib/reminderRuleEngine.js';
 import { startDeletedRecordPurger } from './lib/deletedRecordPurger.js';
 import { startInquiryLinkPurger } from './lib/inquiryLinkPurger.js';
 import { startQuickBooksReconciliationScheduler } from './lib/quickBooksReconciliation.js';
+import { startContractorGoogleSyncScheduler } from './lib/contractorGoogleSync.js';
 import { startEmailDomainHealthScheduler } from './lib/emailDomainHealthScheduler.js';
 import { ensureCsrfCookie } from './lib/csrf.js';
 import { asyncHandler } from './lib/asyncHandler.js';
@@ -393,6 +394,7 @@ export function startServer() {
       startInquiryLinkPurger(),
       startQuickBooksReconciliationScheduler(),
       startEmailDomainHealthScheduler(),
+      startContractorGoogleSyncScheduler(),
     );
   });
   server.once('error', (err) => {

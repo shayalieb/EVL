@@ -43,4 +43,37 @@ test('a contractor can subscribe a calendar to their gigs link', async ({ page }
   expect(google).toContain('calendar.google.com/calendar/r?cid=webcal');
   expect(decodeURIComponent(google)).toContain(`/contractor-calendar/${token}/feed.ics`);
   expect(await page.getByTestId('contractor-calendar-add-apple').getAttribute('href')).toMatch(/^webcal:\/\//);
+
+  // Connecting Google is only offered when the server has Google set up; here it does not, and nothing breaks.
+  const status = await (await page.request.get(`${API}/contractor-calendar/${token}/google`)).json();
+  expect(status.google).toMatchObject({ configured: false, connected: false });
+  expect((await page.request.post(`${API}/contractor-calendar/${token}/google/connect-url`)).status()).toBe(503);
+  await expect(page.getByTestId('contractor-google-connect')).toHaveCount(0);
+
+  // A returning, unsigned or stale Google callback lands back on the gigs page with a plain message, and connects nothing.
+  const bad = await page.request.get(`${API}/contractor-calendar/google/callback?code=x&state=nope`, { maxRedirects: 0 });
+  expect(bad.status()).toBe(302);
+  await page.goto(`/gigs/${token}?google=error&message=${encodeURIComponent('Google connection was cancelled.')}`);
+  await expect(page.getByTestId('contractor-google-message')).toContainText('cancelled');
+  await expect(page).toHaveURL(new RegExp(`/gigs/${token}$`));
+});
+
+test('when Google is set up, the gigs page offers to connect and shows when it last updated', async ({ page }) => {
+  let state = { configured: true, connected: false, needsReconnect: false, lastSyncedAt: null, lastError: null };
+  await page.route('**/contractor-calendar/*/google', async (route) => {
+    if (route.request().method() === 'DELETE') { state = { ...state, connected: false }; return route.fulfill({ json: { google: state } }); }
+    return route.fulfill({ json: { google: state } });
+  });
+  await page.route('**/contractor-calendar/*/google/sync', (route) => { state = { ...state, lastSyncedAt: '2027-01-01T12:00:00Z' }; return route.fulfill({ json: { google: state } }); });
+  await page.route('**/contractor-calendar/*', (route) => (route.request().url().includes('/google') || route.request().url().includes('feed') || route.request().url().includes('manifest') ? route.fallback() : route.fulfill({ json: { contractor: { firstName: 'Fiona' }, businessInfo: { name: 'Acme' }, gigs: [] } })));
+
+  await page.goto('/gigs/sometoken');
+  await expect(page.getByTestId('contractor-google-connect-button')).toBeVisible();
+  state = { ...state, connected: true, lastSyncedAt: '2027-01-01T12:00:00Z' };
+  await page.reload();
+  await expect(page.getByTestId('contractor-google-connect')).toContainText('Connected to your Google Calendar');
+  await page.getByTestId('contractor-google-sync').click();
+  await page.getByTestId('contractor-google-disconnect').click();
+  await expect(page.getByTestId('contractor-google-connect-button')).toBeVisible();
+  await expect(page.getByTestId('contractor-google-message')).toContainText('Disconnected');
 });
