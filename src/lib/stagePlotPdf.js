@@ -2,12 +2,13 @@ import { seatingSummary } from './canvasEngine/seating';
 import { diffStagePages, changeoverLines } from './stagePlotChangeover';
 import { STAGE_PLOT_ICONS } from './canvasEngine/stagePlotIcons';
 import { getDocumentStyle } from './documentLayouts';
-import { drawLetterhead, drawHeaderRule, drawCenteredImage, getAutoTableStyle } from './documentPdfKit';
+import { drawLetterhead, drawHeaderRule, drawCenteredImage, rasterizeSvg, getAutoTableStyle } from './documentPdfKit';
 import { fetchStagePlotPageThumbnail } from './stagePlots';
 import { stagePlotNotesToPlainText } from './stagePlotNotes';
 import { formatEventDate, formatEventTime } from './format';
 import { getStagePlotTechnicalDetailLines } from './stagePlotTechnicalDetails';
 import { groupMonitorMixes } from './stagePlotMonitorMixes';
+import { buildStagePlotSvg } from './stagePlotSvg';
 import { riderNoteRows } from './riderNotes';
 import { riderSummary } from './stagePlotTechPackData';
 
@@ -91,7 +92,7 @@ async function buildStagePlotDoc({ eventId, eventName, event, stagePlot, busines
     doc.setFontSize(12); doc.text(`${eventName || event?.name || 'Event'}${stagePlot.revisionLabel ? ` · ${stagePlot.revisionLabel}` : ''}`, marginX, y); y += 8;
     const details = eventDetailRows({ event, stagePlot, businessInfo });
     autoTable(doc, { startY: y, margin: { left: marginX }, body: details, ...tableStyle });
-    for (const block of summaryBlocks(riderSummary({ stagePlot, event }))) autoTable(doc, { startY: doc.lastAutoTable.finalY + 6, margin: { left: marginX }, ...block, ...tableStyle });
+    for (const block of summaryBlocks(riderSummary({ stagePlot, event }))) autoTable(doc, { startY: doc.lastAutoTable.finalY + 6, margin: { left: marginX }, head: [block.head], body: block.body, ...tableStyle });
     const schedule = (event?.schedule || []).filter((item) => item.time || item.name || item.details);
     if (schedule.length) autoTable(doc, { startY: doc.lastAutoTable.finalY + 8, margin: { left: marginX }, head: [['Time', 'Schedule', 'Details']], body: schedule.map((item) => [formatEventTime(item.time), item.name || '', item.details || '']), ...tableStyle });
   }
@@ -131,9 +132,24 @@ async function buildStagePlotDoc({ eventId, eventName, event, stagePlot, busines
         y += lines.length * 3.6 + 1;
       }
 
-      const thumbnail = page.hasThumbnail ? await fetchStagePlotPageThumbnail(eventId, page.id) : null;
-      if (thumbnail) {
-        await drawCenteredImage(doc, { dataUrl: thumbnail, x: plotMarginX, y, maxWidth: pageWidth - plotMarginX * 2, maxHeight: pageHeight - y - 8 });
+      // Drawn from the plot itself, trimmed to its contents and scaled to fill the page, so a small stage and a busy one
+      // both come out as large as the page allows. Falls back to the saved thumbnail if the drawing can't be made.
+      const maxWidth = pageWidth - plotMarginX * 2; const maxHeight = pageHeight - y - 8;
+      let plotImage = null;
+      try {
+        if ((page.scene?.elements || []).length || page.scene?.stage) {
+          const svg = buildStagePlotSvg(page.scene, { icons: STAGE_PLOT_ICONS });
+          const [, , svgWidth, svgHeight] = svg.match(/viewBox="([^"]+)"/)[1].split(' ').map(Number);
+          const fit = Math.min(maxWidth / svgWidth, maxHeight / svgHeight);
+          const widthMm = svgWidth * fit; const heightMm = svgHeight * fit;
+          plotImage = { dataUrl: await rasterizeSvg(svg, widthMm, heightMm), widthMm, heightMm };
+        }
+      } catch { plotImage = null; }
+      const thumbnail = plotImage ? null : page.hasThumbnail ? await fetchStagePlotPageThumbnail(eventId, page.id) : null;
+      if (plotImage) {
+        doc.addImage(plotImage.dataUrl, 'PNG', plotMarginX + (maxWidth - plotImage.widthMm) / 2, y, plotImage.widthMm, plotImage.heightMm);
+      } else if (thumbnail) {
+        await drawCenteredImage(doc, { dataUrl: thumbnail, x: plotMarginX, y, maxWidth, maxHeight });
       } else {
         doc.setFontSize(10);
         doc.setTextColor(140);

@@ -4,7 +4,7 @@ import { buildStagePlotSvg } from './stagePlotSvg.js';
 import { stagePixelGeometry } from './canvasEngine/stageGeometry.js';
 import { STAGE_PLOT_ICONS } from './canvasEngine/stagePlotIcons';
 import { getDocumentStyle } from './documentLayouts';
-import { drawLetterhead, drawHeaderRule, getAutoTableStyle } from './documentPdfKit';
+import { drawLetterhead, drawHeaderRule, getAutoTableStyle, rasterizeSvg as rasterize } from './documentPdfKit';
 import { eventDetailRows, summaryBlocks } from './stagePlotPdf';
 import { formatEventTime } from './format';
 import { stagePlotNotesToPlainText } from './stagePlotNotes';
@@ -14,23 +14,6 @@ import { plotItems, keyRows, riserRows, powerRows, backlineGroups, drawingScale,
 
 export const RIGGING_NOTICE = 'For planning only, not for rigging approval. Loads, rigging points and structural stability must be checked by a qualified rigger or engineer.';
 const MARGIN = 14;
-
-// The browser draws the vector plot into a sharp bitmap the PDF can hold.
-async function rasterize(svg, widthMm, heightMm) {
-  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
-  try {
-    const image = new Image();
-    await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = () => reject(new Error('Could not draw the stage plot')); image.src = url; });
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(widthMm * 8); canvas.height = Math.round(heightMm * 8);
-    const context = canvas.getContext('2d');
-    context.fillStyle = '#ffffff'; context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/png');
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 
 // Line work for one truss view, fitted into a box, with its overall dimensions written beside it.
 function drawView(doc, { lines, points = [], box, title, acrossLabel, upLabel, flipY = false }) {

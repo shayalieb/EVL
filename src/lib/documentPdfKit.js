@@ -239,3 +239,20 @@ export function getAutoTableStyle(layout, scale, accentRgb) {
     headStyles: { fillColor: accentRgb },
   };
 }
+
+// The browser draws the vector plot into a sharp bitmap the PDF can hold.
+export async function rasterizeSvg(svg, widthMm, heightMm) {
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  try {
+    const image = new Image();
+    await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = () => reject(new Error('Could not draw the stage plot')); image.src = url; });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(widthMm * 10); canvas.height = Math.round(heightMm * 10);
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#ffffff'; context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
