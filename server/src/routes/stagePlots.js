@@ -439,6 +439,9 @@ router.post('/:eventId/ai-items/confirm', asyncHandler(async (req, res) => {
   res.status(201).json({ channels: result.channels, backlineItems: result.backlineItems });
 }));
 
+// A group is a short label such as "Drums" or "Systems", or none.
+const cleanGroupName = (value) => String(value ?? '').trim().slice(0, 40) || null;
+
 // The production-list assistant: reads the list and proposes additions, fills and questions. Read-only until the apply
 // step below. See server/src/lib/stagePlotProductionReview.js.
 // A conversation is several model calls, so the review also has a daily allowance per account (the same one the other AI
@@ -473,19 +476,21 @@ router.post('/:eventId/ai-review/apply', asyncHandler(async (req, res) => {
   const { accountId } = req.membership;
   const raw = Array.isArray(req.body?.suggestions) ? req.body.suggestions : [];
   const result = await withSerializableTransaction(prisma, async (tx) => {
-    const plot = await tx.stagePlot.findUnique({ where: { accountId_eventId: { accountId, eventId: req.params.eventId } }, include: { channels: true } });
+    const plot = await tx.stagePlot.findUnique({ where: { accountId_eventId: { accountId, eventId: req.params.eventId } }, include: { channels: true, backlineItems: true } });
     if (!plot) return null;
-    const suggestions = cleanSuggestions(raw.map((item) => ({ ...item, phantomPower: item?.phantomPower ? 'yes' : '', powerNeeded: item?.powerNeeded ? 'yes' : '' })), plot.channels);
+    const suggestions = cleanSuggestions(raw.map((item) => ({ ...item, phantomPower: item?.phantomPower ? 'yes' : '', powerNeeded: item?.powerNeeded ? 'yes' : '' })), plot.channels, plot.backlineItems);
     let next = plot.channels.reduce((max, c) => Math.max(max, c.channelNumber), 0) + 1;
     for (const s of suggestions) {
-      const fields = Object.fromEntries(['inputType', 'standType', 'connectionType', 'preferredDevice', 'monitorMix', 'powerDetails', 'phantomPower', 'powerNeeded'].filter((key) => s[key] !== undefined && s[key] !== '' && s[key] !== false).map((key) => [key, s[key]]));
-      if (s.action === 'add') {
+      const fields = Object.fromEntries(['inputType', 'standType', 'connectionType', 'preferredDevice', 'monitorMix', 'powerDetails', 'phantomPower', 'powerNeeded', 'groupName'].filter((key) => s[key] !== undefined && s[key] !== '' && s[key] !== false).map((key) => [key, s[key]]));
+      if (s.action === 'add_backline') {
+        await tx.stagePlotBacklineItem.create({ data: { stagePlotId: plot.id, item: s.item, quantity: s.quantity, groupName: s.groupName || null } });
+      } else if (s.action === 'add') {
         await tx.stagePlotChannel.create({ data: { stagePlotId: plot.id, channelNumber: next++, source: s.source, ...fields } });
       } else {
         await tx.stagePlotChannel.update({ where: { id: s.channelId }, data: fields });
       }
     }
-    return { applied: suggestions.length, channels: await tx.stagePlotChannel.findMany({ where: { stagePlotId: plot.id }, orderBy: { channelNumber: 'asc' } }) };
+    return { applied: suggestions.length, channels: await tx.stagePlotChannel.findMany({ where: { stagePlotId: plot.id }, orderBy: { channelNumber: 'asc' } }), backlineItems: await tx.stagePlotBacklineItem.findMany({ where: { stagePlotId: plot.id }, orderBy: { createdAt: 'asc' } }) };
   });
   if (!result) return res.status(404).json({ error: 'Stage plot not found.' });
   res.json(result);
@@ -729,6 +734,7 @@ router.post('/:eventId/channels', asyncHandler(async (req, res) => {
     powerNeeded: !!powerNeeded,
     monitorNotes: monitorNotes || null,
     elementId: elementId || null,
+    groupName: cleanGroupName(req.body?.groupName),
     ...stagePlotAudioData(req.body),
   };
   let channel;
@@ -805,6 +811,7 @@ router.patch('/:eventId/channels/:channelId', asyncHandler(async (req, res) => {
   if (powerNeeded !== undefined) data.powerNeeded = !!powerNeeded;
   if (monitorNotes !== undefined) data.monitorNotes = monitorNotes || null;
   if (elementId !== undefined) data.elementId = elementId || null;
+  if (req.body?.groupName !== undefined) data.groupName = cleanGroupName(req.body.groupName);
   Object.assign(data, stagePlotAudioData(req.body));
 
   try {
@@ -845,6 +852,7 @@ router.post('/:eventId/backline-items', asyncHandler(async (req, res) => {
       providedBy: providedBy || null,
       notesHtml: notesHtml || null,
       fragile: !!fragile,
+      groupName: cleanGroupName(req.body?.groupName),
     },
   });
   res.status(201).json({ item: created });
@@ -871,6 +879,7 @@ router.patch('/:eventId/backline-items/:itemId', asyncHandler(async (req, res) =
   if (providedBy !== undefined) data.providedBy = providedBy || null;
   if (notesHtml !== undefined) data.notesHtml = notesHtml || null;
   if (fragile !== undefined) data.fragile = !!fragile;
+  if (req.body?.groupName !== undefined) data.groupName = cleanGroupName(req.body.groupName);
 
   const updated = await prisma.stagePlotBacklineItem.update({ where: { id: item.id }, data });
   res.json({ item: updated });

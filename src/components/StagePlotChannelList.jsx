@@ -2,10 +2,11 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import useConfirm from './ui/useConfirm';
 import { stagePlotNotesToPlainText } from '../lib/stagePlotNotes';
 import { useToast } from './ui/Toast';
+import { groupItems, groupSuggestions } from '../lib/productionGroups';
 
 const cellInputClass = 'w-full px-1.5 py-1 rounded border border-transparent hover:border-slate-200 focus:border-indigo-400 text-xs bg-transparent';
 
-function InlineCellInput({ value, onSave, placeholder, testId, ariaLabel }) {
+function InlineCellInput({ value, onSave, placeholder, testId, ariaLabel, listId }) {
   const savedValue = value || '';
   const [draft, setDraft] = useState(savedValue);
 
@@ -20,6 +21,7 @@ function InlineCellInput({ value, onSave, placeholder, testId, ariaLabel }) {
   return (
     <input
       value={draft}
+      list={listId}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={save}
       onKeyDown={(event) => {
@@ -86,6 +88,29 @@ export default function StagePlotChannelList({ api, channels, onChannelsChange, 
   const saveSequence = useRef(new Map());
   const [dragOverIndex, setDragOverIndex] = useState(null);
   const [advancedAudio, setAdvancedAudio] = useState(false);
+  const [sections, setSections] = useState(null); // null = follow the data: on whenever any row has a group
+  const hasGroups = channels.some((c) => (c.groupName || '').trim());
+  const showSections = sections ?? hasGroups;
+  const displayRows = showSections && hasGroups
+    ? groupItems(channels).flatMap((group) => [{ heading: group.name, count: group.items.length }, ...group.items.map((channel) => ({ channel, index: channels.indexOf(channel) }))])
+    : channels.map((channel, index) => ({ channel, index }));
+  const [renamingGroup, setRenamingGroup] = useState(null);
+
+  // Renaming a group relabels every row in it, saved together.
+  async function handleRenameGroup(from, to) {
+    setRenamingGroup(null);
+    const name = to.trim();
+    if (name === from) return;
+    const affected = channels.filter((c) => (c.groupName || 'Other') === from || (from === 'Other' && !c.groupName));
+    const previous = channels;
+    onChannelsChange(channels.map((c) => (affected.includes(c) ? { ...c, groupName: name || null } : c)));
+    try {
+      await Promise.all(affected.map((c) => api.updateChannel(c.id, { groupName: name })));
+    } catch (err) {
+      onChannelsChange(previous);
+      showToast(err.message || 'Could not rename the group. The previous names were restored.', 'error');
+    }
+  }
   const isLinked = (elementId) => channels.some((c) => c.elementId === elementId);
 
   async function handleAdd() {
@@ -163,6 +188,12 @@ export default function StagePlotChannelList({ api, channels, onChannelsChange, 
       <div className="flex items-center justify-between mb-2">
         <div className="text-xs font-semibold text-slate-500">Production List</div>
         <div className="flex items-center gap-3">
+          {hasGroups && (
+            <button type="button" onClick={() => setSections(!showSections)} aria-pressed={showSections} data-testid="stageplot-group-toggle"
+              className={`rounded-full border px-3 py-1 text-xs font-semibold ${showSections ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-600'}`}>
+              Sections {showSections ? 'on' : 'off'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setAdvancedAudio((value) => !value)}
@@ -184,6 +215,7 @@ export default function StagePlotChannelList({ api, channels, onChannelsChange, 
           <button type="button" onClick={handleAdd} data-testid="stageplot-add-channel-button" className="text-xs font-semibold text-indigo-600">+ Add Item</button>
         </div>
       </div>
+      <datalist id="stageplot-group-names">{groupSuggestions(channels).map((name) => <option key={name} value={name} />)}</datalist>
       <div className="border border-slate-200 rounded-lg overflow-x-auto">
         <table className="w-full text-xs min-w-[48rem]">
           <thead className="bg-slate-50 text-slate-400">
@@ -192,6 +224,7 @@ export default function StagePlotChannelList({ api, channels, onChannelsChange, 
               <th className="px-2 py-1.5 text-left w-8" title="Input channel number — the patch list">#</th>
               <th className="px-2 py-1.5 text-left w-28">Musician</th>
               <th className="px-2 py-1.5 text-left w-28" title="Source: the instrument or role patched to this channel">Instrument</th>
+              <th className="px-2 py-1.5 text-left w-24" title="The section this belongs to, such as Drums, Guitars or Vocals">Group</th>
               <th className="px-2 py-1.5 text-center w-10" title="Needs +48V phantom power (condenser mics, active DIs)">48V</th>
               <th className="px-2 py-1.5 text-center w-10" title="Needs an AC power drop at this position">Power</th>
               <th className="px-2 py-1.5 text-left w-64">Notes</th>
@@ -201,13 +234,28 @@ export default function StagePlotChannelList({ api, channels, onChannelsChange, 
           <tbody>
             {channels.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-2 py-4 text-center text-slate-400">No items yet.</td>
+                <td colSpan={9} className="px-2 py-4 text-center text-slate-400">No items yet.</td>
               </tr>
             )}
-            {channels.map((channel, index) => (
+            {displayRows.map((entry) => entry.heading !== undefined ? (
+              <tr key={`group-${entry.heading}`} className="border-t border-slate-200 bg-slate-100" data-testid="stageplot-group-heading">
+                <td colSpan={9} className="px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-slate-600">
+                  {renamingGroup === entry.heading ? (
+                    <input autoFocus defaultValue={entry.heading} maxLength={40} aria-label={`Rename group ${entry.heading}`} data-testid="stageplot-group-rename-input"
+                      onBlur={(e) => handleRenameGroup(entry.heading, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setRenamingGroup(null); }}
+                      className="rounded border border-indigo-400 px-1.5 py-0.5 text-xs font-semibold normal-case" />
+                  ) : (
+                    <>
+                      {entry.heading} <span className="font-normal normal-case text-slate-400">· {entry.count}</span>
+                      <button type="button" onClick={() => setRenamingGroup(entry.heading)} className="ml-2 font-semibold normal-case text-indigo-600 hover:underline">Rename</button>
+                    </>
+                  )}
+                </td>
+              </tr>
+            ) : (() => { const { channel, index } = entry; return (
               <Fragment key={channel.id}>
               <tr
-                draggable
+                draggable={!(showSections && hasGroups)}
                 onDragStart={() => { dragIndex.current = index; }}
                 onDragOver={(e) => { e.preventDefault(); setDragOverIndex(index); }}
                 onDrop={() => handleReorderDrop(index)}
@@ -232,6 +280,16 @@ export default function StagePlotChannelList({ api, channels, onChannelsChange, 
                     onSave={(source) => handleFieldChange(channel, { source })}
                     testId="stageplot-channel-instrument-input"
                     ariaLabel="Instrument or input source"
+                  />
+                </td>
+                <td className="px-1 py-1">
+                  <InlineCellInput
+                    value={channel.groupName || ''}
+                    onSave={(groupName) => handleFieldChange(channel, { groupName })}
+                    placeholder="Group"
+                    listId="stageplot-group-names"
+                    testId="stageplot-channel-group-input"
+                    ariaLabel="Group"
                   />
                 </td>
                 <td className="px-1 py-1 text-center">
@@ -297,7 +355,7 @@ export default function StagePlotChannelList({ api, channels, onChannelsChange, 
               </tr>
               {advancedAudio && (
                 <tr className="border-t border-slate-100 bg-slate-50/70" data-testid="stageplot-channel-advanced-row">
-                  <td colSpan={8} className="px-4 py-3">
+                  <td colSpan={9} className="px-4 py-3">
                     <div className="mb-2 flex items-center justify-between">
                       <div>
                         <div className="font-semibold text-slate-700">Channel {channel.channelNumber}: {channel.source || 'Unnamed input'}</div>
@@ -325,7 +383,7 @@ export default function StagePlotChannelList({ api, channels, onChannelsChange, 
                 </tr>
               )}
               </Fragment>
-            ))}
+            ); })())}
           </tbody>
         </table>
       </div>

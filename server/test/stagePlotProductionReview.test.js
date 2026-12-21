@@ -46,3 +46,19 @@ test('the review sends the list and the conversation, and returns the reply, tap
   assert.equal(result.suggestions[0].phantomPower, true);
   assert.ok(reviewData({ channels }).includes('Kick In'));
 });
+
+test('every added row can carry a group, fill only sets a missing group, and systems go to the backline without repeats', () => {
+  const withGroup = [{ ...channels[0], groupName: 'Drums' }, channels[1]];
+  const out = cleanSuggestions([
+    { action: 'add', source: 'Snare Top', groupName: 'Drums', inputType: 'mic' },
+    { action: 'fill', channelNumber: '1', groupName: 'Percussion' },
+    { action: 'fill', channelNumber: '2', groupName: 'Bass' },
+    { action: 'add_backline', item: 'Line array PA', quantity: '2', groupName: 'Systems' },
+    { action: 'add_backline', item: 'drum kit', quantity: '1', groupName: 'Drums' },
+  ], withGroup, [{ item: 'Drum Kit' }]);
+  assert.deepEqual(out.map((s) => s.action), ['add', 'fill', 'add_backline']);
+  assert.equal(out[0].groupName, 'Drums');
+  assert.equal(out[1].channelNumber, 2);
+  assert.equal(out[1].groupName, 'Bass');
+  assert.deepEqual([out[2].item, out[2].quantity, out[2].groupName], ['Line array PA', 2, 'Systems']);
+});

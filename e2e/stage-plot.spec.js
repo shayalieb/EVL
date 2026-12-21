@@ -1749,3 +1749,48 @@ test.describe('AI review of the production list', () => {
     }).toBe('Bass|di|My own DI ; Kick In|mic|Beta 91A ; Snare Top|mic|Shure SM57');
   });
 });
+
+
+test.describe('production list groups', () => {
+  test('rows can be grouped, shown in sections, renamed together, and the AI can fill groups and add PA to Systems', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page, 'Group Gig');
+    await openEditor(page, eventId);
+    const post = async (data) => (await page.request.post(`${API}/stage-plots/${eventId}/channels`, { data })).json();
+    await post({ source: 'Kick In', groupName: 'Drums' });
+    await post({ source: 'Snare Top', groupName: 'Drums' });
+    await post({ source: 'Lead Vocal', groupName: 'Vocals' });
+    await post({ source: 'Talkback' });
+    await page.reload();
+    await showTab(page, 'production');
+
+    // Sections appear because rows have groups; ungrouped rows land under Other.
+    const headings = page.getByTestId('stageplot-group-heading');
+    await expect(headings).toHaveText([/Drums/, /Vocals/, /Other/]);
+    await page.getByTestId('stageplot-group-toggle').click();
+    await expect(headings).toHaveCount(0);
+    await page.getByTestId('stageplot-group-toggle').click();
+
+    // Renaming a group relabels every row in it.
+    await headings.first().getByRole('button', { name: 'Rename' }).click();
+    await page.getByTestId('stageplot-group-rename-input').fill('Percussion');
+    await page.getByTestId('stageplot-group-rename-input').press('Enter');
+    await expect.poll(async () => (await getPlot(page, eventId)).channels.filter((c) => c.groupName === 'Percussion').length).toBe(2);
+
+    // The AI fills the missing group and adds the PA to the backline in Systems.
+    await page.route('**/ai-review', (route) => route.fulfill({ json: {
+      reply: 'Grouped the talkback and added a PA.', quickReplies: [], done: true,
+      suggestions: [
+        { id: 's0', action: 'fill', channelNumber: 4, channelId: 'x', source: 'Talkback', groupName: 'Systems', reason: 'Not an instrument' },
+        { id: 's1', action: 'add_backline', item: 'Line array PA', quantity: 2, groupName: 'Systems', reason: 'Venue needs the PA spec' },
+      ],
+    } }));
+    await page.getByTestId('stage-plot-ai-review-button').click();
+    await expect(page.getByTestId('stage-plot-ai-chat')).toContainText('added a PA');
+    await page.getByTestId('stage-plot-ai-apply-button').click();
+    await expect.poll(async () => {
+      const plot = await getPlot(page, eventId);
+      return `${plot.channels.find((c) => c.source === 'Talkback')?.groupName}|${plot.backlineItems.map((b) => `${b.item}:${b.quantity}:${b.groupName}`).join(',')}`;
+    }).toBe('Systems|Line array PA:2:Systems');
+  });
+});

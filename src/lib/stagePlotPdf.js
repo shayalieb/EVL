@@ -9,6 +9,7 @@ import { formatEventDate, formatEventTime } from './format';
 import { getStagePlotTechnicalDetailLines } from './stagePlotTechnicalDetails';
 import { groupMonitorMixes } from './stagePlotMonitorMixes';
 import { buildStagePlotSvg } from './stagePlotSvg';
+import { rowsWithGroupHeadings } from './productionGroups';
 import { riderNoteRows } from './riderNotes';
 import { riderSummary } from './stagePlotTechPackData';
 
@@ -175,10 +176,11 @@ async function buildStagePlotDoc({ eventId, eventName, event, stagePlot, busines
       startY: y,
       margin: { left: marginX },
       head: [[...['#', 'Musician', 'Instrument', '48V', 'Power', 'Notes'], ...(hasTechnicalDetails ? ['Technical requirements'] : [])]],
-      body: stagePlot.channels
-        .slice()
-        .sort((a, b) => a.channelNumber - b.channelNumber)
-        .map((c) => [...[c.channelNumber, c.musicianName || '', c.source, c.phantomPower ? '✓' : '', c.powerNeeded ? '✓' : '', stagePlotNotesToPlainText(c.monitorNotes)], ...(hasTechnicalDetails ? [technicalDetails(c)] : [])]),
+      body: rowsWithGroupHeadings(
+        stagePlot.channels.slice().sort((a, b) => a.channelNumber - b.channelNumber),
+        (c) => [...[c.channelNumber, c.musicianName || '', c.source, c.phantomPower ? '✓' : '', c.powerNeeded ? '✓' : '', stagePlotNotesToPlainText(c.monitorNotes)], ...(hasTechnicalDetails ? [technicalDetails(c)] : [])],
+        hasTechnicalDetails ? 7 : 6,
+      ),
       ...tableStyle,
     });
   }
@@ -219,7 +221,7 @@ async function buildStagePlotDoc({ eventId, eventName, event, stagePlot, busines
       startY: y,
       margin: { left: marginX },
       head: [['Item', 'Qty', 'Provided By', 'Notes']],
-      body: stagePlot.backlineItems.map((i) => [i.fragile ? `${i.item}\nFRAGILE – handle with care` : i.item, i.quantity, PROVIDED_BY_LABELS[i.providedBy] || 'TBD', stagePlotNotesToPlainText(i.notesHtml)]),
+      body: rowsWithGroupHeadings(stagePlot.backlineItems, (i) => [i.fragile ? `${i.item}\nFRAGILE – handle with care` : i.item, i.quantity, PROVIDED_BY_LABELS[i.providedBy] || 'TBD', stagePlotNotesToPlainText(i.notesHtml)], 4),
       ...tableStyle,
     });
   }

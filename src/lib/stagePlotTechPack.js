@@ -7,6 +7,7 @@ import { getDocumentStyle } from './documentLayouts';
 import { drawLetterhead, drawHeaderRule, getAutoTableStyle, rasterizeSvg as rasterize } from './documentPdfKit';
 import { eventDetailRows, summaryBlocks } from './stagePlotPdf';
 import { formatEventTime } from './format';
+import { rowsWithGroupHeadings } from './productionGroups';
 import { stagePlotNotesToPlainText } from './stagePlotNotes';
 import { getStagePlotTechnicalDetailLines } from './stagePlotTechnicalDetails';
 import { groupMonitorMixes } from './stagePlotMonitorMixes';
@@ -88,9 +89,9 @@ export async function buildTechPackDoc({ eventName, event, stagePlot, businessIn
   if (channels.length) {
     y = await heading('Input & Monitor List');
     const detail = (channel, name) => getStagePlotTechnicalDetailLines(channel).find((line) => line.heading === name)?.value || '';
-    y = table(y, ['Ch', 'Source', 'Musician', 'Mic / DI', 'Stand & connection', 'Monitor mix', '48V', 'Notes'], channels.map((c) => [
+    y = table(y, ['Ch', 'Source', 'Musician', 'Mic / DI', 'Stand & connection', 'Monitor mix', '48V', 'Notes'], rowsWithGroupHeadings(channels, (c) => [
       c.channelNumber, c.source || '', c.musicianName || '', detail(c, 'Input'), detail(c, 'Connection'), c.monitorMix || '', c.phantomPower ? 'Yes' : '', stagePlotNotesToPlainText(c.monitorNotes),
-    ]));
+    ], 8));
     const mixes = groupMonitorMixes(channels);
     if (mixes.length) table(y, ['Monitor mix', 'Who hears it'], mixes.map((mix) => [mix.label, mix.sources.join(', ')]));
   }

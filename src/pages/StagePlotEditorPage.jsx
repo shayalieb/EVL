@@ -445,8 +445,8 @@ export default function StagePlotEditorPage({ onClose } = {}) {
 
   async function handleAiReviewApply(suggestions) {
     try {
-      const { applied, channels } = await applyStagePlotAiReview(eventId, suggestions);
-      setPlot((prev) => ({ ...prev, channels }));
+      const { applied, channels, backlineItems } = await applyStagePlotAiReview(eventId, suggestions);
+      setPlot((prev) => ({ ...prev, channels, backlineItems: backlineItems || prev.backlineItems }));
       showToast(`Updated the production list (${applied} change${applied === 1 ? '' : 's'})`);
       return true;
     } catch (err) {

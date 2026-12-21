@@ -1460,6 +1460,8 @@ model StagePlotChannel {
   // Where the signal is split to (FOH, monitors, broadcast/record) and any talkback routing for this input.
   splitTo          String?
   talkback         String?
+  // A section of the rider such as Drums, Guitars, Vocals or Systems. Free text, so each account sets its own.
+  groupName        String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1489,6 +1491,7 @@ model StagePlotBacklineItem {
   notesHtml  String? @db.Text
   // Fragile / handle with care: flagged on the rider so loaders and the venue take care with it.
   fragile    Boolean @default(false)
+  groupName  String? // same sections as the production list, so PA, LED and lighting can sit in a "Systems" group
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

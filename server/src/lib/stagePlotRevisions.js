@@ -1,4 +1,4 @@
-const CHANNEL_FIELDS = ['channelNumber', 'source', 'musicianName', 'phantomPower', 'powerNeeded', 'monitorNotes', 'elementId', 'inputType', 'preferredDevice', 'substituteDevice', 'standType', 'connectionType', 'channelFormat', 'stageboxName', 'stageboxInput', 'providedBy', 'monitorMix', 'powerDetails', 'cableDetails', 'splitTo', 'talkback'];
+const CHANNEL_FIELDS = ['groupName', 'channelNumber', 'source', 'musicianName', 'phantomPower', 'powerNeeded', 'monitorNotes', 'elementId', 'inputType', 'preferredDevice', 'substituteDevice', 'standType', 'connectionType', 'channelFormat', 'stageboxName', 'stageboxInput', 'providedBy', 'monitorMix', 'powerDetails', 'cableDetails', 'splitTo', 'talkback'];
 
 export function stagePlotContentUpdatedAt(plot) {
   return [plot.updatedAt, ...(plot.pages || []).map((item) => item.updatedAt), ...(plot.channels || []).map((item) => item.updatedAt), ...(plot.backlineItems || []).map((item) => item.updatedAt)]
@@ -13,7 +13,7 @@ export function buildStagePlotSnapshot(plot, event = null) {
     pages: (plot.pages || []).slice().sort((a, b) => a.order - b.order).map((page) => ({ order: page.order, name: page.name, scene: page.scene, thumbnailStorageKey: page.thumbnailStorageKey })),
     channels: (plot.channels || []).slice().sort((a, b) => a.channelNumber - b.channelNumber).map((channel) => Object.fromEntries(CHANNEL_FIELDS.map((field) => [field, channel[field] ?? null]))),
     riderNotes: plot.riderNotes && typeof plot.riderNotes === 'object' ? plot.riderNotes : {},
-    backlineItems: (plot.backlineItems || []).map((item) => ({ item: item.item, quantity: item.quantity, providedBy: item.providedBy, notesHtml: item.notesHtml, fragile: !!item.fragile })),
+    backlineItems: (plot.backlineItems || []).map((item) => ({ item: item.item, quantity: item.quantity, providedBy: item.providedBy, notesHtml: item.notesHtml, fragile: !!item.fragile, groupName: item.groupName ?? null })),
   };
 }
 

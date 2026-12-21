@@ -3,6 +3,7 @@ import useConfirm from './ui/useConfirm';
 import CanvasNotesPopover from './CanvasNotesPopover';
 import { stagePlotNotesToPlainText } from '../lib/stagePlotNotes';
 import { useToast } from './ui/Toast';
+import { groupItems, groupSuggestions } from '../lib/productionGroups';
 
 const PROVIDED_BY_OPTIONS = ['', 'band', 'venue', 'rental'];
 const PROVIDED_BY_LABELS = { band: 'Band', venue: 'Venue', rental: 'Rental' };
@@ -62,11 +63,13 @@ export default function StagePlotBacklineList({ api, items, onItemsChange }) {
         <div className="text-xs font-semibold text-slate-500">Backline List</div>
         <button type="button" onClick={handleAdd} data-testid="stageplot-add-backline-item-button" className="text-xs font-semibold text-indigo-600">+ Add Item</button>
       </div>
+      <datalist id="stageplot-backline-group-names">{groupSuggestions(items).map((name) => <option key={name} value={name} />)}</datalist>
       <div className="border border-slate-200 rounded-lg overflow-x-auto">
         <table className="w-full text-xs min-w-[42rem]">
           <thead className="bg-slate-50 text-slate-400">
             <tr>
               <th className="px-2 py-1.5 text-left">Item</th>
+              <th className="px-2 py-1.5 text-left w-24" title="The section this belongs to, such as Drums or Systems (PA, LED, lighting)">Group</th>
               <th className="px-2 py-1.5 text-left w-16">Qty</th>
               <th className="px-2 py-1.5 text-left w-24">Provided By</th>
               <th className="px-2 py-1.5 text-left w-64">Notes</th>
@@ -76,10 +79,14 @@ export default function StagePlotBacklineList({ api, items, onItemsChange }) {
           <tbody>
             {items.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-2 py-4 text-center text-slate-400">No backline items yet.</td>
+                <td colSpan={6} className="px-2 py-4 text-center text-slate-400">No backline items yet.</td>
               </tr>
             )}
-            {items.map((item) => (
+            {groupItems(items).flatMap((group) => [...(group.name ? [{ heading: group.name, count: group.items.length }] : []), ...group.items]).map((item) => item.heading !== undefined ? (
+              <tr key={`group-${item.heading}`} className="border-t border-slate-200 bg-slate-100" data-testid="stageplot-backline-group-heading">
+                <td colSpan={6} className="px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-slate-600">{item.heading} <span className="font-normal normal-case text-slate-400">· {item.count}</span></td>
+              </tr>
+            ) : (
               <tr key={item.id} data-testid="stageplot-backline-row" className={`border-t border-slate-100 ${busyId === item.id ? 'opacity-50' : ''}`}>
                 <td className="px-1 py-1">
                   <input
@@ -92,6 +99,18 @@ export default function StagePlotBacklineList({ api, items, onItemsChange }) {
                     <input type="checkbox" checked={!!item.fragile} onChange={(e) => handleFieldChange(item, { fragile: e.target.checked })} data-testid="stageplot-backline-fragile-checkbox" />
                     <span className={item.fragile ? 'font-semibold text-red-600' : ''}>Fragile</span>
                   </label>
+                </td>
+                <td className="px-1 py-1">
+                  <input
+                    value={item.groupName || ''}
+                    list="stageplot-backline-group-names"
+                    placeholder="Group"
+                    maxLength={40}
+                    onChange={(e) => handleFieldChange(item, { groupName: e.target.value })}
+                    aria-label="Group"
+                    data-testid="stageplot-backline-group-input"
+                    className={cellInputClass}
+                  />
                 </td>
                 <td className="px-1 py-1">
                   <input

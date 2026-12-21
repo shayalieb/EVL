@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { SparkleIcon } from './ui/icons';
 
-const FIELD_LABELS = { inputType: 'Input', preferredDevice: 'Device', standType: 'Stand', connectionType: 'Connection', monitorMix: 'Monitor', powerDetails: 'Power' };
-const keyOf = (s) => `${s.action}|${s.action === 'fill' ? s.channelNumber : s.source}`;
+const FIELD_LABELS = { groupName: 'Group', inputType: 'Input', preferredDevice: 'Device', standType: 'Stand', connectionType: 'Connection', monitorMix: 'Monitor', powerDetails: 'Power' };
+const keyOf = (s) => `${s.action}|${s.action === 'fill' ? s.channelNumber : s.action === 'add_backline' ? s.item : s.source}`;
+const nameOf = (s) => (s.action === 'add_backline' ? `${s.quantity > 1 ? `${s.quantity} × ` : ''}${s.item}` : s.source);
 
 function detailsOf(s) {
   const parts = Object.keys(FIELD_LABELS).filter((key) => s[key]).map((key) => `${FIELD_LABELS[key]}: ${s[key]}`);
@@ -92,15 +93,16 @@ export default function StagePlotAiReview({ onReview, onApply }) {
   const toggle = (s) => setUnticked((current) => { const next = new Set(current); const key = keyOf(s); if (next.has(key)) next.delete(key); else next.add(key); return next; });
   const row = (s) => (
     <li key={keyOf(s)} className="flex items-start gap-2 py-1.5">
-      <input type="checkbox" checked={!unticked.has(keyOf(s))} onChange={() => toggle(s)} className="mt-1" aria-label={`${s.action === 'add' ? 'Add' : 'Fill in'} ${s.source}`} />
+      <input type="checkbox" checked={!unticked.has(keyOf(s))} onChange={() => toggle(s)} className="mt-1" aria-label={`${s.action === 'fill' ? 'Fill in' : 'Add'} ${nameOf(s)}`} />
       <div className="min-w-0 text-sm">
-        <div className="font-semibold text-slate-800">{s.action === 'fill' ? `Ch ${s.channelNumber} · ` : ''}{s.source}</div>
+        <div className="font-semibold text-slate-800">{s.action === 'fill' ? `Ch ${s.channelNumber} · ` : ''}{nameOf(s)}</div>
         {detailsOf(s) && <div className="text-xs text-slate-600">{detailsOf(s)}</div>}
         {s.reason && <div className="text-xs text-slate-400">{s.reason}</div>}
       </div>
     </li>
   );
   const adds = suggestions.filter((s) => s.action === 'add');
+  const gear = suggestions.filter((s) => s.action === 'add_backline');
   const fills = suggestions.filter((s) => s.action === 'fill');
 
   return (
@@ -134,6 +136,7 @@ export default function StagePlotAiReview({ onReview, onApply }) {
         <div className="flex flex-col" data-testid="stage-plot-ai-suggestions">
           <div className="flex-1 space-y-3 md:max-h-[26rem] md:overflow-y-auto">
             {adds.length > 0 && (<div><div className="text-xs font-bold uppercase tracking-wide text-slate-500">New rows to add</div><ul className="divide-y divide-slate-100">{adds.map(row)}</ul></div>)}
+            {gear.length > 0 && (<div><div className="text-xs font-bold uppercase tracking-wide text-slate-500">Equipment and systems to add to the backline</div><ul className="divide-y divide-slate-100">{gear.map(row)}</ul></div>)}
             {fills.length > 0 && (<div><div className="text-xs font-bold uppercase tracking-wide text-slate-500">Details to fill in on existing rows</div><ul className="divide-y divide-slate-100">{fills.map(row)}</ul></div>)}
             {!suggestions.length && <p className="text-sm text-slate-400">{loading ? 'Looking at your list…' : 'Suggestions appear here as we talk.'}</p>}
           </div>
