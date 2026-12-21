@@ -49,12 +49,12 @@ export async function prepareInboxMail({ tracking, from, to, subject, html }, db
     attachments: tracking.storedAttachments?.length ? { create: tracking.storedAttachments } : undefined,
   } });
   const previous = await db.inboxMessage.findFirst({ where: { threadId: thread.id, direction: 'inbound', internetMessageId: { not: null } }, orderBy: { createdAt: 'desc' } });
-  return { threadId: thread.id, messageId: message.id, replyTo: domain ? thread.replyAlias : null, headers: previous?.internetMessageId ? { 'In-Reply-To': previous.internetMessageId, References: previous.internetMessageId } : undefined };
+  return { threadId: thread.id, messageId: message.id, replyTo: domain ? thread.replyAlias : null, hadReplyTo: !!domain, headers: previous?.internetMessageId ? { 'In-Reply-To': previous.internetMessageId, References: previous.internetMessageId } : undefined };
 }
 
 export async function finishInboxMail(prepared, result, db = prisma) {
   await db.$transaction([
-    db.inboxMessage.update({ where: { id: prepared.messageId }, data: { providerMessageId: result.data?.id || null, deliveryStatus: 'sent' } }),
+    db.inboxMessage.update({ where: { id: prepared.messageId }, data: { providerMessageId: result.data?.id || null, deliveryStatus: 'sent', ...(result.fromAddress ? { fromAddress: result.fromAddress } : {}) } }),
     db.inboxThread.update({ where: { id: prepared.threadId }, data: { lastMessageAt: new Date(), archivedAt: null } }),
   ]);
 }

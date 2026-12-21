@@ -10,6 +10,8 @@ import { prisma } from './lib/prisma.js';
 import { withTouchThrottle } from './lib/touchThrottledStore.js';
 import authRouter from './routes/auth.js';
 import googleAuthRouter from './routes/googleAuth.js';
+import gmailRouter from './routes/gmail.js';
+import { startGmailSyncScheduler } from './lib/gmailSync.js';
 import teamRouter from './routes/team.js';
 import accountDataRouter from './routes/accountData.js';
 import emailRouter from './routes/email.js';
@@ -246,6 +248,7 @@ app.get('/api/ready', asyncHandler(async (req, res) => {
   res.json({ ok: true, ...releaseInfo() });
 }));
 app.use('/api/auth/google', googleAuthRouter);
+app.use('/api/gmail', gmailRouter);
 app.use('/api/auth', authRouter);
 app.use('/api/team', teamRouter);
 app.use('/api/account-data', accountDataRouter);
@@ -397,6 +400,7 @@ export function startServer() {
       startQuickBooksReconciliationScheduler(),
       startEmailDomainHealthScheduler(),
       startContractorGoogleSyncScheduler(),
+      startGmailSyncScheduler(),
     );
   });
   server.once('error', (err) => {

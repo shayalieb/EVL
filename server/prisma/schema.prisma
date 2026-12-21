@@ -179,6 +179,7 @@ model Account {
   quickBooksConnection        QuickBooksConnection?
   googleCalendarConnection    GoogleCalendarConnection?
   contractorGoogleConnections ContractorGoogleConnection[]
+  gmailConnection             GmailConnection?
   quickBooksPilot             QuickBooksPilot?
   quickBooksAccessEnabled     Boolean                      @default(false)
   quickBooksAccessEnabledAt   DateTime?
@@ -2538,4 +2539,26 @@ model ContractorGoogleConnection {
   updatedAt             DateTime  @updatedAt
 
   @@unique([accountId, contractorId])
+}
+
+// The business's own Gmail / Google Workspace mailbox. While it is active, email GigWorks sends for the account goes out
+// through this mailbox (so it comes from their real address and lands in their Sent folder), and mail with their clients and
+// contractors is read back into the Inbox. Tokens are encrypted before they reach Prisma.
+model GmailConnection {
+  id                    String    @id @default(cuid())
+  accountId             String    @unique
+  account               Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  connectedByUserId     String?
+  googleEmail           String
+  hostedDomain          String?
+  accessTokenEncrypted  String    @db.Text
+  refreshTokenEncrypted String?   @db.Text
+  accessTokenExpiresAt  DateTime
+  status                String    @default("active")
+  lastError             String?   @db.Text
+  // Mail newer than this is looked at on the next sync.
+  syncedThrough         DateTime?
+  lastSyncedAt          DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 }

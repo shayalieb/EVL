@@ -1,6 +1,7 @@
 import { getResendClient } from './resend.js';
 import { getVerifiedEmailDomain } from './emailDomains.js';
 import { withTimeout } from './withTimeout.js';
+import { hasActiveGmail, sendThroughGmail } from './gmailMailer.js';
 
 // Resend's SDK doesn't expose a way to pass a per-call timeout/AbortSignal
 // through its typed send() methods — see withTimeout.js for what this can
@@ -203,7 +204,11 @@ export async function sendMail({ from: rawFrom, to: rawTo, cc: rawCc, subject: r
   const to = Array.isArray(rawTo) ? rawTo.map(oneLine) : oneLine(rawTo);
   const cc = Array.isArray(rawCc) ? rawCc.map(oneLine).filter(Boolean) : [];
   const subject = oneLine(rawSubject);
-  const resend = getResendClient();
+  // Throws when RESEND_API_KEY is missing, exactly as before; only a connected Gmail can still send without it.
+  let resend = null;
+  let resendError = null;
+  try { resend = getResendClient(); } catch (error) { resendError = error; }
+  if (resendError && !(await hasActiveGmail(tracking?.accountId))) throw resendError;
   const finalHtml = typeof html === 'object' && html !== null ? html.toString() : html;
   const embeddedAttachments = (typeof html === 'object' && html !== null && Array.isArray(html.attachments)) ? html.attachments : [];
   const finalAttachments = [...(attachments || []), ...embeddedAttachments];
@@ -211,7 +216,13 @@ export async function sendMail({ from: rawFrom, to: rawTo, cc: rawCc, subject: r
   const inbox = tracking ? await import('./inboxMail.js') : null;
   const prepared = inbox ? await inbox.prepareInboxMail({ tracking, from, to, subject, html: finalHtml }) : null;
   let result;
-  try {
+  // A business with its own Gmail connected sends through it, so the mail comes from their real address and lands in their Sent
+  // folder; if Gmail cannot send right now, the platform's own sender takes over so nothing is lost.
+  const viaGmail = tracking?.accountId ? await sendThroughGmail({ accountId: tracking.accountId, from, to, cc, subject, html: finalHtml, replyTo, headers: { ...headers, ...prepared?.headers }, attachments: finalAttachments }) : null;
+  if (viaGmail) {
+    result = { data: { id: viaGmail.providerMessageId }, via: 'gmail', fromAddress: viaGmail.fromAddress };
+  } else try {
+    if (resendError) throw resendError;
     result = await withTimeout(resend.emails.send({
       from,
       to,
@@ -241,7 +252,7 @@ export async function sendMail({ from: rawFrom, to: rawTo, cc: rawCc, subject: r
     // A provider-accepted message must not be resent because history failed.
     await inbox.finishInboxMail(prepared, result).catch((error) => console.error('Failed to finalize inbox delivery:', error));
     result.inboxThreadId = prepared.threadId;
-    result.replyTrackingActive = !!prepared.replyTo;
+    result.replyTrackingActive = result.via === 'gmail' ? false : !!prepared.replyTo;
   }
   return result;
 }
