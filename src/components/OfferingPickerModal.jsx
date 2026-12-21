@@ -1,3 +1,4 @@
+import { ensembleMembers } from '../lib/ensemblePricing';
 import { useState } from 'react';
 import Modal from './ui/Modal';
 import OfferingModal from './OfferingModal';
@@ -25,7 +26,10 @@ function buildEnsembleOffering(group, contractors) {
     .filter(Boolean)
     .map((c) => formatInstrumentLine(c));
   const amount = computeGroupPrice(group, contractors);
-  return { id: uid('offitem'), name: group.name, details: '', type: 'ensemble', amount: String(amount), unitCount: '', ratePerUnit: '', instruments };
+  // members and packagePrice are internal (the server strips them before a client sees anything): they let the price
+  // follow the rate tier chosen for the gig. A flat package price on the group is kept, never overwritten by a tier.
+  const hasFlat = group.price !== '' && group.price !== null && group.price !== undefined && !Number.isNaN(Number(group.price));
+  return { id: uid('offitem'), name: group.name, details: '', type: 'ensemble', amount: String(amount), unitCount: '', ratePerUnit: '', instruments, groupId: group.id, members: ensembleMembers(group, contractors), ...(hasFlat ? { packagePrice: String(group.price) } : {}) };
 }
 
 const inputClass = 'w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';

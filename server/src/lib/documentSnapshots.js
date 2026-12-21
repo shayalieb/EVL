@@ -47,7 +47,7 @@ export function proposalSnapshot({ businessInfo, client, booking }) {
     proposal: {
       hours: proposal.hours,
       lineItems: proposal.lineItems || [],
-      offerings: proposal.offerings || [],
+      offerings: clientOfferings(proposal.offerings),
       sections: proposal.sections || [],
     },
   };
@@ -74,7 +74,7 @@ export function contractSnapshot({ businessInfo, client, booking, accepted, cont
     },
     hours: source.hours || '',
     lineItems: asList(source.lineItems),
-    offerings: asList(source.offerings),
+    offerings: clientOfferings(source.offerings),
     title: contractTemplate?.title || 'Event Contract',
     // The proposal's own sections win; the account template only fills in when the proposal has none.
     sections: withDefaultEsignSection(asList(booking.proposal?.sections).length ? booking.proposal.sections : asList(contractTemplate?.sections)),
@@ -84,6 +84,18 @@ export function contractSnapshot({ businessInfo, client, booking, accepted, cont
       documentTextScale: businessInfo?.documentTextScale,
     },
   };
+}
+
+// An ensemble line carries its members, their rate tiers and any package price so the price can follow the rate chosen for
+// the gig. That is internal: a client sees the instruments and the total, never who is booked or what each is paid.
+const INTERNAL_OFFERING_FIELDS = ['members', 'packagePrice', 'groupId'];
+export function clientOfferings(offerings) {
+  return asList(offerings).map((offering) => {
+    if (!offering || typeof offering !== 'object') return offering;
+    const copy = { ...offering };
+    for (const field of INTERNAL_OFFERING_FIELDS) delete copy[field];
+    return copy;
+  });
 }
 
 export const documentTotal = (lineItems, offerings) =>

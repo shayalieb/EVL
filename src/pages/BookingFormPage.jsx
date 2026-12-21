@@ -24,6 +24,8 @@ import { useData } from '../context/DataContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/ui/Toast';
 import { uid } from '../lib/storage';
+import { applyTierName, commonTierName, memberTier, memberPrice, membersTotal, tierNamesFor } from '../lib/ensemblePricing';
+import { getPricingTiers } from '../lib/pricingTiers';
 import { idsOf, mergeById, mergeOfferings } from '../lib/contractSync';
 import NotesButton from '../components/NotesButton';
 import EmailButton from '../components/EmailButton';
@@ -221,8 +223,21 @@ const CONTRACT_LOG_LABELS = {
 // from that point on.
 function OfferingsEditor({ offerings, onChange, onAddClick }) {
   const [askConfirm, confirmDialog] = useConfirm();
+  const { contractors } = useData();
+  const [rateNotices, setRateNotices] = useState({});
   function handleUpdate(id, patch) {
     onChange(offerings.map((o) => (o.id === id ? { ...o, ...patch } : o)));
+  }
+
+  // Changing who is on which rate re-prices the ensemble from its members, unless the group has a flat package price
+  // (that stays until the person chooses to price from the members instead).
+  function setMembers(o, members, patch = {}) {
+    handleUpdate(o.id, { members, ...(o.packagePrice ? {} : { amount: String(membersTotal(members, contractors)) }), ...patch });
+  }
+  function chooseRate(o, name) {
+    const { members, missing } = applyTierName(o.members, contractors, name);
+    setMembers(o, members);
+    setRateNotices((current) => ({ ...current, [o.id]: missing.length ? `No "${name}" rate on file for ${missing.join(', ')}. They stay on their current rate: check them below.` : '' }));
   }
 
   function handleRemove(o) {
@@ -291,7 +306,50 @@ function OfferingsEditor({ offerings, onChange, onAddClick }) {
                   ✕
                 </button>
               </div>
-              {o.type === 'ensemble' ? (
+              {o.type === 'ensemble' && (o.members || []).length > 0 ? (() => {
+                const names = tierNamesFor(o.members, contractors);
+                const common = commonTierName(o.members, contractors);
+                const total = membersTotal(o.members, contractors);
+                return (
+                  <div className="mb-2 space-y-2" data-testid="booking-form-ensemble-pricing">
+                    <label className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                      Rate for this gig
+                      <select value={common} onChange={(e) => chooseRate(o, e.target.value)} data-testid="booking-form-ensemble-rate-select" className="w-44 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-normal normal-case text-slate-700">
+                        {!common && <option value="">Mixed rates</option>}
+                        {names.map((name) => <option key={name} value={name}>{name}</option>)}
+                      </select>
+                      <span className="text-[11px] font-normal normal-case text-slate-400">Applies to every musician who has a rate with this name.</span>
+                    </label>
+                    {rateNotices[o.id] && <p className="text-xs text-amber-700" data-testid="booking-form-ensemble-rate-notice">{rateNotices[o.id]}</p>}
+                    <ul className="space-y-1">
+                      {o.members.map((member, idx) => {
+                        const contractor = contractors.find((c) => c.id === member.contractorId);
+                        const tiers = contractor ? getPricingTiers(contractor) : [];
+                        return (
+                          <li key={`${member.contractorId}-${idx}`} data-testid="booking-form-offering-instrument-row" className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-1.5 text-sm text-slate-600">
+                            <span className="min-w-0 flex-1 truncate">• {member.instrument}{!contractor && <span className="ml-1 text-xs text-red-600">(no longer on file)</span>}</span>
+                            {tiers.length > 1 ? (
+                              <select value={memberTier(member, contractors)?.id || ''} onChange={(e) => setMembers(o, o.members.map((m, i) => (i === idx ? { ...m, tierId: e.target.value } : m)))} data-testid="booking-form-ensemble-member-rate-select" aria-label={`Rate for ${member.instrument}`} className="w-36 rounded border border-slate-300 px-2 py-1 text-xs">
+                                {tiers.map((tier) => <option key={tier.id} value={tier.id}>{tier.name}</option>)}
+                              </select>
+                            ) : <span className="text-xs text-slate-400">{memberTier(member, contractors)?.name}</span>}
+                            <span className="w-20 text-right text-xs font-semibold text-slate-600">{currency(memberPrice(member, contractors))}</span>
+                            <button type="button" onClick={() => setMembers(o, o.members.filter((_, i) => i !== idx), { instruments: (o.instruments || []).filter((_, i) => i !== idx) })} data-testid="booking-form-offering-instrument-remove-button" className="shrink-0 text-slate-300 hover:text-red-600" aria-label={`Remove ${member.instrument}`}>✕</button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                      <span>Musicians at these rates: <strong className="text-slate-700">{currency(total)}</strong></span>
+                      {o.packagePrice ? (
+                        <span>Package price {currency(Number(o.packagePrice))} applies. <button type="button" onClick={() => handleUpdate(o.id, { amount: String(total), packagePrice: undefined })} data-testid="booking-form-ensemble-use-members-button" className="font-semibold text-indigo-600 hover:underline">Price from the musicians instead</button></span>
+                      ) : Number(o.amount) !== total ? (
+                        <span>Amount was changed by hand. <button type="button" onClick={() => handleUpdate(o.id, { amount: String(total) })} data-testid="booking-form-ensemble-match-button" className="font-semibold text-indigo-600 hover:underline">Match the musicians' total</button></span>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })() : o.type === 'ensemble' ? (
                 <div className="mb-2">
                   {(o.instruments || []).length === 0 ? (
                     <div className="text-xs text-slate-400 italic">No musicians in this ensemble.</div>
