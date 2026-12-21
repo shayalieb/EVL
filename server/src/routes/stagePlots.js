@@ -10,6 +10,8 @@ import { withSerializableTransaction } from '../lib/serializableTransaction.js';
 import { isText, isNonEmptyText, isSceneObject, isChannelNumber } from '../lib/stagePlotInput.js';
 import { decodeStagePlotThumbnail, deleteStagePlotThumbnailIfUnused } from '../lib/stagePlotThumbnails.js';
 import { createRateLimiter } from '../lib/rateLimiter.js';
+import { reviewProductionList, cleanSuggestions } from '../lib/stagePlotProductionReview.js';
+import { AiError } from '../lib/ai.js';
 import { parseStagePlotEquipmentPrompt } from '../lib/stagePlotItemParser.js';
 import { KNOWN_EQUIPMENT_TYPES, equipmentSuggestionLabel, equipmentSuggestionPrompt } from '../lib/stagePlotEquipmentReference.js';
 import { logEquipmentUsage, getEquipmentSuggestions } from '../lib/stagePlotEquipmentUsage.js';
@@ -435,6 +437,51 @@ router.post('/:eventId/ai-items/confirm', asyncHandler(async (req, res) => {
     .catch((err) => console.error('Failed to log stage plot equipment usage:', err));
 
   res.status(201).json({ channels: result.channels, backlineItems: result.backlineItems });
+}));
+
+// The production-list assistant: reads the list and proposes additions, fills and questions. Read-only until the apply
+// step below. See server/src/lib/stagePlotProductionReview.js.
+router.post('/:eventId/ai-review', stagePlotAiLimiter, asyncHandler(async (req, res) => {
+  if (!effectivePermissions(req.membership).manageEvents) return res.status(403).json({ error: 'Not authorized.' });
+  const plot = await prisma.stagePlot.findUnique({
+    where: { accountId_eventId: { accountId: req.membership.accountId, eventId: req.params.eventId } },
+    include: { channels: { orderBy: { channelNumber: 'asc' } }, backlineItems: true, pages: { select: { scene: true } } },
+  });
+  if (!plot) return res.status(404).json({ error: 'Stage plot not found.' });
+  const answers = (Array.isArray(req.body?.answers) ? req.body.answers : []).filter((a) => typeof a?.question === 'string' && typeof a?.answer === 'string');
+  const elements = plot.pages.flatMap((page) => (page.scene?.elements || []).map((el) => String(el.label || el.iconId || '').slice(0, 80))).filter(Boolean);
+  try {
+    res.json(await reviewProductionList({ channels: plot.channels, backlineItems: plot.backlineItems, elements, answers }));
+  } catch (err) {
+    if (err instanceof AiError) return res.status(err.status).json({ error: err.message });
+    console.error('Stage plot AI review failed:', err);
+    res.status(502).json({ error: 'The AI assistant is unavailable right now.' });
+  }
+}));
+
+// Applies the suggestions the person ticked. Everything is re-checked against the list as it is now, so a stale or
+// hand-made request can only add new rows or fill details that are still empty.
+router.post('/:eventId/ai-review/apply', asyncHandler(async (req, res) => {
+  if (!effectivePermissions(req.membership).manageEvents) return res.status(403).json({ error: 'Not authorized.' });
+  const { accountId } = req.membership;
+  const raw = Array.isArray(req.body?.suggestions) ? req.body.suggestions : [];
+  const result = await withSerializableTransaction(prisma, async (tx) => {
+    const plot = await tx.stagePlot.findUnique({ where: { accountId_eventId: { accountId, eventId: req.params.eventId } }, include: { channels: true } });
+    if (!plot) return null;
+    const suggestions = cleanSuggestions(raw.map((item) => ({ ...item, phantomPower: item?.phantomPower ? 'yes' : '', powerNeeded: item?.powerNeeded ? 'yes' : '' })), plot.channels);
+    let next = plot.channels.reduce((max, c) => Math.max(max, c.channelNumber), 0) + 1;
+    for (const s of suggestions) {
+      const fields = Object.fromEntries(['inputType', 'standType', 'connectionType', 'preferredDevice', 'monitorMix', 'powerDetails', 'phantomPower', 'powerNeeded'].filter((key) => s[key] !== undefined && s[key] !== '' && s[key] !== false).map((key) => [key, s[key]]));
+      if (s.action === 'add') {
+        await tx.stagePlotChannel.create({ data: { stagePlotId: plot.id, channelNumber: next++, source: s.source, ...fields } });
+      } else {
+        await tx.stagePlotChannel.update({ where: { id: s.channelId }, data: fields });
+      }
+    }
+    return { applied: suggestions.length, channels: await tx.stagePlotChannel.findMany({ where: { stagePlotId: plot.id }, orderBy: { channelNumber: 'asc' } }) };
+  });
+  if (!result) return res.status(404).json({ error: 'Stage plot not found.' });
+  res.json(result);
 }));
 
 // Autosave — debounced client-side (see StagePlotEditorPage.jsx), writes

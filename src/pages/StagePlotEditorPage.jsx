@@ -8,7 +8,7 @@ import {
   getOrCreateStagePlot, addStagePlotPage, deleteStagePlotPage, saveStagePlotPage,
   updateStagePlotChannel, addStagePlotChannel, setStagePlotAdvancing, saveStagePlotRiderNotes, deleteStagePlotChannel, reorderStagePlotChannels,
   addStagePlotBacklineItem, updateStagePlotBacklineItem, deleteStagePlotBacklineItem,
-  applyStagePlotLibraryItem, proposeStagePlotAiItems, confirmStagePlotAiItems,
+  applyStagePlotLibraryItem, reviewStagePlotProduction, applyStagePlotAiReview, proposeStagePlotAiItems, confirmStagePlotAiItems,
 } from '../lib/stagePlots';
 import { generateStagePlotPdf } from '../lib/stagePlotPdf';
 import { generateTechPackPdf } from '../lib/stagePlotTechPack';
@@ -17,6 +17,7 @@ import StagePlotPageEditor from '../components/StagePlotPageEditor';
 import StagePlotChannelList from '../components/StagePlotChannelList';
 import StagePlotBacklineList from '../components/StagePlotBacklineList';
 import StagePlotAiPromptBar from '../components/StagePlotAiPromptBar';
+import StagePlotAiReview from '../components/StagePlotAiReview';
 import StagePlotProposalCard from '../components/StagePlotProposalCard';
 import StagePlotSuggestionBanner from '../components/StagePlotSuggestionBanner';
 import StagePlotReadiness from '../components/StagePlotReadiness';
@@ -434,6 +435,27 @@ export default function StagePlotEditorPage({ onClose } = {}) {
     }
   }
 
+  async function handleAiReview(answers) {
+    try {
+      return await reviewStagePlotProduction(eventId, answers);
+    } catch (err) {
+      showToast(err.message || 'The AI review is unavailable right now', 'error');
+      return null;
+    }
+  }
+
+  async function handleAiReviewApply(suggestions) {
+    try {
+      const { applied, channels } = await applyStagePlotAiReview(eventId, suggestions);
+      setPlot((prev) => ({ ...prev, channels }));
+      showToast(`Updated the production list (${applied} change${applied === 1 ? '' : 's'})`);
+      return true;
+    } catch (err) {
+      showToast(err.message || 'Could not apply those changes', 'error');
+      return false;
+    }
+  }
+
   async function handleAiConfirm(items) {
     setAiConfirming(true);
     try {
@@ -653,6 +675,7 @@ export default function StagePlotEditorPage({ onClose } = {}) {
                 />
               ))}
             <StagePlotAiPromptBar onSubmit={handleAiPropose} loading={aiProposing} />
+            <StagePlotAiReview onReview={handleAiReview} onApply={handleAiReviewApply} />
             {aiProposal && (
               <StagePlotProposalCard
                 pendingAction={aiProposal}

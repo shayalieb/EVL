@@ -1702,3 +1702,46 @@ test.describe('ease of use', () => {
     expect(canvas.x + canvas.width).toBeLessThanOrEqual(391);
   });
 });
+
+
+test.describe('AI review of the production list', () => {
+  test('the assistant asks, fills in empty details, adds rows and never overwrites what was typed', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page, 'AI Review Gig');
+    await openEditor(page, eventId);
+    await showTab(page, 'production');
+    const post = async (data) => (await (await page.request.post(`${API}/stage-plots/${eventId}/channels`, { data })).json()).channel;
+    await post({ source: 'Bass', preferredDevice: 'My own DI' });
+    await post({ source: 'Kick In' });
+    await page.reload();
+    await showTab(page, 'production');
+
+    // The first answer has a question; the second (after answering) has the suggestions.
+    const bodies = [];
+    await page.route('**/ai-review', async (route) => {
+      bodies.push(route.request().postDataJSON());
+      const answered = bodies.length > 1;
+      await route.fulfill({ json: {
+        summary: 'Drums need mics.',
+        questions: answered ? [] : [{ id: 'q0', question: 'Amp mic or DI for the bass?', why: 'Changes the bass row', options: ['Amp mic', 'DI'] }],
+        suggestions: [
+          { id: 's0', action: 'add', source: 'Snare Top', inputType: 'mic', standType: 'boom', connectionType: 'xlr', preferredDevice: 'Shure SM57', reason: 'Every kit needs one' },
+          { id: 's1', action: 'fill', channelNumber: 2, channelId: 'x', source: 'Kick In', inputType: 'mic', preferredDevice: 'Beta 91A', reason: 'Standard' },
+          { id: 's2', action: 'fill', channelNumber: 1, channelId: 'x', source: 'Bass', inputType: 'di', preferredDevice: 'Radial JDI', reason: 'Standard' },
+        ],
+      } });
+    });
+    await page.getByTestId('stage-plot-ai-review-button').click();
+    await expect(page.getByTestId('stage-plot-ai-questions')).toContainText('Amp mic or DI for the bass?');
+    await page.getByRole('button', { name: 'DI', exact: true }).click();
+    await page.getByTestId('stage-plot-ai-update-button').click();
+    await expect(page.getByTestId('stage-plot-ai-apply-button')).toBeVisible();
+    expect(bodies[1].answers).toEqual([{ question: 'Amp mic or DI for the bass?', answer: 'DI' }]);
+    await page.getByTestId('stage-plot-ai-apply-button').click();
+
+    await expect.poll(async () => {
+      const plot = await getPlot(page, eventId);
+      return plot.channels.map((c) => `${c.source}|${c.inputType || ''}|${c.preferredDevice || ''}`).sort().join(' ; ');
+    }).toBe('Bass|di|My own DI ; Kick In|mic|Beta 91A ; Snare Top|mic|Shure SM57');
+  });
+});
