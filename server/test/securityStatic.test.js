@@ -187,7 +187,7 @@ test('security: tripwire — no dynamic code execution, shell access or string-b
 });
 
 test('security: tripwire — redirects only ever go to fixed locations or provider-signed URLs', () => {
-  const known = new Set(['financials.js', 'googleCalendar.js', 'support.js', 'eventDocuments.js', 'admin.js', 'quickBooks.js', 'bookingDocuments.js', 'contractorCalendar.js']);
+  const known = new Set(['financials.js', 'googleCalendar.js', 'support.js', 'eventDocuments.js', 'admin.js', 'quickBooks.js', 'bookingDocuments.js', 'contractorCalendar.js', 'googleAuth.js']);
   const seen = new Set(occurrences(join(SERVER, 'src'), /res\.redirect\(/).map((hit) => hit.split('/').pop().split(':')[0]));
   assert.deepEqual([...seen].filter((file) => !known.has(file)), [], 'a new res.redirect needs a review: its target must never come from the request');
   for (const file of known) {

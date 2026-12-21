@@ -4,7 +4,7 @@ import { createRateLimiter } from '../lib/rateLimiter.js';
 import { prisma } from '../lib/prisma.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
-import { allPermissions, getMembershipWithAccount, serializeMembership } from '../lib/membership.js';
+import { getMembershipWithAccount, serializeMembership } from '../lib/membership.js';
 import { sendMail, buildFromHeader, escapeHtml } from '../lib/mailer.js';
 import { hashToken, generateToken } from '../lib/resetToken.js';
 import { MIN_PASSWORD_LENGTH, passwordTooWeak } from '../lib/password.js';
@@ -12,6 +12,7 @@ import { SIGNUP_VERTICALS } from '../lib/verticals.js';
 import { establishSession } from '../lib/sessionAuth.js';
 import { getWebsiteConfig } from '../lib/websiteConfig.js';
 import { normalizeValidEmail } from '../lib/emailAddress.js';
+import { createSignupAccount } from '../lib/signupAccount.js';
 
 const router = Router();
 const SALT_ROUNDS = 12;
@@ -64,7 +65,7 @@ function sanitize(user, membership) {
 // check the admin panel. Best-effort, same shape as support.js's
 // notifyAdmin — the signup itself already succeeded regardless of whether
 // this send does.
-async function notifyPendingSignup(user) {
+export async function notifyPendingSignup(user) {
   const to = process.env.SUPPORT_NOTIFICATION_EMAIL || 'shayalieberman@gmail.com';
   const adminUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/admin/accounts`;
   try {
@@ -108,25 +109,7 @@ router.post('/signup', credentialsLimiter, asyncHandler(async (req, res) => {
   const accountVertical = SIGNUP_VERTICALS.includes(vertical) ? vertical : undefined;
 
   try {
-    const { user, membership, account } = await prisma.$transaction(async (tx) => {
-      const user = await tx.user.create({
-        data: { firstName: firstName.trim(), lastName: lastName.trim(), email: normalizedEmail, phone: phone || null, passwordHash },
-      });
-      const account = await tx.account.create({
-        data: {
-          ...(accountVertical ? { vertical: accountVertical } : {}),
-          signupSource: 'public',
-          signupPlan: ['solo', 'team', 'studio', 'agency'].includes(selectedPlan) ? selectedPlan : null,
-          signupInterval: ['month', 'year'].includes(billingInterval) ? billingInterval : null,
-          agencyGroupLimit: selectedPlan === 'agency' ? Math.min(500, Math.max(2, Number.parseInt(groupCount, 10) || 2)) : null,
-        },
-      });
-      const membership = await tx.membership.create({
-        data: { userId: user.id, accountId: account.id, role: 'owner', permissions: allPermissions() },
-      });
-      await tx.accountActivity.create({ data: { accountId: account.id, actorUserId: user.id, type: 'account_created', summary: 'Account created from public signup', metadata: { source: 'public', selectedPlan: selectedPlan || null, billingInterval: billingInterval || null, groupCount: selectedPlan === 'agency' ? account.agencyGroupLimit : null } } });
-      return { user, membership, account };
-    });
+    const { user, membership, account } = await createSignupAccount({ firstName, lastName, email: normalizedEmail, phone, passwordHash, accountVertical, selectedPlan, billingInterval, groupCount });
     await establishSession(req, { userId: user.id });
     await notifyPendingSignup(user);
     res.status(201).json({ user: sanitize(user, { ...membership, account }) });

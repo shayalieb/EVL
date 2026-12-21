@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { API_BASE, apiFetch, useAuth } from '../context/AuthContext';
 import Logo from '../components/ui/Logo';
 import SubmitButton from '../components/ui/SubmitButton';
 import { formatPhoneNumber } from '../lib/format';
@@ -37,6 +37,29 @@ export default function AuthPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const { signIn, signUp, authError, clearAuthError, requestPasswordReset } = useAuth();
+  const [googleReady, setGoogleReady] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch('/auth/google/status').then((r) => { if (!cancelled) setGoogleReady(!!r.configured); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  // Google sends people back here with a plain-language reason when it could not sign them in.
+  useEffect(() => {
+    if (searchParams.get('google') === 'error') setLocalError(searchParams.get('message') || 'Google sign-in did not work. Please try again.');
+  }, [searchParams]);
+
+  const googleHref = (mode) => `${API_BASE}/auth/google/start?${new URLSearchParams(mode === 'signup' ? { mode, plan: selectedPlan || '', interval: selectedInterval || '', ...(selectedPlan === 'agency' ? { groupCount: String(selectedGroupCount) } : {}) } : { mode })}`;
+  const googleButton = (mode) => googleReady && (mode === 'signin' || validPlanSelection) && (
+    <div className="pt-1">
+      <div className="flex items-center gap-3 text-xs text-slate-400"><span className="h-px flex-1 bg-slate-200" />or<span className="h-px flex-1 bg-slate-200" /></div>
+      <a href={googleHref(mode)} data-testid={`auth-google-${mode}-button`} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+        <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z" /><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z" /><path fill="#FBBC05" d="M10.5 28.7c-.5-1.5-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z" /><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z" /></svg>
+        {mode === 'signup' ? 'Sign up with Google' : 'Continue with Google'}
+      </a>
+    </div>
+  );
 
   // Preserve a landing-page plan selection across account creation. The
   // pending-account screen reads this only as a UI preference; Stripe and
@@ -172,6 +195,7 @@ export default function AuthPage() {
             <div><label htmlFor="signin-email" className={labelClass}>Email address</label><input id="signin-email" type="email" autoComplete="email" required placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} data-testid="auth-signin-email-input" className={inputClass} /></div>
             <div><div className="flex items-center justify-between mb-1.5"><label htmlFor="signin-password" className="text-sm font-semibold text-slate-700">Password</label><button type="button" onClick={() => switchTab('forgot')} data-testid="auth-forgot-password-link" className="text-xs font-semibold text-indigo-600 hover:text-indigo-700">Forgot password?</button></div><input id="signin-password" type="password" autoComplete="current-password" required placeholder="Enter your password" value={password} onChange={(e) => setPassword(e.target.value)} data-testid="auth-signin-password-input" className={inputClass} /></div>
             <SubmitButton loading={submitting} testId="auth-signin-submit-button">Sign In</SubmitButton>
+            {googleButton('signin')}
             <p className="text-center text-xs text-slate-400 pt-1">Your account and event information are protected.</p>
           </form>
         ) : (
@@ -220,6 +244,7 @@ export default function AuthPage() {
               By creating an account, you agree to our <Link to="/terms" target="_blank" rel="noreferrer" className="font-semibold text-indigo-600 hover:underline">Terms of Service</Link> and <Link to="/privacy" target="_blank" rel="noreferrer" className="font-semibold text-indigo-600 hover:underline">Privacy Policy</Link>.
             </p>
             <SubmitButton loading={submitting} testId="auth-signup-submit-button">Create Account</SubmitButton>
+            {googleButton('signup')}
             <button type="button" onClick={() => switchTab('signin')} className="w-full text-sm font-semibold text-slate-500 hover:text-slate-700">Back to sign in</button>
           </form>
         )}
