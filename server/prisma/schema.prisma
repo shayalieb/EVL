@@ -1772,6 +1772,8 @@ model ContractorGroup {
 
   name          String
   contractorIds Json    @default("[]")
+  // contractorId -> pricing tier id each member is on when this ensemble is added (blank = their first tier)
+  memberTiers   Json    @default("{}")
   price         String?
 
   createdAt DateTime @default(now())

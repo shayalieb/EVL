@@ -24,7 +24,7 @@ test('an ensemble on a proposal is priced from its musicians\' rate tier for the
   const cello = await musician('c', 'Cello', 300, 500);
   const harp = await musician('h', 'Harp', 400, 0, false);
   const groupId = `e2e-ensg-${stamp}`;
-  const group = await page.request.post(`${API}/contractor-groups`, { data: { id: groupId, name: `Trio ${stamp}`, contractorIds: [violin, cello, harp] } });
+  const group = await page.request.post(`${API}/contractor-groups`, { data: { id: groupId, name: `Trio ${stamp}`, contractorIds: [violin, cello, harp], memberTiers: { [violin]: `${violin}-r`, 'not-a-member': 'x' } } });
   expect(group.status(), await group.text()).toBeLessThan(300);
 
   await page.goto('/bookings/new');
@@ -43,8 +43,13 @@ test('an ensemble on a proposal is priced from its musicians\' rate tier for the
 
   const row = page.getByTestId('booking-form-offering-row').filter({ visible: true });
   const amount = row.getByTestId('booking-form-offering-amount-input');
-  // Starts on each musician's first rate: 300 + 300 + 400.
-  await expect(row.getByTestId('booking-form-ensemble-rate-select')).toHaveValue('Local');
+  // The ensemble was saved with the violin on Regional (the rate chosen when the ensemble was made): 450 + 300 + 400.
+  const saved = await (await page.request.get(`${API}/contractor-groups/${groupId}`)).json();
+  expect(saved.contractorGroup.memberTiers).toEqual({ [violin]: `${violin}-r` });
+  await expect(amount).toHaveValue(/1,?150/);
+  await expect(row.getByTestId('booking-form-ensemble-rate-select')).toHaveValue('');
+  // Everyone back on Local: 300 + 300 + 400.
+  await row.getByTestId('booking-form-ensemble-rate-select').selectOption('Local');
   await expect(amount).toHaveValue(/1,?000/);
 
   // Regional: violin 450 + cello 500; the harp has no Regional rate, so it stays at 400 and is flagged.

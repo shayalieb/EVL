@@ -1,6 +1,6 @@
 import { apiFetch } from '../context/AuthContext';
 import { queryList } from './listQuery';
-import { getPricingTiers } from './pricingTiers';
+import { getPricingTier } from './pricingTiers';
 
 export function queryContractorGroups(params) {
   return queryList('/contractor-groups', 'contractorGroups', params);
@@ -59,7 +59,7 @@ export function computeGroupSuggestedPrice(group, contractors) {
   return (group?.contractorIds || [])
     .map((id) => contractors.find((c) => c.id === id))
     .filter(Boolean)
-    .reduce((sum, c) => sum + (Number(getPricingTiers(c)[0]?.price) || 0), 0);
+    .reduce((sum, c) => sum + (Number(getPricingTier(c, group.memberTiers?.[c.id])?.price) || 0), 0);
 }
 
 // A group's effective price: its own flat/package price if one is set

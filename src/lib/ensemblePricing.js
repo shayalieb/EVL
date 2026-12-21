@@ -12,7 +12,7 @@ export function ensembleMembers(group, contractors) {
   return (group?.contractorIds || [])
     .map((id) => contractors.find((c) => c.id === id))
     .filter(Boolean)
-    .map((c) => ({ contractorId: c.id, instrument: formatInstrumentLine(c), tierId: getPricingTiers(c)[0]?.id || '' }));
+    .map((c) => ({ contractorId: c.id, instrument: formatInstrumentLine(c), tierId: getPricingTier(c, group.memberTiers?.[c.id])?.id || '' }));
 }
 
 const contractorOf = (member, contractors) => contractors.find((c) => c.id === member.contractorId);

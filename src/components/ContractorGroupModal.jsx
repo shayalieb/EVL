@@ -4,6 +4,7 @@ import MoneyInput from './ui/MoneyInput';
 import ContractorCombobox from './ContractorCombobox';
 import { useData } from '../context/DataContext';
 import { computeGroupSuggestedPrice } from '../lib/contractorGroups';
+import { getPricingTiers, getPricingTier } from '../lib/pricingTiers';
 import { formatCurrency as currency } from '../lib/format';
 import { useContractorHydration } from '../lib/useContractorHydration';
 
@@ -26,6 +27,7 @@ export default function ContractorGroupModal({ open, onClose, group, onSaved }) 
   const { contractors, addContractorGroup, updateContractorGroup } = useData();
   const [name, setName] = useState('');
   const [contractorIds, setContractorIds] = useState([]);
+  const [memberTiers, setMemberTiers] = useState({});
   const [price, setPrice] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -34,6 +36,7 @@ export default function ContractorGroupModal({ open, onClose, group, onSaved }) 
     if (open) {
       setName(group?.name || '');
       setContractorIds(group?.contractorIds || []);
+      setMemberTiers(group?.memberTiers || {});
       setPrice(group?.price ?? '');
       setError('');
       setSaving(false);
@@ -43,7 +46,7 @@ export default function ContractorGroupModal({ open, onClose, group, onSaved }) 
   useContractorHydration(open ? contractorIds : []);
 
   const selectedContractors = contractorIds.map((id) => contractors.find((c) => c.id === id)).filter(Boolean);
-  const suggestedPrice = computeGroupSuggestedPrice({ contractorIds }, contractors);
+  const suggestedPrice = computeGroupSuggestedPrice({ contractorIds, memberTiers }, contractors);
 
   function addContractor(contractor) {
     setContractorIds((prev) => (prev.includes(contractor.id) ? prev : [...prev, contractor.id]));
@@ -63,7 +66,7 @@ export default function ContractorGroupModal({ open, onClose, group, onSaved }) 
       setError('Add at least one contractor.');
       return;
     }
-    const payload = { name: name.trim(), contractorIds, price };
+    const payload = { name: name.trim(), contractorIds, memberTiers: Object.fromEntries(Object.entries(memberTiers).filter(([id]) => contractorIds.includes(id))), price };
     setSaving(true);
     setError('');
     try {
@@ -104,6 +107,30 @@ export default function ContractorGroupModal({ open, onClose, group, onSaved }) 
             onRemove={removeContractor}
             testId="contractor-group-modal-contractor-picker"
           />
+          {selectedContractors.some((c) => getPricingTiers(c).length > 1) && (
+            <div className="mt-3 space-y-1.5" data-testid="contractor-group-modal-member-rates">
+              <label className={labelClass}>Rate for each musician</label>
+              {selectedContractors.map((c) => {
+                const tiers = getPricingTiers(c);
+                if (tiers.length < 2) return null;
+                const current = getPricingTier(c, memberTiers[c.id]);
+                return (
+                  <div key={c.id} className="flex items-center gap-2 text-sm">
+                    <span className="min-w-0 flex-1 truncate text-slate-700">{[c.firstName, c.lastName].filter(Boolean).join(' ') || '(unnamed contractor)'}</span>
+                    <select
+                      value={current?.id || ''}
+                      onChange={(e) => setMemberTiers((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                      data-testid="contractor-group-modal-member-tier-select"
+                      className={`${inputClass} max-w-[14rem]`}
+                    >
+                      {tiers.map((t) => <option key={t.id} value={t.id}>{t.name} — {currency(t.price)}</option>)}
+                    </select>
+                  </div>
+                );
+              })}
+              <p className="text-xs text-slate-400">The rate each musician starts on when this ensemble is added. On a proposal you can still change the whole ensemble to another rate (for example Local to Travel).</p>
+            </div>
+          )}
           <p className="text-xs text-slate-400 mt-1">
             "+ Add Ensemble" on an event's roster adds everyone in this group in one click — you can still add or remove people from that event's roster afterward.
           </p>

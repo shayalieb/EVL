@@ -978,7 +978,7 @@ export default function EventFormPage() {
         .map((c) => ({
           contractorId: c.id,
           inquiryStatusId: addedStatus?.id,
-          pricingTierId: getPricingTiers(c)[0]?.id,
+          pricingTierId: getPricingTier(c, group.memberTiers?.[c.id])?.id,
           startTime: f.startTime,
           endTime: f.endTime,
         }));
