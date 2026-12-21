@@ -1716,27 +1716,30 @@ test.describe('AI review of the production list', () => {
     await page.reload();
     await showTab(page, 'production');
 
-    // The first answer has a question; the second (after answering) has the suggestions.
+    // Turn 1: the assistant opens with a question. Turn 2: after the answer it has the suggestions and says it is done.
     const bodies = [];
+    const suggestions = [
+      { id: 's0', action: 'add', source: 'Snare Top', inputType: 'mic', standType: 'boom', connectionType: 'xlr', preferredDevice: 'Shure SM57', reason: 'Every kit needs one' },
+      { id: 's1', action: 'fill', channelNumber: 2, channelId: 'x', source: 'Kick In', inputType: 'mic', preferredDevice: 'Beta 91A', reason: 'Standard' },
+      { id: 's2', action: 'fill', channelNumber: 1, channelId: 'x', source: 'Bass', inputType: 'di', preferredDevice: 'Radial JDI', reason: 'Standard' },
+    ];
     await page.route('**/ai-review', async (route) => {
       bodies.push(route.request().postDataJSON());
-      const answered = bodies.length > 1;
-      await route.fulfill({ json: {
-        summary: 'Drums need mics.',
-        questions: answered ? [] : [{ id: 'q0', question: 'Amp mic or DI for the bass?', why: 'Changes the bass row', options: ['Amp mic', 'DI'] }],
-        suggestions: [
-          { id: 's0', action: 'add', source: 'Snare Top', inputType: 'mic', standType: 'boom', connectionType: 'xlr', preferredDevice: 'Shure SM57', reason: 'Every kit needs one' },
-          { id: 's1', action: 'fill', channelNumber: 2, channelId: 'x', source: 'Kick In', inputType: 'mic', preferredDevice: 'Beta 91A', reason: 'Standard' },
-          { id: 's2', action: 'fill', channelNumber: 1, channelId: 'x', source: 'Bass', inputType: 'di', preferredDevice: 'Radial JDI', reason: 'Standard' },
-        ],
-      } });
+      const second = bodies.length > 1;
+      await route.fulfill({ json: second
+        ? { reply: 'Bass on a DI it is. That completes the kit and bass.', quickReplies: [], done: true, suggestions }
+        : { reply: 'I see a bass and a kick. Amp mic or DI for the bass?', quickReplies: ['Amp mic', 'DI'], done: false, suggestions: suggestions.slice(0, 1) } });
     });
     await page.getByTestId('stage-plot-ai-review-button').click();
-    await expect(page.getByTestId('stage-plot-ai-questions')).toContainText('Amp mic or DI for the bass?');
-    await page.getByRole('button', { name: 'DI', exact: true }).click();
-    await page.getByTestId('stage-plot-ai-update-button').click();
-    await expect(page.getByTestId('stage-plot-ai-apply-button')).toBeVisible();
-    expect(bodies[1].answers).toEqual([{ question: 'Amp mic or DI for the bass?', answer: 'DI' }]);
+    await expect(page.getByTestId('stage-plot-ai-chat')).toContainText('Amp mic or DI for the bass?');
+    expect(bodies[0].messages).toEqual([]);
+    await page.getByTestId('stage-plot-ai-quick-replies').getByRole('button', { name: 'DI', exact: true }).click();
+    await expect(page.getByTestId('stage-plot-ai-chat')).toContainText('That completes the kit and bass.');
+    expect(bodies[1].messages).toEqual([{ role: 'assistant', text: 'I see a bass and a kick. Amp mic or DI for the bass?' }, { role: 'user', text: 'DI' }]);
+    // A typed reply works too, and a row can be unticked before applying.
+    await page.getByLabel('Add Snare Top').uncheck();
+    await expect(page.getByTestId('stage-plot-ai-apply-button')).toContainText('Apply 2 selected');
+    await page.getByLabel('Add Snare Top').check();
     await page.getByTestId('stage-plot-ai-apply-button').click();
 
     await expect.poll(async () => {

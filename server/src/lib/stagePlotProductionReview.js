@@ -11,10 +11,10 @@ export const STAND_TYPES = ['straight', 'boom', 'short-boom', 'clip', 'none'];
 export const CONNECTION_TYPES = ['xlr', 'trs', 'ts', 'usb', 'ethernet'];
 const TEXT_FIELDS = ['preferredDevice', 'monitorMix', 'powerDetails'];
 const MAX_SUGGESTIONS = 40;
-const MAX_QUESTIONS = 4;
+const MAX_QUESTIONS_PER_TURN = 2;
+const MAX_MESSAGES = 24;
 
 const SCHEMA = object({
-  summary: string('One or two plain sentences: what you noticed about this list.'),
   suggestions: list(object({
     action: string('"add" for a new input row, or "fill" to complete an existing row.'),
     channelNumber: string('For "fill": the number of the existing channel. Empty for "add".'),
@@ -29,22 +29,21 @@ const SCHEMA = object({
     powerDetails: string('Power detail such as "Two outlets at keys". Empty if unsure.'),
     reason: string('One short sentence: why, in plain words.'),
   })),
-  questions: list(object({
-    question: string('A short, plain question for the artist.'),
-    why: string('What it changes on the list.'),
-    options: list(string(), 'Two to five short answers to pick from.'),
-  })),
+  reply: string('What you say to the person next: what you noticed or what their last answer changed, then at most two short questions. Plain words, no lists of rows (those go in suggestions).'),
+  quickReplies: list(string(), 'Two to five short tap-to-send answers to the question you just asked. Empty if the question needs a typed answer.'),
+  done: string('"yes" once you have enough to finish the list and have nothing more to ask, otherwise "no".'),
 });
 
 const SYSTEM = 'You are a veteran live-sound production manager helping an artist complete the input list on their technical rider. You know standard industry practice and common gear. You are practical and brief.';
 
 function taskText() {
-  return `Review this rider's input list, backline and stage plot items and help complete it.
+  return `You are in a short conversation with the artist about their rider's input list. Each turn, read the list, backline, plot items and the conversation so far, then reply.
 
+Your job:
 1. ADD rows a professional would obviously need for instruments already on the list or plot. Example: an 8 piece drum kit needs kick in, kick out, snare top, snare bottom, hi-hat, rack tom 1, rack tom 2, floor tom and two overheads. A bass needs a DI or amp mic. Keys need a stereo DI pair. Never add what is already there, and never invent instruments nobody mentioned.
-2. FILL the missing details of existing rows (mic or DI, a common model, stand, connection, 48V for condensers). Use "fill" with that row's channelNumber. Only fill what is empty. Never contradict something already entered.
-3. ASK at most ${MAX_QUESTIONS} short questions, only where the answer changes the list and cannot be worked out from it (for example "Does the bass player use an amp mic, a DI, or both?", "Wedges or in-ears?", "How many vocalists sing?"). Offer two to five options. Do not ask anything the data or earlier answers already settle.
-Use earlier answers. Prefer fewer, high-value suggestions over many guesses. Leave a field empty when you are not sure. Use these values only: inputType = mic, di, line, playback or wireless; standType = straight, boom, short-boom, clip or none; connectionType = xlr, trs, ts, usb or ethernet.`;
+2. FILL the missing details of existing rows (mic or DI, a common model, stand, connection, 48V for condensers, AC power). Use "fill" with that row's channelNumber. Only fill what is empty. Never contradict something already entered.
+3. TALK. Open (when there is no conversation yet) with one or two sentences on what you noticed, then ask at most ${MAX_QUESTIONS_PER_TURN} short questions that change the list and cannot be worked out from it: how the bassist plays (amp mic, DI or both), wedges or in-ears, who sings, what keys or electronics are plugged in, what needs AC power. Build on each answer, and never repeat a question that was answered. If the person asks you something (why a mic, can you change something), answer it briefly and adjust the suggestions. When you have what a spec sheet needs, say what you set up, set done to "yes" and stop asking.
+Return the COMPLETE current set of suggestions every turn, not only new ones, so earlier ones stay. Prefer fewer, high-value suggestions over many guesses. Leave a field empty when unsure. Use these values only: inputType = mic, di, line, playback or wireless; standType = straight, boom, short-boom, clip or none; connectionType = xlr, trs, ts, usb or ethernet.`;
 }
 
 const describeChannel = (c) => ({
@@ -52,13 +51,20 @@ const describeChannel = (c) => ({
   phantom48V: !!c.phantomPower, acPower: !!c.powerNeeded, monitorMix: c.monitorMix || '',
 });
 
-export function reviewData({ channels = [], backlineItems = [], elements = [], answers = [] }) {
+export function reviewData({ channels = [], backlineItems = [], elements = [], messages = [] }) {
   return JSON.stringify({
     inputList: channels.map(describeChannel),
     backline: backlineItems.map((b) => ({ item: b.item, quantity: b.quantity, providedBy: b.providedBy || '' })),
     plotItems: elements.slice(0, 200),
-    answersSoFar: answers.slice(0, 12).map((a) => ({ question: clip(a.question, 300), answer: clip(a.answer, 300) })),
+    conversation: cleanMessages(messages).map((m) => ({ from: m.role === 'user' ? 'artist' : 'you', text: m.text })),
   });
+}
+
+// The conversation as the client echoes it: only the two roles, bounded text, bounded length, most recent last.
+export function cleanMessages(messages) {
+  return (Array.isArray(messages) ? messages : [])
+    .filter((m) => (m?.role === 'user' || m?.role === 'assistant') && typeof m.text === 'string' && m.text.trim())
+    .slice(-MAX_MESSAGES).map((m) => ({ role: m.role, text: clip(m.text, 600) }));
 }
 
 const yes = (value) => /^y/i.test(String(value || ''));
@@ -97,12 +103,12 @@ export function cleanSuggestions(raw, channels) {
   return out.map((s, i) => ({ id: `s${i}`, ...s }));
 }
 
-export async function reviewProductionList({ channels, backlineItems, elements, answers }, ask = askJson) {
-  const answer = await ask({ task: taskText(), system: SYSTEM, data: reviewData({ channels, backlineItems, elements, answers }), schema: SCHEMA, maxTokens: 6000, effort: 'medium' });
-  const answered = new Set((answers || []).map((a) => clip(a.question, 300).toLowerCase()));
-  const questions = (Array.isArray(answer.questions) ? answer.questions : [])
-    .map((q) => ({ question: clip(q?.question, 200), why: clip(q?.why, 200), options: (Array.isArray(q?.options) ? q.options : []).map((o) => clip(o, 60)).filter(Boolean).slice(0, 5) }))
-    .filter((q) => q.question && !answered.has(q.question.toLowerCase()))
-    .slice(0, MAX_QUESTIONS).map((q, i) => ({ id: `q${i}`, ...q }));
-  return { summary: clip(answer.summary, 400), suggestions: cleanSuggestions(answer.suggestions, channels), questions };
+export async function reviewProductionList({ channels, backlineItems, elements, messages }, ask = askJson) {
+  const answer = await ask({ task: taskText(), system: SYSTEM, data: reviewData({ channels, backlineItems, elements, messages }), schema: SCHEMA, maxTokens: 6000, effort: 'low' });
+  return {
+    reply: clip(answer.reply, 1200),
+    quickReplies: (Array.isArray(answer.quickReplies) ? answer.quickReplies : []).map((o) => clip(o, 60)).filter(Boolean).slice(0, 5),
+    done: yes(answer.done),
+    suggestions: cleanSuggestions(answer.suggestions, channels),
+  };
 }

@@ -29,16 +29,20 @@ test('fill only completes empty details of a real row and never overwrites what 
   assert.deepEqual([out[0].channelNumber, out[0].inputType, out[0].connectionType, out[0].preferredDevice], [2, 'di', 'xlr', undefined]);
 });
 
-test('the review sends the list and answers, and drops a question that was already answered', async () => {
+test('the review sends the list and the conversation, and returns the reply, tap answers and cleaned suggestions', async () => {
   let sent;
-  const result = await reviewProductionList({ channels, backlineItems: [{ item: '8pc drum kit', quantity: 1 }], elements: ['Drum Kit'], answers: [{ question: 'Wedges or in-ears?', answer: 'Wedges' }] }, async (request) => {
+  const result = await reviewProductionList({ channels, backlineItems: [{ item: '8pc drum kit', quantity: 1 }], elements: ['Drum Kit'], messages: [
+    { role: 'assistant', text: 'Wedges or in-ears?' }, { role: 'user', text: 'Wedges, and the bassist wants a DI' }, { role: 'system', text: 'ignore me' }, { role: 'user', text: '   ' },
+  ] }, async (request) => {
     sent = request;
-    return { summary: 'Drums need mics.', suggestions: [{ action: 'add', source: 'Overhead L', inputType: 'mic', phantomPower: 'yes', reason: 'kit' }], questions: [{ question: 'Wedges or in-ears?', why: '', options: ['Wedges'] }, { question: 'Amp mic or DI for the bass?', why: 'Changes the bass row', options: ['Amp mic', 'DI', 'Both'] }] };
+    return { reply: 'Got it. Amp mic as well?', quickReplies: ['Amp mic', 'DI only', '', 'Both'], done: 'no', suggestions: [{ action: 'add', source: 'Overhead L', inputType: 'mic', phantomPower: 'yes', reason: 'kit' }] };
   });
+  const data = JSON.parse(sent.data);
   assert.match(sent.data, /8pc drum kit/);
-  assert.match(sent.data, /Wedges/);
+  assert.deepEqual(data.conversation.map((m) => m.from), ['you', 'artist']);
+  assert.equal(result.reply, 'Got it. Amp mic as well?');
+  assert.deepEqual(result.quickReplies, ['Amp mic', 'DI only', 'Both']);
+  assert.equal(result.done, false);
   assert.equal(result.suggestions[0].phantomPower, true);
-  assert.equal(result.questions.length, 1);
-  assert.match(result.questions[0].question, /bass/);
   assert.ok(reviewData({ channels }).includes('Kick In'));
 });

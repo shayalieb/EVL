@@ -150,10 +150,10 @@ export async function fetchStagePlotPageThumbnail(eventId, pageId) {
   });
 }
 
-// The production-list assistant: ask it to review the list (optionally with the answers given so far), then apply
+// The production-list assistant: ask it to talk through the list (the conversation so far goes in `messages`), then apply
 // the suggestions the person ticked. Nothing changes until apply.
-export async function reviewStagePlotProduction(eventId, answers = []) {
-  return apiFetch(`/stage-plots/${encodeURIComponent(eventId)}/ai-review`, { method: 'POST', body: JSON.stringify({ answers }) });
+export async function reviewStagePlotProduction(eventId, messages = []) {
+  return apiFetch(`/stage-plots/${encodeURIComponent(eventId)}/ai-review`, { method: 'POST', body: JSON.stringify({ messages }) });
 }
 
 export async function applyStagePlotAiReview(eventId, suggestions) {

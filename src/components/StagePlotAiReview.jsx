@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SparkleIcon } from './ui/icons';
 
 const FIELD_LABELS = { inputType: 'Input', preferredDevice: 'Device', standType: 'Stand', connectionType: 'Connection', monitorMix: 'Monitor', powerDetails: 'Power' };
+const keyOf = (s) => `${s.action}|${s.action === 'fill' ? s.channelNumber : s.source}`;
 
 function detailsOf(s) {
   const parts = Object.keys(FIELD_LABELS).filter((key) => s[key]).map((key) => `${FIELD_LABELS[key]}: ${s[key]}`);
@@ -10,36 +11,62 @@ function detailsOf(s) {
   return parts.join(' · ');
 }
 
-// Reads the production list, proposes rows to add and details to fill in, and asks the questions it cannot answer
-// itself. Nothing changes until the person ticks suggestions and applies them.
+// A short conversation about the production list. The assistant opens with what it noticed and asks a question or two
+// at a time; the person taps a suggested answer or types their own. The suggested rows update beside the chat after
+// every turn, and nothing changes on the list until the person ticks what they want and applies it.
 export default function StagePlotAiReview({ onReview, onApply }) {
-  const [state, setState] = useState(null); // { summary, suggestions, questions }
+  const [open, setOpen] = useState(false);
+  const [messages, setMessages] = useState([]); // { role: 'assistant' | 'user', text }
+  const [suggestions, setSuggestions] = useState([]);
+  const [quickReplies, setQuickReplies] = useState([]);
+  const [done, setDone] = useState(false);
+  const [unticked, setUnticked] = useState(new Set());
+  const [draft, setDraft] = useState('');
   const [loading, setLoading] = useState(false);
   const [applying, setApplying] = useState(false);
-  const [answers, setAnswers] = useState({}); // question text -> answer
-  const [ticked, setTicked] = useState(new Set());
+  const bottom = useRef(null);
 
-  async function run(nextAnswers) {
+  useEffect(() => { bottom.current?.scrollIntoView?.({ block: 'nearest' }); }, [messages, loading]);
+
+  async function turn(history) {
     setLoading(true);
-    const result = await onReview(Object.entries(nextAnswers).filter(([, a]) => a).map(([question, answer]) => ({ question, answer })));
+    setQuickReplies([]);
+    const result = await onReview(history);
     setLoading(false);
-    if (!result) return;
-    setState(result);
-    setTicked(new Set(result.suggestions.map((s) => s.id)));
+    if (!result) return false;
+    setMessages([...history, ...(result.reply ? [{ role: 'assistant', text: result.reply }] : [])]);
+    setSuggestions(result.suggestions);
+    setQuickReplies(result.quickReplies || []);
+    setDone(!!result.done);
+    return true;
   }
 
+  async function start() {
+    setOpen(true);
+    setUnticked(new Set());
+    if (!await turn([])) setOpen(false);
+  }
+
+  async function send(text) {
+    const trimmed = text.trim();
+    if (!trimmed || loading) return;
+    setDraft('');
+    await turn([...messages, { role: 'user', text: trimmed }]);
+  }
+
+  const chosen = suggestions.filter((s) => !unticked.has(keyOf(s)));
   async function apply() {
     setApplying(true);
-    const done = await onApply(state.suggestions.filter((s) => ticked.has(s.id)));
+    const ok = await onApply(chosen);
     setApplying(false);
-    if (done) { setState(null); setAnswers({}); }
+    if (ok) { setOpen(false); setMessages([]); setSuggestions([]); }
   }
 
-  if (!state) {
+  if (!open) {
     return (
       <div className="flex items-center justify-between gap-3 rounded-xl border border-indigo-100 bg-indigo-50/60 p-3">
-        <div className="text-xs text-slate-600"><span className="font-semibold text-slate-800">Let the assistant check this list.</span> It adds the mics and details a sound engineer would expect and asks about anything it can't tell.</div>
-        <button type="button" onClick={() => run({})} disabled={loading} data-testid="stage-plot-ai-review-button" className="flex shrink-0 items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
+        <div className="text-xs text-slate-600"><span className="font-semibold text-slate-800">Talk through this list with the assistant.</span> It adds the mics and details a sound engineer would expect, and asks about anything it can't tell.</div>
+        <button type="button" onClick={start} disabled={loading} data-testid="stage-plot-ai-review-button" className="flex shrink-0 items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
           {loading ? <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/40 border-t-white" /> : <SparkleIcon className="h-4 w-4" />}
           {loading ? 'Reading your list…' : 'Review with AI'}
         </button>
@@ -47,12 +74,10 @@ export default function StagePlotAiReview({ onReview, onApply }) {
     );
   }
 
-  const adds = state.suggestions.filter((s) => s.action === 'add');
-  const fills = state.suggestions.filter((s) => s.action === 'fill');
-  const toggle = (id) => setTicked((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const toggle = (s) => setUnticked((current) => { const next = new Set(current); const key = keyOf(s); if (next.has(key)) next.delete(key); else next.add(key); return next; });
   const row = (s) => (
-    <li key={s.id} className="flex items-start gap-2 py-1.5">
-      <input type="checkbox" checked={ticked.has(s.id)} onChange={() => toggle(s.id)} className="mt-1" aria-label={`${s.action === 'add' ? 'Add' : 'Fill in'} ${s.source}`} />
+    <li key={keyOf(s)} className="flex items-start gap-2 py-1.5">
+      <input type="checkbox" checked={!unticked.has(keyOf(s))} onChange={() => toggle(s)} className="mt-1" aria-label={`${s.action === 'add' ? 'Add' : 'Fill in'} ${s.source}`} />
       <div className="min-w-0 text-sm">
         <div className="font-semibold text-slate-800">{s.action === 'fill' ? `Ch ${s.channelNumber} · ` : ''}{s.source}</div>
         {detailsOf(s) && <div className="text-xs text-slate-600">{detailsOf(s)}</div>}
@@ -60,48 +85,50 @@ export default function StagePlotAiReview({ onReview, onApply }) {
       </div>
     </li>
   );
+  const adds = suggestions.filter((s) => s.action === 'add');
+  const fills = suggestions.filter((s) => s.action === 'fill');
 
   return (
-    <section className="space-y-3 rounded-xl border border-indigo-200 bg-white p-4" data-testid="stage-plot-ai-review">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-2 text-sm font-bold text-slate-800"><SparkleIcon className="h-4 w-4 text-indigo-500" />AI review of your production list</div>
-        <button type="button" onClick={() => setState(null)} className="text-xs font-semibold text-slate-500 hover:text-slate-700">Close</button>
+    <section className="rounded-xl border border-indigo-200 bg-white p-4" data-testid="stage-plot-ai-review">
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="flex items-center gap-2 text-sm font-bold text-slate-800"><SparkleIcon className="h-4 w-4 text-indigo-500" />Production list assistant</div>
+        <button type="button" onClick={() => setOpen(false)} className="text-xs font-semibold text-slate-500 hover:text-slate-700">Close</button>
       </div>
-      {state.summary && <p className="text-sm text-slate-600">{state.summary}</p>}
-
-      {state.questions.length > 0 && (
-        <div className="space-y-3 rounded-lg bg-slate-50 p-3" data-testid="stage-plot-ai-questions">
-          <div className="text-xs font-bold uppercase tracking-wide text-slate-500">A few questions to get this right</div>
-          {state.questions.map((q) => (
-            <div key={q.id}>
-              <div className="text-sm font-semibold text-slate-800">{q.question}</div>
-              {q.why && <div className="text-xs text-slate-400">{q.why}</div>}
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                {q.options.map((option) => (
-                  <button key={option} type="button" aria-pressed={answers[q.question] === option} onClick={() => setAnswers((a) => ({ ...a, [q.question]: a[q.question] === option ? '' : option }))}
-                    className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${answers[q.question] === option ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:border-indigo-400'}`}>{option}</button>
-                ))}
-                <input type="text" placeholder="Something else…" value={q.options.includes(answers[q.question]) ? '' : answers[q.question] || ''} maxLength={200}
-                  onChange={(e) => setAnswers((a) => ({ ...a, [q.question]: e.target.value }))} className="min-w-[8rem] flex-1 rounded-lg border border-slate-300 px-2 py-1 text-xs" />
-              </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        <div className="flex min-h-[16rem] flex-col">
+          <div className="flex-1 space-y-2 overflow-y-auto rounded-lg bg-slate-50 p-3 md:max-h-[26rem]" data-testid="stage-plot-ai-chat" aria-live="polite">
+            {messages.map((m, i) => (
+              <div key={i} className={`max-w-[92%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm ${m.role === 'user' ? 'ml-auto bg-indigo-600 text-white' : 'bg-white text-slate-700 shadow-sm'}`}>{m.text}</div>
+            ))}
+            {loading && <div className="text-xs text-slate-400">Thinking…</div>}
+            <div ref={bottom} />
+          </div>
+          {quickReplies.length > 0 && !loading && (
+            <div className="mt-2 flex flex-wrap gap-1.5" data-testid="stage-plot-ai-quick-replies">
+              {quickReplies.map((option) => (
+                <button key={option} type="button" onClick={() => send(option)} className="rounded-full border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-indigo-400">{option}</button>
+              ))}
             </div>
-          ))}
-          <button type="button" onClick={() => run(answers)} disabled={loading || !Object.values(answers).some(Boolean)} data-testid="stage-plot-ai-update-button"
-            className="rounded-lg border border-indigo-600 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50">{loading ? 'Updating…' : 'Update suggestions with my answers'}</button>
+          )}
+          <form onSubmit={(e) => { e.preventDefault(); send(draft); }} className="mt-2 flex gap-2">
+            <input type="text" value={draft} maxLength={500} onChange={(e) => setDraft(e.target.value)} disabled={loading} placeholder={done ? 'Ask for a change, or apply on the right' : 'Type your answer or a question…'} data-testid="stage-plot-ai-chat-input" className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <button type="submit" disabled={loading || !draft.trim()} data-testid="stage-plot-ai-chat-send" className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">Send</button>
+          </form>
         </div>
-      )}
 
-      {adds.length > 0 && (<div><div className="text-xs font-bold uppercase tracking-wide text-slate-500">New rows to add</div><ul className="divide-y divide-slate-100">{adds.map(row)}</ul></div>)}
-      {fills.length > 0 && (<div><div className="text-xs font-bold uppercase tracking-wide text-slate-500">Details to fill in on existing rows</div><ul className="divide-y divide-slate-100">{fills.map(row)}</ul></div>)}
-      {!state.suggestions.length && !state.questions.length && <p className="text-sm text-slate-500">Nothing to add. This list looks complete.</p>}
-
-      {state.suggestions.length > 0 && (
-        <div className="flex justify-end">
-          <button type="button" onClick={apply} disabled={applying || !ticked.size} data-testid="stage-plot-ai-apply-button" className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
-            {applying ? 'Applying…' : `Apply ${ticked.size} selected`}
-          </button>
+        <div className="flex flex-col" data-testid="stage-plot-ai-suggestions">
+          <div className="flex-1 space-y-3 md:max-h-[26rem] md:overflow-y-auto">
+            {adds.length > 0 && (<div><div className="text-xs font-bold uppercase tracking-wide text-slate-500">New rows to add</div><ul className="divide-y divide-slate-100">{adds.map(row)}</ul></div>)}
+            {fills.length > 0 && (<div><div className="text-xs font-bold uppercase tracking-wide text-slate-500">Details to fill in on existing rows</div><ul className="divide-y divide-slate-100">{fills.map(row)}</ul></div>)}
+            {!suggestions.length && <p className="text-sm text-slate-400">{loading ? 'Looking at your list…' : 'Suggestions appear here as we talk.'}</p>}
+          </div>
+          <div className="mt-2 flex justify-end">
+            <button type="button" onClick={apply} disabled={applying || loading || !chosen.length} data-testid="stage-plot-ai-apply-button" className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60">
+              {applying ? 'Applying…' : `Apply ${chosen.length} selected`}
+            </button>
+          </div>
         </div>
-      )}
+      </div>
     </section>
   );
 }

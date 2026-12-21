@@ -441,17 +441,24 @@ router.post('/:eventId/ai-items/confirm', asyncHandler(async (req, res) => {
 
 // The production-list assistant: reads the list and proposes additions, fills and questions. Read-only until the apply
 // step below. See server/src/lib/stagePlotProductionReview.js.
-router.post('/:eventId/ai-review', stagePlotAiLimiter, asyncHandler(async (req, res) => {
+// A conversation is several model calls, so the review also has a daily allowance per account (the same one the other AI
+// features use) on top of the per-minute limit.
+const stagePlotAiDailyLimiter = createRateLimiter('stage-plot-ai-review-day', {
+  windowMs: 24 * 60 * 60 * 1000,
+  limit: Number(process.env.AI_DAILY_LIMIT) || 100,
+  keyGenerator: (req) => req.membership.accountId,
+  message: { error: "This account has used today's AI allowance. It resets within 24 hours." },
+});
+router.post('/:eventId/ai-review', stagePlotAiLimiter, stagePlotAiDailyLimiter, asyncHandler(async (req, res) => {
   if (!effectivePermissions(req.membership).manageEvents) return res.status(403).json({ error: 'Not authorized.' });
   const plot = await prisma.stagePlot.findUnique({
     where: { accountId_eventId: { accountId: req.membership.accountId, eventId: req.params.eventId } },
     include: { channels: { orderBy: { channelNumber: 'asc' } }, backlineItems: true, pages: { select: { scene: true } } },
   });
   if (!plot) return res.status(404).json({ error: 'Stage plot not found.' });
-  const answers = (Array.isArray(req.body?.answers) ? req.body.answers : []).filter((a) => typeof a?.question === 'string' && typeof a?.answer === 'string');
   const elements = plot.pages.flatMap((page) => (page.scene?.elements || []).map((el) => String(el.label || el.iconId || '').slice(0, 80))).filter(Boolean);
   try {
-    res.json(await reviewProductionList({ channels: plot.channels, backlineItems: plot.backlineItems, elements, answers }));
+    res.json(await reviewProductionList({ channels: plot.channels, backlineItems: plot.backlineItems, elements, messages: req.body?.messages }));
   } catch (err) {
     if (err instanceof AiError) return res.status(err.status).json({ error: err.message });
     console.error('Stage plot AI review failed:', err);
