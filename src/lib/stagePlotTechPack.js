@@ -9,7 +9,7 @@ import { eventDetailRows } from './stagePlotPdf';
 import { stagePlotNotesToPlainText } from './stagePlotNotes';
 import { getStagePlotTechnicalDetailLines } from './stagePlotTechnicalDetails';
 import { groupMonitorMixes } from './stagePlotMonitorMixes';
-import { plotItems, riserRows, powerRows, backlineGroups, drawingScale, trussSheets } from './stagePlotTechPackData';
+import { plotItems, keyRows, riserRows, powerRows, backlineGroups, drawingScale, trussSheets } from './stagePlotTechPackData';
 
 export const RIGGING_NOTICE = 'For planning only, not for rigging approval. Loads, rigging points and structural stability must be checked by a qualified rigger or engineer.';
 const MARGIN = 14;
@@ -93,7 +93,7 @@ export async function buildTechPackDoc({ eventName, event, stagePlot, businessIn
     if (items.length || risers.length) {
       y = await heading(`Plot Key — ${page.name}`);
       if (risers.length) y = table(y, ['Riser', 'Size', 'Height above deck'], risers);
-      if (items.length) table(y, ['#', 'Item', 'Size', 'Position', 'Ch'], items.map((item) => [item.number, item.name, item.size, item.position, item.channels]));
+      if (items.length) table(y, ['#', 'Item', 'Size', 'Where', 'Ch'], keyRows(items), { columnStyles: { 0: { cellWidth: 16 }, 2: { cellWidth: 28 }, 4: { cellWidth: 16 } } });
     }
   }
 

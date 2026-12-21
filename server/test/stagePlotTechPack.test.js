@@ -45,3 +45,23 @@ test('a truss sheet has both views, the parts and the height', () => {
   assert.equal(sheet.front.length, 3);
   assert.ok(sheet.parts.some(([name]) => name === 'Base plates'));
 });
+
+import { keyRows, stageZone } from '../../src/lib/stagePlotTechPackData.js';
+test('the plot key gives zones, merges duplicates and never prints negative distances', () => {
+  const base = { unit: 'ft', stage: { width: 24, depth: 16 } };
+  const items = plotItems({ ...base, elements: [
+    { id: 'a', iconId: 'wedge', label: 'Monitor Wedge', x: 100, y: 100 },
+    { id: 'b', iconId: 'wedge', label: 'Monitor Wedge', x: 600, y: 100 },
+  ] }, {}, []);
+  const rows = keyRows(items);
+  assert.equal(rows.length, 1);
+  assert.match(rows[0][1], /×2/);
+  assert.doesNotMatch(rows[0][3], /ft from/);
+  assert.doesNotMatch(stageZone({ x: -900, y: 100 }, base), /-\d/);
+});
+test('zones read naturally: riser, downstage, off stage', () => {
+  const g = (ft) => ({ x: 48 + ft[0] * 20, y: 58 + ft[1] * 20 });
+  assert.equal(stageZone({ ...g([14, 5]) }, scene), 'On Drum riser');
+  assert.match(stageZone({ ...g([20, 22]) }, scene), /^Downstage center$/);
+  assert.equal(stageZone({ ...g([-5, 10]) }, scene), 'Off stage, stage right side');
+});

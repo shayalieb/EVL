@@ -1,6 +1,7 @@
 // The numbers behind the tech pack PDF: which item gets which number on the plot, where power goes, who brings what,
 // the drawing scale, and the plan and front views of each truss. Pure functions, shared with the tests.
 import { stagePixelGeometry } from './canvasEngine/stageGeometry.js';
+import { zoneCentre } from './canvasEngine/zoneShapes.js';
 import { trussLayout, sectionsText, TRUSS_STRUCTURES } from './stagePlotTruss.js';
 
 const UNIT_MM = { ft: 304.8, m: 1000, in: 25.4 };
@@ -20,6 +21,28 @@ export function stagePosition(element, scene) {
   return `${round(fromRight)} ${unit} from stage right, ${round(fromFront)} ${unit} from the front edge`;
 }
 
+// A short, human zone instead of coordinates: "Downstage right", "On Drum Riser", "Off stage, stage left side".
+const PRODUCTION_ICON = /^(truss|led-|pa-|line-array)/;
+const STRUCTURE_ICON = /^(goalpost|truss-structure|stage-perimeter)/;
+export function stageZone(element, scene) {
+  const g = stagePixelGeometry(scene);
+  const x = (element.x - g.x) / g.scale; const y = (element.y - g.y) / g.scale;
+  const width = g.widthPx / g.scale; const depth = g.depthPx / g.scale;
+  const edge = g.audienceEdge || 'bottom';
+  const [fromRight, fromFront] = edge === 'top' ? [width - x, y] : edge === 'left' ? [y, x] : edge === 'right' ? [depth - y, width - x] : [x, depth - y];
+  const sideOf = (f) => (f < 1 / 3 ? 'stage right' : f > 2 / 3 ? 'stage left' : 'center');
+  if (fromRight < 0 || fromRight > width || fromFront < 0 || fromFront > depth) {
+    if (fromFront < 0) return 'Off stage, in front of the stage';
+    if (fromFront > depth) return 'Off stage, behind the stage';
+    return `Off stage, ${fromRight < 0 ? 'stage right' : 'stage left'} side`;
+  }
+  const riser = (scene.zones || []).find((zone) => { const c = zoneCentre(zone); return zone.height > 0 && Math.abs(c.x - x) * 2 <= zone.width && Math.abs(c.y - y) * 2 <= zone.depth; });
+  if (riser) return `On ${riser.name || 'riser'}`;
+  const row = fromFront / depth < 1 / 3 ? 'Downstage' : fromFront / depth > 2 / 3 ? 'Upstage' : 'Mid stage';
+  const side = sideOf(fromRight / width);
+  return side === 'center' ? (row === 'Mid stage' ? 'Center stage' : `${row} center`) : `${row} ${side.replace('stage ', '')}`;
+}
+
 // Every placed item gets its own number, upstage to downstage then left to right, so the plot and its key agree.
 export function plotItems(scene, icons = {}, channels = []) {
   const channelsByElement = new Map();
@@ -35,6 +58,8 @@ export function plotItems(scene, icons = {}, channels = []) {
       name: element.label || icons[element.iconId]?.label || element.iconId,
       size: element.realWidth && element.realDepth ? `${round(element.realWidth)} × ${round(element.realDepth)} ${unit}` : '',
       position: stagePosition(element, scene),
+      zone: STRUCTURE_ICON.test(element.iconId || '') ? '' : stageZone(element, scene),
+      exact: PRODUCTION_ICON.test(element.iconId || '') && !STRUCTURE_ICON.test(element.iconId || '') ? stagePosition(element, scene) : '',
       channels: (channelsByElement.get(element.id) || []).sort((a, b) => a - b).join(', '),
     }));
 }
@@ -91,5 +116,21 @@ export function trussSheets(scene) {
       ],
       warnings: layout.warnings,
     };
+  });
+}
+
+// The key printed under the plot: one row per kind of item (duplicates merged, with a count), a zone not coordinates,
+// exact distances only for production gear, and the numbers that point at the drawing.
+export function keyRows(items) {
+  const groups = new Map();
+  for (const item of items) {
+    const id = `${item.name}|${item.size}|${item.channels}`;
+    groups.set(id, [...(groups.get(id) || []), item]);
+  }
+  return [...groups.values()].map((group) => {
+    const first = group[0];
+    const zones = [...new Set(group.map((item) => item.zone).filter(Boolean))];
+    const where = zones.join(' · ') + (first.exact && group.length === 1 ? `${zones.length ? ' — ' : ''}${first.exact}` : '');
+    return [group.map((item) => item.number).join(', '), group.length > 1 ? `${first.name} ×${group.length}` : first.name, first.size, where, first.channels];
   });
 }
