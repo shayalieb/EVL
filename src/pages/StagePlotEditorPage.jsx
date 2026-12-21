@@ -191,7 +191,7 @@ export default function StagePlotEditorPage({ onClose } = {}) {
     const page = latest?.pages?.find((item) => item.id === activePageId);
     if (!page) return;
     if (kind === 'png') {
-      const dataUrl = pageEditorRef.current?.exportPng?.();
+      const dataUrl = await pageEditorRef.current?.exportPng?.();
       if (!dataUrl) { showToast('The plot is not ready to export yet.', 'error'); return; }
       downloadBlob(await (await fetch(dataUrl)).blob(), imageName('png'));
     } else {

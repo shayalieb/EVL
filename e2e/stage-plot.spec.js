@@ -1831,4 +1831,20 @@ test.describe('groups on the shared page and the emailed rider', () => {
     expect(html.indexOf('Vocals')).toBeLessThan(html.indexOf('Lead Vocal'));
     expect(html.indexOf('Systems')).toBeLessThan(html.indexOf('Line array PA'));
   });
+  test('a selected icon never shows its selection highlight in the exported picture', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    const canvas = await placeVocalMic(page);
+    await waitForAutosave(page);
+    const download = async () => {
+      const [png] = await Promise.all([page.waitForEvent('download'), menuItem(page, 'stageplot-download-menu', 'stageplot-export-png-button')]);
+      return (await import('node:fs/promises')).readFile(await png.path());
+    };
+    const unselected = await download();
+    await selectPlacedMic(page, canvas);
+    await expect(page.getByTestId('stageplot-duplicate-button')).toBeEnabled();
+    const selected = await download();
+    expect(selected.equals(unselected)).toBe(true);
+  });
 });

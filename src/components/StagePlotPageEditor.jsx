@@ -219,6 +219,18 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
     showToast(`Added the ${layout.name} layout${created ? ` and ${created} input list rows` : ''}`);
   }
 
+  // Every picture of the plot (saved thumbnail, PNG download, kept copy) is taken from one frame drawn without selection
+  // outlines, handles, guides and readouts, so what is highlighted on screen never ends up in a PDF, email or image.
+  const captureClean = useCallback(async (pixelRatio = 2) => {
+    if (!stageRef.current) return undefined;
+    setCleanCapture(true);
+    try {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return captureCleanThumbnail(stageRef.current, sceneRef.current, pixelRatio);
+    } finally {
+      setCleanCapture(false);
+    }
+  }, []);
   const savingRef = useRef(false);
   const persist = useCallback(async () => {
     savingRef.current = true;
@@ -227,10 +239,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
       // Render one editor-free frame before capturing. Selection outlines,
       // resize handles, smart guides, and rotation readouts are interaction
       // affordances and must never appear in emailed/PDF thumbnails.
-      setCleanCapture(true);
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const thumbnailBase64 = stageRef.current ? captureCleanThumbnail(stageRef.current, sceneRef.current) : undefined;
-      setCleanCapture(false);
+      const thumbnailBase64 = await captureClean();
       const saved = await onSavePage(page.id, { scene: sceneRef.current, thumbnailBase64, expectedUpdatedAt: page.updatedAt });
       onSaved({ scene: saved.scene, hasThumbnail: saved.hasThumbnail, updatedAt: saved.updatedAt });
       persistedSceneRef.current = JSON.stringify(saved.scene);
@@ -245,7 +254,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
       setSaveStatus(err?.status === 409 ? 'conflict' : 'failed');
       return null;
     }
-  }, [onSavePage, page.id, page.updatedAt, onSaved]);
+  }, [onSavePage, page.id, page.updatedAt, onSaved, captureClean]);
 
   // persist's identity changes on every save (onSaved is a fresh closure
   // from the parent each render) — a ref lets the debounce/unmount-flush
@@ -274,7 +283,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
     const wasDirty = dirtyRef.current;
     dirtyRef.current = false; // switching pages must not try to save over the other version again
     try {
-      const thumbnailBase64 = stageRef.current ? captureCleanThumbnail(stageRef.current, sceneRef.current) : undefined;
+      const thumbnailBase64 = await captureClean();
       await onKeepAsNewPage(page.id, { scene: sceneRef.current, thumbnailBase64 });
     } catch (err) {
       dirtyRef.current = wasDirty;
@@ -285,10 +294,10 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
 
   useImperativeHandle(ref, () => ({
     // A sharp, whole-plot PNG of this page for download (the autosaved thumbnail is deliberately small).
-    exportPng: () => (stageRef.current ? captureCleanThumbnail(stageRef.current, sceneRef.current, 3) : null),
+    exportPng: async () => (await captureClean(3)) || null,
     flush: () => { clearTimeout(saveTimer.current); return persistRef.current(); },
     hasUnsavedChanges: () => dirtyRef.current,
-  }), []);
+  }), [captureClean]);
 
   // A ref, not an effect dependency: re-running the autosave effect on each save is how it once looped.
   const updatedAtRef = useRef(page.updatedAt);
