@@ -65,3 +65,21 @@ test('zones read naturally: riser, downstage, off stage', () => {
   assert.match(stageZone({ ...g([20, 22]) }, scene), /^Downstage center$/);
   assert.equal(stageZone({ ...g([-5, 10]) }, scene), 'Off stage, stage right side');
 });
+
+import { riderSummary } from '../../src/lib/stagePlotTechPackData.js';
+test('the rider summary counts what is there and lists what the venue must supply and what is open', () => {
+  const s = riderSummary({
+    stagePlot: {
+      pages: [{ order: 1, scene: { unit: 'ft', stage: { width: 24, depth: 16 } } }],
+      channels: [{ channelNumber: 1, source: 'Kick', musicianName: 'Sam', monitorMix: 'Mix 1', powerNeeded: true }, { channelNumber: 2, musicianName: 'Sam', monitorMix: 'mix 1' }],
+      backlineItems: [{ item: 'Drum kit', quantity: 1, providedBy: 'venue' }, { item: 'Guitar amp', quantity: 2, providedBy: 'band' }, { item: 'Keyboard stand', quantity: 1 }],
+    },
+    event: { venue: {} },
+  });
+  assert.deepEqual(s.glance.find(([k]) => k === 'People on stage'), ['People on stage', '1']);
+  assert.deepEqual(s.glance.find(([k]) => k === 'Monitor mixes'), ['Monitor mixes', '1']);
+  assert.ok(s.venueNeeds.includes('Drum kit'));
+  assert.ok(s.toConfirm.some((t) => /Keyboard stand/.test(t)));
+  assert.ok(s.toConfirm.some((t) => /Load-in/.test(t)));
+  assert.ok(s.toConfirm.some((t) => /no source/.test(t)));
+});

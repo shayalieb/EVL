@@ -5,11 +5,11 @@ import { stagePixelGeometry } from './canvasEngine/stageGeometry.js';
 import { STAGE_PLOT_ICONS } from './canvasEngine/stagePlotIcons';
 import { getDocumentStyle } from './documentLayouts';
 import { drawLetterhead, drawHeaderRule, getAutoTableStyle } from './documentPdfKit';
-import { eventDetailRows } from './stagePlotPdf';
+import { eventDetailRows, summaryBlocks } from './stagePlotPdf';
 import { stagePlotNotesToPlainText } from './stagePlotNotes';
 import { getStagePlotTechnicalDetailLines } from './stagePlotTechnicalDetails';
 import { groupMonitorMixes } from './stagePlotMonitorMixes';
-import { plotItems, keyRows, riserRows, powerRows, backlineGroups, drawingScale, trussSheets } from './stagePlotTechPackData';
+import { plotItems, keyRows, riserRows, powerRows, backlineGroups, drawingScale, trussSheets, riderSummary } from './stagePlotTechPackData';
 
 export const RIGGING_NOTICE = 'For planning only, not for rigging approval. Loads, rigging points and structural stability must be checked by a qualified rigger or engineer.';
 const MARGIN = 14;
@@ -74,7 +74,8 @@ export async function buildTechPackDoc({ eventName, event, stagePlot, businessIn
   // 1. Cover details.
   let y = await heading('Tech Pack', { newPage: false });
   doc.setFontSize(18); doc.text(`${businessInfo?.name ? `${businessInfo.name} — ` : ''}${eventName || event?.name || 'Event'}`, MARGIN, y + 5);
-  table(y + 10, null, eventDetailRows({ event, stagePlot, businessInfo }));
+  y = table(y + 10, null, eventDetailRows({ event, stagePlot, businessInfo }));
+  for (const block of summaryBlocks(riderSummary({ stagePlot, event }))) y = table(y - 1, block.head, block.body);
 
   // 2. Dimensioned stage plot, one sheet per page of the plot, followed by its numbered key.
   for (const page of pages) {

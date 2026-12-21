@@ -1,6 +1,7 @@
 // The numbers behind the tech pack PDF: which item gets which number on the plot, where power goes, who brings what,
 // the drawing scale, and the plan and front views of each truss. Pure functions, shared with the tests.
 import { stagePixelGeometry } from './canvasEngine/stageGeometry.js';
+import { groupMonitorMixes } from './stagePlotMonitorMixes.js';
 import { zoneCentre } from './canvasEngine/zoneShapes.js';
 import { trussLayout, sectionsText, TRUSS_STRUCTURES } from './stagePlotTruss.js';
 
@@ -133,4 +134,39 @@ export function keyRows(items) {
     const where = zones.join(' · ') + (first.exact && group.length === 1 ? `${zones.length ? ' — ' : ''}${first.exact}` : '');
     return [group.map((item) => item.number).join(', '), group.length > 1 ? `${first.name} ×${group.length}` : first.name, first.size, where, first.channels];
   });
+}
+
+// The one-glance summary at the top of a rider: the numbers a production manager looks for first, what the venue is
+// being asked to supply, and what is still open. Built only from what is already filled in, so nothing is invented.
+export function riderSummary({ stagePlot = {}, event = {} } = {}) {
+  const pages = (stagePlot.pages || []).slice().sort((a, b) => a.order - b.order);
+  const channels = stagePlot.channels || [];
+  const backline = stagePlot.backlineItems || [];
+  const first = pages[0]?.scene || {};
+  const unit = first.unit || 'ft';
+  const people = new Set(channels.map((c) => (c.musicianName || '').trim().toLowerCase()).filter(Boolean)).size;
+  const mixes = groupMonitorMixes(channels).length;
+  const powerNeeds = channels.filter((c) => c.powerNeeded || c.powerDetails).length;
+  const qty = (list) => list.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0);
+  const by = (who) => backline.filter((item) => item.providedBy === who);
+  const venueNeeds = [
+    ...by('venue').map((item) => `${item.quantity > 1 ? `${item.quantity} × ` : ''}${item.item}`),
+    ...(mixes ? [`${mixes} monitor mix${mixes === 1 ? '' : 'es'} (see Monitor Mixes)`] : []),
+    ...(powerNeeds ? [`Power at ${powerNeeds} position${powerNeeds === 1 ? '' : 's'} on stage`] : []),
+  ];
+  const glance = [
+    ...(first.stage?.width && first.stage?.depth ? [['Stage needed', `${first.stage.width} × ${first.stage.depth} ${unit}${pages.length > 1 ? ` (first of ${pages.length} plots)` : ''}`]] : []),
+    ...(people ? [['People on stage', String(people)]] : []),
+    ...(channels.length ? [['Input channels', String(channels.length)]] : []),
+    ...(mixes ? [['Monitor mixes', String(mixes)]] : []),
+    ...(backline.length ? [['Backline', `${qty(by('band'))} items artist brings · ${qty(by('venue'))} from venue · ${qty(by('rental'))} rental${by('').length || backline.some((i) => !['band', 'venue', 'rental'].includes(i.providedBy)) ? ' · some undecided' : ''}`]] : []),
+  ];
+  const toConfirm = [];
+  const undecided = backline.filter((item) => !['band', 'venue', 'rental'].includes(item.providedBy));
+  if (undecided.length) toConfirm.push(`Who supplies: ${undecided.map((item) => item.item).slice(0, 6).join(', ')}${undecided.length > 6 ? ` and ${undecided.length - 6} more` : ''}`);
+  if (channels.some((c) => !c.source)) toConfirm.push('Some input channels have no source named');
+  if (!event?.venue?.loadInInfo) toConfirm.push('Load-in time and location');
+  if (!event?.venue?.contactName && !event?.venue?.contactPhone) toConfirm.push('Venue production contact');
+  if (channels.length && !stagePlot.advancing?.inputs) toConfirm.push('Input list confirmed by the venue');
+  return { glance, venueNeeds, toConfirm };
 }

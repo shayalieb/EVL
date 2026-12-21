@@ -8,6 +8,7 @@ import { stagePlotNotesToPlainText } from './stagePlotNotes';
 import { formatEventDate, formatEventTime } from './format';
 import { getStagePlotTechnicalDetailLines } from './stagePlotTechnicalDetails';
 import { groupMonitorMixes } from './stagePlotMonitorMixes';
+import { riderSummary } from './stagePlotTechPackData';
 
 const PROVIDED_BY_LABELS = { band: 'Band', venue: 'Venue', rental: 'Rental' };
 
@@ -51,6 +52,15 @@ export function eventDetailRows({ event, stagePlot, businessInfo }) {
   ].filter(([, value]) => value);
 }
 
+// "At a glance", "What we need from the venue" and "Still to confirm", as three plain blocks under the cover rows.
+export function summaryBlocks(summary) {
+  const blocks = [];
+  if (summary.glance.length) blocks.push({ head: ['At a glance', ''], body: summary.glance });
+  if (summary.venueNeeds.length) blocks.push({ head: ['What we need from the venue'], body: summary.venueNeeds.map((line) => [line]) });
+  if (summary.toConfirm.length) blocks.push({ head: ['Still to confirm'], body: summary.toConfirm.map((line) => [line]) });
+  return blocks;
+}
+
 // jsPDF pulls in html2canvas/DOMPurify (~450KB) even though we only use its
 // plain drawing API — lazy-load it so that weight isn't in the main bundle.
 // `include` lets a caller (the Stage Plot email composer) build a PDF with
@@ -80,6 +90,7 @@ async function buildStagePlotDoc({ eventId, eventName, event, stagePlot, busines
     doc.setFontSize(12); doc.text(`${eventName || event?.name || 'Event'}${stagePlot.revisionLabel ? ` · ${stagePlot.revisionLabel}` : ''}`, marginX, y); y += 8;
     const details = eventDetailRows({ event, stagePlot, businessInfo });
     autoTable(doc, { startY: y, margin: { left: marginX }, body: details, ...tableStyle });
+    for (const block of summaryBlocks(riderSummary({ stagePlot, event }))) autoTable(doc, { startY: doc.lastAutoTable.finalY + 6, margin: { left: marginX }, ...block, ...tableStyle });
     const schedule = (event?.schedule || []).filter((item) => item.time || item.name || item.details);
     if (schedule.length) autoTable(doc, { startY: doc.lastAutoTable.finalY + 8, margin: { left: marginX }, head: [['Time', 'Schedule', 'Details']], body: schedule.map((item) => [formatEventTime(item.time), item.name || '', item.details || '']), ...tableStyle });
   }
