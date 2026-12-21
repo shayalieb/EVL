@@ -2,6 +2,7 @@ import { getResendClient } from './resend.js';
 import { getVerifiedEmailDomain } from './emailDomains.js';
 import { withTimeout } from './withTimeout.js';
 import { hasActiveGmail, sendThroughGmail } from './gmailMailer.js';
+import { gmailReadEnabled } from './gmail.js';
 
 // Resend's SDK doesn't expose a way to pass a per-call timeout/AbortSignal
 // through its typed send() methods — see withTimeout.js for what this can
@@ -218,7 +219,7 @@ export async function sendMail({ from: rawFrom, to: rawTo, cc: rawCc, subject: r
   let result;
   // A business with its own Gmail connected sends through it, so the mail comes from their real address and lands in their Sent
   // folder; if Gmail cannot send right now, the platform's own sender takes over so nothing is lost.
-  const viaGmail = tracking?.accountId ? await sendThroughGmail({ accountId: tracking.accountId, from, to, cc, subject, html: finalHtml, replyTo, headers: { ...headers, ...prepared?.headers }, attachments: finalAttachments }) : null;
+  const viaGmail = tracking?.accountId ? await sendThroughGmail({ accountId: tracking.accountId, from, to, cc, subject, html: finalHtml, replyTo: gmailReadEnabled() ? replyTo : (prepared?.replyTo || replyTo), headers: { ...headers, ...prepared?.headers }, attachments: finalAttachments }) : null;
   if (viaGmail) {
     result = { data: { id: viaGmail.providerMessageId }, via: 'gmail', fromAddress: viaGmail.fromAddress };
   } else try {
@@ -252,7 +253,7 @@ export async function sendMail({ from: rawFrom, to: rawTo, cc: rawCc, subject: r
     // A provider-accepted message must not be resent because history failed.
     await inbox.finishInboxMail(prepared, result).catch((error) => console.error('Failed to finalize inbox delivery:', error));
     result.inboxThreadId = prepared.threadId;
-    result.replyTrackingActive = result.via === 'gmail' ? false : !!prepared.replyTo;
+    result.replyTrackingActive = result.via === 'gmail' && gmailReadEnabled() ? false : !!prepared.replyTo;
   }
   return result;
 }

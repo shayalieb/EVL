@@ -8,7 +8,10 @@ const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me';
-export const GMAIL_SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/gmail.send', 'https://www.googleapis.com/auth/gmail.readonly'];
+// Reading mail is a restricted Google permission that needs a paid security assessment before the public can use it, so it stays
+// off (send-only) until GMAIL_READ_ENABLED=true is set.
+export const gmailReadEnabled = (env = process.env) => env.GMAIL_READ_ENABLED === 'true';
+export const gmailScopes = (env = process.env) => ['openid', 'email', 'https://www.googleapis.com/auth/gmail.send', ...(gmailReadEnabled(env) ? ['https://www.googleapis.com/auth/gmail.readonly'] : [])];
 
 const encryptionSecret = (env = process.env) => env.GOOGLE_CALENDAR_TOKEN_ENCRYPTION_KEY || env.QUICKBOOKS_TOKEN_ENCRYPTION_KEY;
 const sign = (payload, secret = process.env.SESSION_SECRET) => crypto.createHmac('sha256', secret).update(payload).digest('base64url');
@@ -33,7 +36,7 @@ export function gmailAuthorizationUrl({ state, nonce, loginHint }, env = process
   url.searchParams.set('client_id', env.GOOGLE_CALENDAR_CLIENT_ID);
   url.searchParams.set('redirect_uri', env.GOOGLE_GMAIL_REDIRECT_URI);
   url.searchParams.set('response_type', 'code');
-  url.searchParams.set('scope', GMAIL_SCOPES.join(' '));
+  url.searchParams.set('scope', gmailScopes(env).join(' '));
   url.searchParams.set('access_type', 'offline');
   url.searchParams.set('prompt', 'consent');
   url.searchParams.set('state', state);

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { prisma } from './prisma.js';
 import { matchInboxContact } from './inboxMail.js';
 import { raiseUnreadReminder } from './inboxNotify.js';
-import { getGmailMessage, listRecentGmail, parseGmailMessage, validGmailAccess } from './gmail.js';
+import { getGmailMessage, gmailReadEnabled, listRecentGmail, parseGmailMessage, validGmailAccess } from './gmail.js';
 import { normalizeValidEmail } from './emailAddress.js';
 
 const FIRST_SYNC_DAYS = 14;
@@ -38,6 +38,7 @@ export async function importGmailMessage(connection, parsed, db = prisma) {
 
 // One pass over the mailbox. Errors are kept on the connection; a revoked grant marks it as needing a reconnect.
 export async function syncGmailConnection(connection, { fetchImpl = fetch, env = process.env } = {}) {
+  if (!gmailReadEnabled(env)) return { imported: 0, readDisabled: true };
   const startedAt = new Date();
   try {
     const access = await validGmailAccess(connection, { env, fetchImpl });
@@ -62,7 +63,7 @@ export async function syncGmailConnection(connection, { fetchImpl = fetch, env =
 
 let running = false;
 export async function tick() {
-  if (running) return;
+  if (running || !gmailReadEnabled()) return;
   running = true;
   try {
     const connections = await prisma.gmailConnection.findMany({ where: { status: 'active' }, take: 200 });

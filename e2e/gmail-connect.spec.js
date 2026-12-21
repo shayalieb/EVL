@@ -29,7 +29,7 @@ test('when Gmail is set up the email settings offer it, show what is connected, 
   await page.getByTestId('auth-signin-password-input').fill(E2E.password);
   await page.getByTestId('auth-signin-submit-button').click();
   await expect(page).toHaveURL(/\/home$/);
-  let gmail = { configured: true, connected: false, needsReconnect: false, email: null, domain: null, lastSyncedAt: null, lastError: null };
+  let gmail = { configured: true, canRead: true, connected: false, needsReconnect: false, email: null, domain: null, lastSyncedAt: null, lastError: null };
   await page.route('**/api/gmail/status', (route) => route.fulfill({ json: { gmail, suggestion: { email: 'zoe@band.com', domain: 'band.com' } } }));
   await page.route('**/api/gmail/connection', (route) => { gmail = { ...gmail, connected: false }; return route.fulfill({ json: { gmail } }); });
   await page.route('**/api/gmail/sync', (route) => route.fulfill({ json: { imported: 2, gmail } }));

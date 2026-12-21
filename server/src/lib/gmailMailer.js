@@ -14,7 +14,8 @@ export async function sendThroughGmail({ accountId, from, to, cc, subject, html,
     if (access.tokenData) await db.gmailConnection.update({ where: { id: connection.id }, data: access.tokenData });
     const name = displayName(from);
     const fromAddress = name ? `${name} <${connection.googleEmail}>` : connection.googleEmail;
-    // Replies come straight back to their mailbox, where the sync reads them, so the platform's reply address is left off.
+    // With mail reading on, replies come straight back to their mailbox and are read there. Without it the caller keeps the
+    // platform's reply address, so replies are still recorded in the Inbox.
     const message = buildMimeMessage({ from: fromAddress, to, cc, subject, html, replyTo, headers, attachments });
     const sent = await sendViaGmail(access.accessToken, message, fetchImpl);
     return { providerMessageId: `gmail:${sent.id}`, fromAddress };

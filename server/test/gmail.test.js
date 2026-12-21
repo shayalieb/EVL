@@ -6,11 +6,12 @@ import { importGmailMessage } from '../src/lib/gmailSync.js';
 
 const env = { GOOGLE_CALENDAR_CLIENT_ID: 'id', GOOGLE_CALENDAR_CLIENT_SECRET: 's', GOOGLE_GMAIL_REDIRECT_URI: 'https://api.example.com/api/gmail/callback', GOOGLE_CALENDAR_TOKEN_ENCRYPTION_KEY: 'x'.repeat(40) };
 
-test('Gmail asks to send and read mail, and is configured only with its address set', () => {
+test('Gmail asks only to send mail unless reading is switched on, and is configured only with its address set', () => {
   assert.equal(gmailConfigured(env), true);
   assert.equal(gmailConfigured({ ...env, GOOGLE_GMAIL_REDIRECT_URI: '' }), false);
-  const scopes = new URL(gmailAuthorizationUrl({ state: 's', nonce: 'n', loginHint: 'a@b.com' }, env)).searchParams.get('scope').split(' ');
-  assert.deepEqual(scopes, ['openid', 'email', 'https://www.googleapis.com/auth/gmail.send', 'https://www.googleapis.com/auth/gmail.readonly']);
+  const scopesFor = (extra) => new URL(gmailAuthorizationUrl({ state: 's', nonce: 'n', loginHint: 'a@b.com' }, { ...env, ...extra })).searchParams.get('scope').split(' ');
+  assert.deepEqual(scopesFor({}), ['openid', 'email', 'https://www.googleapis.com/auth/gmail.send']);
+  assert.deepEqual(scopesFor({ GMAIL_READ_ENABLED: 'true' }), ['openid', 'email', 'https://www.googleapis.com/auth/gmail.send', 'https://www.googleapis.com/auth/gmail.readonly']);
 });
 
 test('the connection state is signed, expires and only works for the person who started it', () => {
