@@ -70,7 +70,7 @@ export default function StagePlotTrussModal({ open, onClose, onApply, initial = 
   const setSides = (sides) => setCfg((current) => normalizeTruss({ ...current, sides }));
 
   return (
-    <Modal open={open} onClose={onClose} guardUnsaved={false} title={editing ? 'Edit truss' : 'Add truss'} widthClass="max-w-4xl" testId="truss-modal">
+    <Modal open={open} onClose={onClose} title={editing ? 'Edit truss' : 'Add truss'} widthClass="max-w-4xl" testId="truss-modal">
       <div className="max-h-[calc(100vh-15rem)] overflow-y-auto pr-2" data-testid="dialog-scroll">
       <p className="text-sm text-slate-500">Choose what is being built. The plot shows its footprint to scale; the 3D view builds the truss, towers, base plates and hoists.</p>
       {!editing && (

@@ -5,7 +5,7 @@ import Modal from './Modal';
 // the confirm button stays disabled until the typed value matches exactly,
 // for the handful of deletes where a stray click next to Edit/a row would
 // otherwise be one click away from destroying something (e.g. a contractor).
-export default function ConfirmDialog({ open, onClose, onConfirm, title = 'Are you sure?', description, confirmLabel = 'Delete', danger = true, confirmText }) {
+export default function ConfirmDialog({ open, onClose, onConfirm, title = 'Are you sure?', description, confirmLabel = 'Delete', danger = true, confirmText, zClass }) {
   const [typed, setTyped] = useState('');
   const descriptionId = useId();
 
@@ -17,7 +17,7 @@ export default function ConfirmDialog({ open, onClose, onConfirm, title = 'Are y
   const canConfirm = !requiresTyping || typed === confirmText;
 
   return (
-    <Modal open={open} onClose={onClose} guardUnsaved={false} title={title} widthClass="max-w-sm" descriptionId={description ? descriptionId : undefined}>
+    <Modal open={open} onClose={onClose} guardUnsaved={false} zClass={zClass} title={title} widthClass="max-w-sm" descriptionId={description ? descriptionId : undefined}>
       <p id={description ? descriptionId : undefined} className="text-sm text-slate-600 mb-3">{description}</p>
       {requiresTyping && (
         <div className="mb-5">

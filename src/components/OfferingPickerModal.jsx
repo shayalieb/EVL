@@ -112,10 +112,10 @@ export default function OfferingPickerModal({ open, onClose, onSelect, allowEnse
     );
   }
 
-  if (configuringPackage) return <Modal open={open} onClose={handleClose} guardUnsaved={false} title="Configure Package"><PackageConfigForm offering={configuringPackage} onCancel={() => setConfiguringPackage(null)} onAdd={(instance) => { onSelect(instance); handleClose(); }} /></Modal>;
+  if (configuringPackage) return <Modal open={open} onClose={handleClose} title="Configure Package"><PackageConfigForm offering={configuringPackage} onCancel={() => setConfiguringPackage(null)} onAdd={(instance) => { onSelect(instance); handleClose(); }} /></Modal>;
 
   return (
-    <Modal open={open} onClose={handleClose} guardUnsaved={false} title="Add Offering">
+    <Modal open={open} onClose={handleClose} guardUnsaved={addingQuickItem} title="Add Offering">
       <div className="space-y-3">
         {addingQuickItem ? (
           <QuickItemForm

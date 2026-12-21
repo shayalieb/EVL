@@ -122,7 +122,7 @@ export default function StagePlotPaModal({ open, onClose, onApply, initial = nul
   const counts = paCounts(cfg);
 
   return (
-    <Modal open={open} onClose={onClose} guardUnsaved={false} title={editing ? 'Edit PA system' : 'Add a PA system'} widthClass="max-w-4xl" testId="pa-modal">
+    <Modal open={open} onClose={onClose} title={editing ? 'Edit PA system' : 'Add a PA system'} widthClass="max-w-4xl" testId="pa-modal">
       <div className="max-h-[calc(100vh-15rem)] overflow-y-auto pr-2" data-testid="dialog-scroll">
       <p className="text-sm text-slate-500">
         Describe the system and it is drawn to scale on the plot: ground stacks go on the floor beside the stage, flown arrays hang at its downstage corners. The 3D view builds the actual boxes.
@@ -133,7 +133,7 @@ export default function StagePlotPaModal({ open, onClose, onApply, initial = nul
           <div className={labelClass}>Start from a typical system</div>
           <div className="mt-1 flex flex-wrap gap-2">
             {PRESETS.map((preset) => (
-              <button key={preset.id} type="button" title={preset.blurb} onClick={() => setCfg((current) => normalizePa({ ...PA_DEFAULTS, side: current.side, ...preset.cfg }))} data-testid={`pa-preset-${preset.id}`} className="rounded-full border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-600 hover:border-indigo-400 hover:text-indigo-600">
+              <button key={preset.id} type="button" data-marks-dirty title={preset.blurb} onClick={() => setCfg((current) => normalizePa({ ...PA_DEFAULTS, side: current.side, ...preset.cfg }))} data-testid={`pa-preset-${preset.id}`} className="rounded-full border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-600 hover:border-indigo-400 hover:text-indigo-600">
                 {preset.label}
               </button>
             ))}

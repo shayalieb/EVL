@@ -1125,6 +1125,27 @@ test.describe('PA systems', () => {
     await expect(page.getByTestId('stageplot-3d-canvas')).toBeVisible({ timeout: 15000 });
   });
 
+  test('a configured PA, truss or LED window asks before an outside click throws the choices away', async ({ page }) => {
+    await signIn(page);
+    const eventId = await createEvent(page);
+    await openEditor(page, eventId);
+    for (const [button, change] of [['stageplot-pa-button', 'pa-deployment-flown'], ['stageplot-truss-button', 'truss-structure-perimeter']]) {
+      await page.getByTestId(button).click();
+      await page.getByTestId(change).click(); // a choice made by clicking, not typing
+      await page.mouse.click(5, 5); // the dimmed area outside the window
+      await expect(page.getByTestId('modal-discard-prompt')).toBeVisible();
+      await page.getByTestId('modal-keep-editing-button').click();
+      await expect(page.getByTestId('modal-discard-prompt')).toBeHidden();
+      await page.mouse.click(5, 5);
+      await page.getByTestId('modal-discard-button').click();
+      await expect(page.getByTestId('modal-discard-prompt')).toBeHidden();
+    }
+    // Untouched windows still close at once.
+    await page.getByTestId('stageplot-pa-button').click();
+    await page.mouse.click(5, 5);
+    await expect(page.getByTestId('pa-apply-button')).toBeHidden();
+  });
+
   test('with PA, LED and truss on the plot, the band can be shown alone or with the systems faded', async ({ page }) => {
     await signIn(page);
     const eventId = await createEvent(page);

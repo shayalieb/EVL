@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export default function Modal({ open, onClose, title, children, widthClass = 'max-w-lg', bodyClassName = 'px-4 py-5 sm:px-6', outerClassName = 'sm:my-8', testId, descriptionId, guardUnsaved = true }) {
+export default function Modal({ open, onClose, title, children, widthClass = 'max-w-lg', bodyClassName = 'px-4 py-5 sm:px-6', outerClassName = 'sm:my-8', testId, descriptionId, guardUnsaved = true, zClass = 'z-40' }) {
   const dialogRef = useRef(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -27,6 +27,11 @@ export default function Modal({ open, onClose, title, children, widthClass = 'ma
     if (!(el instanceof HTMLElement) || !el.matches('input, textarea, select, [contenteditable="true"]')) return;
     if (el.type === 'search' || el.closest('[data-dirty-ignore]')) return;
     dirtyRef.current = true;
+  }
+  // Choosing an option (a radio-style button, a pressed toggle, or anything marked data-marks-dirty) is a change
+  // too, though no field was typed into.
+  function markDirtyOnChoice(event) {
+    if (event.target instanceof Element && event.target.closest('[role="radio"], [role="switch"], [aria-pressed], [data-marks-dirty]')) dirtyRef.current = true;
   }
   const titleId = useId();
 
@@ -73,9 +78,9 @@ export default function Modal({ open, onClose, title, children, widthClass = 'ma
 
   if (!open) return null;
   return (
-    <div data-testid={testId} className="fixed inset-0 z-40 flex items-start justify-center overflow-hidden p-0 sm:items-center sm:p-4">
+    <div data-testid={testId} className={`fixed inset-0 ${zClass} flex items-start justify-center overflow-hidden p-0 sm:items-center sm:p-4`}>
       <div className="fixed inset-0 bg-slate-900/55" onClick={requestDismiss} aria-hidden="true" />
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId} tabIndex={-1} onInput={markDirty} onChange={markDirty} className={`relative flex max-h-[100dvh] w-full flex-col bg-white shadow-xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-2xl ${widthClass} ${outerClassName}`}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId} tabIndex={-1} onInput={markDirty} onChange={markDirty} onClick={markDirtyOnChoice} className={`relative flex max-h-[100dvh] w-full flex-col bg-white shadow-xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-2xl ${widthClass} ${outerClassName}`}>
         <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-4 py-3 sm:px-6 sm:py-4">
           <h3 id={titleId} className="min-w-0 truncate pr-2 text-lg font-bold text-slate-800">{title}</h3>
           <button

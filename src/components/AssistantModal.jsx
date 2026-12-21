@@ -244,7 +244,7 @@ export default function AssistantModal({ open, onClose, initialView = 'chat', in
   }
 
   return (
-    <Modal open={open} onClose={onClose} guardUnsaved={false} title="GigWorks Assistant" widthClass="max-w-2xl" testId="assistant-modal">
+    <Modal open={open} onClose={onClose} guardUnsaved={question.trim().length > 0} title="GigWorks Assistant" widthClass="max-w-2xl" testId="assistant-modal">
       <div className="space-y-4">
         <div className="flex items-center justify-between border-b border-slate-100 -mt-1 pb-3">
           <div className="flex gap-1" role="tablist" aria-label="Assistant view">

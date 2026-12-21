@@ -70,7 +70,7 @@ export default function StagePlotLedModal({ open, onClose, onApply, initial = nu
   const flown = cfg.mount === 'flown';
 
   return (
-    <Modal open={open} onClose={onClose} guardUnsaved={false} title={editing ? 'Edit LED screen' : 'Add an LED screen'} widthClass="max-w-4xl" testId="led-modal">
+    <Modal open={open} onClose={onClose} title={editing ? 'Edit LED screen' : 'Add an LED screen'} widthClass="max-w-4xl" testId="led-modal">
       <div className="max-h-[calc(100vh-15rem)] overflow-y-auto pr-2" data-testid="dialog-scroll">
       <p className="text-sm text-slate-500">Set up the wall the way it will be built. The plot shows it to scale and the 3D view shows it with a stand-in picture on the screen.</p>
       {!editing && (

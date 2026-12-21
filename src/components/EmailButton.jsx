@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import ConfirmDialog from './ui/ConfirmDialog';
+import { hasTypedContent } from '../lib/typedContent';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { fetchRecordEmailCount } from '../lib/clientMessages';
 import RecordEmailPanel from './RecordEmailPanel';
@@ -9,6 +11,10 @@ export default function EmailButton({ type, id, name, className = '' }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const drawerRef = useRef(null);
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  // A click on the dimmed area is easy to do by accident, so it asks first when something typed would be lost.
+  const requestClose = () => { if (hasTypedContent(drawerRef.current)) setConfirmingDiscard(true); else setOpen(false); };
   // A notification link (?panel=email) lands here with the drawer already open.
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -43,8 +49,8 @@ export default function EmailButton({ type, id, name, className = '' }) {
       </button>
       {open && (
         <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={`Email for ${name || type}`} data-testid={`${type}-email-drawer`}>
-          <button type="button" aria-label="Close email" className="absolute inset-0 bg-slate-900/30" onClick={() => setOpen(false)} />
-          <div className="relative flex h-full w-full max-w-2xl flex-col bg-white shadow-xl">
+          <button type="button" aria-label="Close email" className="absolute inset-0 bg-slate-900/30" onClick={requestClose} />
+          <div ref={drawerRef} className="relative flex h-full w-full max-w-2xl flex-col bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
               <h3 className="truncate text-lg font-bold text-slate-800">Email{name ? ` · ${name}` : ''}</h3>
               <button type="button" onClick={() => setOpen(false)} data-testid={`${type}-email-close`} className="rounded-lg px-2 py-1 text-sm font-semibold text-slate-500 hover:bg-slate-100">Close</button>
@@ -53,6 +59,15 @@ export default function EmailButton({ type, id, name, className = '' }) {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        zClass="z-[60]"
+        open={confirmingDiscard}
+        onClose={() => setConfirmingDiscard(false)}
+        onConfirm={() => { setConfirmingDiscard(false); setOpen(false); }}
+        title="Discard what you've typed?"
+        description="It hasn't been sent or saved yet."
+        confirmLabel="Discard"
+      />
     </>
   );
 }
