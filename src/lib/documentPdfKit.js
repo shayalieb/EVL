@@ -196,6 +196,18 @@ export async function drawImageBlock(doc, { dataUrl, x, y, maxWidth, maxHeight }
   return y + h;
 }
 
+// Like drawImageBlock, but centred across the width it may use, for a picture that should be as large as the page
+// allows (a stage plot). Returns the bottom edge.
+export async function drawCenteredImage(doc, { dataUrl, x, y, maxWidth, maxHeight }) {
+  const dims = await loadImageDimensions(dataUrl);
+  if (!dims) return y;
+  const ratio = Math.min(maxWidth / dims.width, maxHeight / dims.height);
+  const w = dims.width * ratio;
+  const h = dims.height * ratio;
+  doc.addImage(dataUrl, 'PNG', x + (maxWidth - w) / 2, y, w, h);
+  return y + h;
+}
+
 // Style object spread into every `autoTable()` call (head/body/columnStyles/
 // startY/margin stay per-call since those depend on the table's content).
 export function getAutoTableStyle(layout, scale, accentRgb) {

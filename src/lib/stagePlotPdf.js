@@ -2,7 +2,7 @@ import { seatingSummary } from './canvasEngine/seating';
 import { diffStagePages, changeoverLines } from './stagePlotChangeover';
 import { STAGE_PLOT_ICONS } from './canvasEngine/stagePlotIcons';
 import { getDocumentStyle } from './documentLayouts';
-import { drawLetterhead, drawHeaderRule, drawImageBlock, getAutoTableStyle } from './documentPdfKit';
+import { drawLetterhead, drawHeaderRule, drawCenteredImage, getAutoTableStyle } from './documentPdfKit';
 import { fetchStagePlotPageThumbnail } from './stagePlots';
 import { stagePlotNotesToPlainText } from './stagePlotNotes';
 import { formatEventDate, formatEventTime } from './format';
@@ -89,39 +89,43 @@ async function buildStagePlotDoc({ eventId, eventName, event, stagePlot, busines
       if (startedDoc) doc.addPage();
       startedDoc = true;
 
-      let y = 16;
-      y = await drawLetterhead(doc, { businessInfo, layout, scale, marginX, pageWidth, y, fallbackName: 'Stage Plot' });
-      y = drawHeaderRule(doc, { layout, accentRgb, marginX, pageWidth, y });
-
-      doc.setFontSize(13);
+      // The plot is the point of this page, so the header is two slim lines and the picture takes the rest.
+      const plotMarginX = 10;
+      let y = 11;
+      doc.setFontSize(9);
+      doc.setTextColor(110);
+      doc.text(businessInfo?.name || 'Stage Plot', plotMarginX, y);
+      doc.setFontSize(12);
       doc.setTextColor(30);
-      doc.text(`${eventName || 'Event'} — ${page.name}${stagePlot.revisionLabel ? ` · ${stagePlot.revisionLabel}` : ''}`, marginX, y);
-      y += 5;
+      doc.text(`${eventName || 'Event'} — ${page.name}${stagePlot.revisionLabel ? ` · ${stagePlot.revisionLabel}` : ''}`, pageWidth - plotMarginX, y, { align: 'right' });
+      doc.setDrawColor(...accentRgb);
+      doc.setLineWidth(0.4);
+      doc.line(plotMarginX, y + 2, pageWidth - plotMarginX, y + 2);
+      y += 7;
       // Pros read the stage size, shape and audience side before anything else on the plot.
       const stage = page.scene?.stage;
       if (stage?.width && stage?.depth) {
-        doc.setFontSize(9);
-        doc.setTextColor(100);
-        doc.text(`Stage ${stage.width} × ${stage.depth} ${page.scene.unit || 'ft'} · ${stage.shape || 'rectangle'} · audience ${stage.audienceEdge || 'bottom'} · directions are from the performer facing the audience`, marginX, y);
-        y += 5;
-        const seating = seatingSummary(page.scene);
-        if (seating) { doc.text(seating, marginX, y); y += 5; }
+        const unit = page.scene.unit || 'ft';
         const levels = (page.scene.zones || []).filter((zone) => zone.height > 0);
-        if (levels.length) {
-          doc.text(`Levels: ${levels.map((zone) => `${zone.name || 'Riser'} ${zone.width}×${zone.depth} at +${zone.height} ${page.scene.unit || 'ft'}`).join('; ')}`, marginX, y);
-          y += 5;
-        }
-      } else {
-        y += 1;
+        const facts = [
+          `Stage ${stage.width} × ${stage.depth} ${unit} · ${stage.shape || 'rectangle'} · audience ${stage.audienceEdge || 'bottom'} · directions are from the performer facing the audience`,
+          seatingSummary(page.scene),
+          levels.length ? `Levels: ${levels.map((zone) => `${zone.name || 'Riser'} ${zone.width}×${zone.depth} at +${zone.height} ${unit}`).join('; ')}` : '',
+        ].filter(Boolean);
+        doc.setFontSize(8);
+        doc.setTextColor(100);
+        const lines = doc.splitTextToSize(facts.join('   |   '), pageWidth - plotMarginX * 2);
+        doc.text(lines, plotMarginX, y);
+        y += lines.length * 3.6 + 1;
       }
 
       const thumbnail = page.hasThumbnail ? await fetchStagePlotPageThumbnail(eventId, page.id) : null;
       if (thumbnail) {
-        await drawImageBlock(doc, { dataUrl: thumbnail, x: marginX, y, maxWidth: pageWidth - marginX * 2, maxHeight: pageHeight - y - 14 });
+        await drawCenteredImage(doc, { dataUrl: thumbnail, x: plotMarginX, y, maxWidth: pageWidth - plotMarginX * 2, maxHeight: pageHeight - y - 8 });
       } else {
         doc.setFontSize(10);
         doc.setTextColor(140);
-        doc.text('(This page has not been saved yet.)', marginX, y + 10);
+        doc.text('(This page has not been saved yet.)', plotMarginX, y + 10);
       }
     }
   }
