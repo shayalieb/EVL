@@ -1794,3 +1794,41 @@ test.describe('production list groups', () => {
     }).toBe('Systems|Line array PA:2:Systems');
   });
 });
+
+
+test.describe('groups on the shared page and the emailed rider', () => {
+  test('the public page shows group headings on the production list and the backline', async ({ page, browser }) => {
+    await signIn(page);
+    const eventId = await createEvent(page, 'Group Share Gig');
+    await openEditor(page, eventId);
+    for (const row of [{ source: 'Kick In', groupName: 'Drums' }, { source: 'Lead Vocal', groupName: 'Vocals' }]) await page.request.post(`${API}/stage-plots/${eventId}/channels`, { data: row });
+    await page.request.post(`${API}/stage-plots/${eventId}/backline-items`, { data: { item: 'Line array PA', quantity: 2, groupName: 'Systems' } });
+    await page.request.post(`${API}/stage-plots/${eventId}/backline-items`, { data: { item: 'Bass amp', quantity: 1, groupName: 'Guitars' } });
+    const created = await page.request.post(`${API}/stage-plots/${eventId}/share`, { data: { expiration: { preset: '30_days' } } });
+    expect(created.status(), await created.text()).toBe(201);
+    const token = (await created.json()).share.url.split('/stage-plot/')[1];
+
+    const visitor = await browser.newContext();
+    const pub = await visitor.newPage();
+    await pub.goto(`/stage-plot/${token}`);
+    await pub.getByRole('button', { name: 'Production List' }).click();
+    await expect(pub.getByTestId('public-group-heading').filter({ visible: true })).toHaveText(['Drums', 'Vocals']);
+    await pub.getByRole('button', { name: 'Backline' }).click();
+    await expect(pub.getByTestId('public-group-heading').filter({ visible: true })).toHaveText(['Guitars', 'Systems']);
+    await visitor.close();
+  });
+  test('the emailed rider puts a heading row before each group', async ({ page }) => {
+    await signIn(page);
+    const html = await page.evaluate(async () => {
+      const { buildStagePlotViewsHtml } = await import('/src/lib/stagePlotEmail.js');
+      return (await buildStagePlotViewsHtml({
+        eventId: 'e', event: {}, businessInfo: {}, checked: { channels: true, backlineItems: true },
+        stagePlot: { pages: [], riderNotes: {}, channels: [{ channelNumber: 1, source: 'Kick In', groupName: 'Drums' }, { channelNumber: 2, source: 'Lead Vocal', groupName: 'Vocals' }], backlineItems: [{ item: 'Line array PA', quantity: 1, groupName: 'Systems' }] },
+      })).html;
+    });
+    expect(html.indexOf('Drums')).toBeGreaterThan(-1);
+    expect(html.indexOf('Drums')).toBeLessThan(html.indexOf('Kick In'));
+    expect(html.indexOf('Vocals')).toBeLessThan(html.indexOf('Lead Vocal'));
+    expect(html.indexOf('Systems')).toBeLessThan(html.indexOf('Line array PA'));
+  });
+});

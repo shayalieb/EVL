@@ -1,4 +1,5 @@
 import { formatEventDate, formatEventTime } from './format';
+import { groupItems } from './productionGroups';
 import { riderNoteRows } from './riderNotes';
 import { escapeHtml } from './htmlEscape';
 import { fetchStagePlotPageThumbnail } from './stagePlots';
@@ -61,6 +62,13 @@ function tableHtml(headers, rows) {
 // clients. Notes fields (monitorNotes/notesHtml) are already-composed rich
 // text HTML, inserted as-is rather than escaped — everything else is a
 // plain value and gets escapeHtml'd.
+// One full-width heading row per group before its rows, or just the plain rows when nothing is grouped.
+function withGroupHeadings(items, toRow, columns) {
+  const groups = groupItems(items);
+  if (groups.length === 1 && !groups[0].name) return items.map(toRow);
+  return groups.flatMap((group) => [`<tr><td colspan="${columns}" style="padding:6px 8px;background:#e2e8f0;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:0.04em;">${escapeHtml(group.name)}</td></tr>`, ...group.items.map(toRow)]);
+}
+
 export async function buildStagePlotViewsHtml({ eventId, event, businessInfo, stagePlot, checked }) {
   const sections = stagePlot.revisionLabel ? [`<p style="font-size:12px;font-weight:700;color:#4f46e5;">${escapeHtml(stagePlot.revisionLabel)}</p>`] : [];
   const inlineImages = [];
@@ -111,10 +119,7 @@ export async function buildStagePlotViewsHtml({ eventId, event, businessInfo, st
 
   if (checked.channels) {
     const hasTechnicalDetails = stagePlot.channels.some((channel) => technicalDetailsHtml(channel));
-    const rows = stagePlot.channels
-      .slice()
-      .sort((a, b) => a.channelNumber - b.channelNumber)
-      .map((c) => `<tr>
+    const channelRow = (c) => `<tr>
         <td style="${cellStyle}">${c.channelNumber}</td>
         <td style="${cellStyle}">${escapeHtml(c.musicianName || '')}</td>
         <td style="${cellStyle}">${escapeHtml(c.source)}</td>
@@ -122,7 +127,8 @@ export async function buildStagePlotViewsHtml({ eventId, event, businessInfo, st
         <td style="${cellStyle}">${c.powerNeeded ? '✓' : ''}</td>
         <td style="${cellStyle}">${emailNotes(c.monitorNotes)}</td>
         ${hasTechnicalDetails ? `<td style="${cellStyle}">${technicalDetailsHtml(c)}</td>` : ''}
-      </tr>`);
+      </tr>`;
+    const rows = withGroupHeadings(stagePlot.channels.slice().sort((a, b) => a.channelNumber - b.channelNumber), channelRow, hasTechnicalDetails ? 7 : 6);
     sections.push(`<h3 style="${sectionHeadingStyle}">Production List</h3>${tableHtml([...['#', 'Musician', 'Instrument', '48V', 'Power', 'Notes'], ...(hasTechnicalDetails ? ['Technical requirements'] : [])], rows)}`);
   }
 
@@ -135,12 +141,13 @@ export async function buildStagePlotViewsHtml({ eventId, event, businessInfo, st
   }
 
   if (checked.backlineItems) {
-    const rows = (stagePlot.backlineItems || []).map((i) => `<tr>
+    const backlineRow = (i) => `<tr>
         <td style="${cellStyle}">${escapeHtml(i.item)}${i.fragile ? ' <strong style="color:#b91c1c;">FRAGILE</strong>' : ''}</td>
         <td style="${cellStyle}">${i.quantity}</td>
         <td style="${cellStyle}">${escapeHtml(PROVIDED_BY_LABELS[i.providedBy] || 'TBD')}</td>
         <td style="${cellStyle}">${emailNotes(i.notesHtml)}</td>
-      </tr>`);
+      </tr>`;
+    const rows = withGroupHeadings(stagePlot.backlineItems || [], backlineRow, 4);
     sections.push(`<h3 style="${sectionHeadingStyle}">Backline List</h3>${tableHtml(['Item', 'Qty', 'Provided By', 'Notes'], rows)}`);
   }
 

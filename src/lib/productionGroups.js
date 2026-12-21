@@ -34,3 +34,10 @@ export function rowsWithGroupHeadings(items, toRow, columns, headingStyle = {}) 
   if (groups.length === 1 && !groups[0].name) return items.map(toRow);
   return groups.flatMap((group) => [[{ content: group.name, colSpan: columns, styles: { fontStyle: 'bold', fillColor: [226, 232, 240], textColor: 30, ...headingStyle } }], ...group.items.map(toRow)]);
 }
+
+// Rows for a web table: a { heading } marker before each group, or just the plain rows when nothing is grouped.
+export function rowsWithGroupMarkers(items, toRow) {
+  const groups = groupItems(items);
+  if (groups.length === 1 && !groups[0].name) return items.map(toRow);
+  return groups.flatMap((group) => [{ heading: group.name }, ...group.items.map(toRow)]);
+}
