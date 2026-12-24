@@ -44,6 +44,42 @@ function ToolGroup({ label, children }) {
   );
 }
 
+const menuItemClass = 'block w-full rounded-md px-3 py-1.5 text-left text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed';
+
+// A compact "More" dropdown for the rarer tools, so the bar shows only what most people reach for.
+function ToolMenu({ label, testId, title, active, children }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (event) => { if (event.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        data-testid={testId}
+        title={title}
+        className={`${smallButtonClass} ${active ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : ''}`}
+      >
+        {label} ▾
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
+          <div role="menu" className="absolute left-0 top-full z-20 mt-1 w-40 rounded-lg border border-slate-200 bg-white p-1 shadow-lg" onClick={() => setOpen(false)}>
+            {children}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 const alignActionClass = 'w-full text-left px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-not-allowed';
 
 function recoveryKey(pageId) {
@@ -131,6 +167,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
   const [focusMode, setFocusMode] = useState(false);
   const [gearHidden, setGearHidden] = useState(false);
   const [snapOn, setSnapOn] = useState(() => localStorage.getItem(SNAP_STORAGE_KEY) !== 'off');
+  const hasSelection = !!selectedElementId || multiSelectedIds.size > 0 || !!selectedAnnotationId || !!selectedStrokeId;
   const [stagePanelOpen, setStagePanelOpen] = useState(false);
   const [layoutsOpen, setLayoutsOpen] = useState(false);
   const [paOpen, setPaOpen] = useState(false);
@@ -779,10 +816,12 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
           <div className="flex overflow-hidden rounded-lg border border-slate-300" role="group" aria-label="Drawing tool">
           <button type="button" onClick={() => setMode('select')} aria-pressed={mode === 'select'} className={`${segmentClass} ${mode === 'select' ? segmentOnClass : ''}`}>Select</button>
           <button type="button" onClick={() => setMode('draw')} aria-pressed={mode === 'draw'} className={`${segmentClass} ${mode === 'draw' ? segmentOnClass : ''}`}>Draw</button>
-          <button type="button" onClick={() => setMode('arrow')} data-testid="stageplot-arrow-button" title="Draw an arrow" aria-pressed={mode === 'arrow'} className={`${segmentClass} ${mode === 'arrow' ? segmentOnClass : ''}`}>Arrow</button>
-          <button type="button" onClick={() => setMode('note')} data-testid="stageplot-note-button" title="Add a note" aria-pressed={mode === 'note'} className={`${segmentClass} ${mode === 'note' ? segmentOnClass : ''}`}>Add Note</button>
-          <button type="button" onClick={() => setMode('text')} data-testid="stageplot-text-button" title="Add a line of text" aria-pressed={mode === 'text'} className={`${segmentClass} ${mode === 'text' ? segmentOnClass : ''}`}>Add Text</button>
-          <button type="button" onClick={() => setMode('calibrate')} data-testid="stageplot-calibrate-button" title="Click two points a known distance apart to set the scale" aria-pressed={mode === 'calibrate'} className={`${segmentClass} ${mode === 'calibrate' ? segmentOnClass : ''}`}>Set Scale</button>
+          <ToolMenu label={['arrow', 'note', 'text', 'calibrate'].includes(mode) ? ({ arrow: 'Arrow', note: 'Note', text: 'Text', calibrate: 'Set scale' })[mode] : 'More'} active={['arrow', 'note', 'text', 'calibrate'].includes(mode)} testId="stageplot-tools-more-button">
+          <button type="button" onClick={() => setMode('arrow')} data-testid="stageplot-arrow-button" title="Draw an arrow" aria-pressed={mode === 'arrow'} className={`${menuItemClass} ${mode === 'arrow' ? 'bg-indigo-50 font-semibold text-indigo-700' : ''}`}>Arrow</button>
+          <button type="button" onClick={() => setMode('note')} data-testid="stageplot-note-button" title="Add a note" aria-pressed={mode === 'note'} className={`${menuItemClass} ${mode === 'note' ? 'bg-indigo-50 font-semibold text-indigo-700' : ''}`}>Add Note</button>
+          <button type="button" onClick={() => setMode('text')} data-testid="stageplot-text-button" title="Add a line of text" aria-pressed={mode === 'text'} className={`${menuItemClass} ${mode === 'text' ? 'bg-indigo-50 font-semibold text-indigo-700' : ''}`}>Add Text</button>
+          <button type="button" onClick={() => setMode('calibrate')} data-testid="stageplot-calibrate-button" title="Click two points a known distance apart to set the scale" aria-pressed={mode === 'calibrate'} className={`${menuItemClass} ${mode === 'calibrate' ? 'bg-indigo-50 font-semibold text-indigo-700' : ''}`}>Set Scale</button>
+          </ToolMenu>
           </div>
         </ToolGroup>
 
@@ -796,6 +835,7 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
           </ToolGroup>
         )}
 
+        {hasSelection && (
         <ToolGroup label="Selected icon">
           <button type="button" onClick={() => rotateSelected(-15)} disabled={!selectedElementId && multiSelectedIds.size === 0} data-testid="stageplot-rotate-left-button" className={smallButtonClass} title="Rotate left 15°">⟲</button>
           <button type="button" onClick={() => rotateSelected(15)} disabled={!selectedElementId && multiSelectedIds.size === 0} data-testid="stageplot-rotate-right-button" className={smallButtonClass} title="Rotate right 15°">⟳</button>
@@ -888,12 +928,12 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
             Delete{multiSelectedIds.size > 1 ? ` (${multiSelectedIds.size})` : ''}
           </button>
         </ToolGroup>
+        )}
 
         <ToolGroup label="View">
           <button type="button" onClick={undo} disabled={!canUndo} data-testid="stageplot-undo-button" className={smallButtonClass}>Undo</button>
           <button type="button" onClick={redo} disabled={!canRedo} data-testid="stageplot-redo-button" className={smallButtonClass}>Redo</button>
           <button type="button" onClick={() => canvasApiRef.current?.fitToStage()} data-testid="stageplot-fit-stage-button" title="Fit the defined stage in view" className={smallButtonClass}>Fit Stage</button>
-          <button type="button" onClick={() => canvasApiRef.current?.fitToContent()} data-testid="stageplot-center-all-button" title="Zoom and pan to fit everything on the page in view" className={smallButtonClass}>Center All</button>
           <button
             type="button"
             onClick={() => {
@@ -907,7 +947,10 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
           >
             {snapOn ? `Snap: ${(SNAP_STEPS[scene.unit] || SNAP_STEPS.ft).label}` : 'Snap: off'}
           </button>
-          <button type="button" onClick={handleAutoAlignAll} disabled={scene.elements.length < 2} data-testid="stageplot-auto-align-all-button" title="Line up icons that are already roughly in a row and space them evenly — undo (Cmd/Ctrl+Z) if you don't like the result" className={smallButtonClass}>Tidy up</button>
+          <ToolMenu label="Tidy" testId="stageplot-tidy-more-button" title="Center everything in view, or line icons up automatically">
+            <button type="button" onClick={() => canvasApiRef.current?.fitToContent()} data-testid="stageplot-center-all-button" title="Zoom and pan to fit everything on the page in view" className={menuItemClass}>Center All</button>
+            <button type="button" onClick={handleAutoAlignAll} disabled={scene.elements.length < 2} data-testid="stageplot-auto-align-all-button" title="Line up icons that are already roughly in a row and space them evenly — undo (Cmd/Ctrl+Z) if you don't like the result" className={menuItemClass}>Tidy up</button>
+          </ToolMenu>
           <button
             type="button"
             onClick={() => setFocusMode((on) => !on)}

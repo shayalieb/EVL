@@ -1848,3 +1848,33 @@ test.describe('groups on the shared page and the emailed rider', () => {
     expect(selected.equals(unselected)).toBe(true);
   });
 });
+
+// The toolbar leads with what most people use: selection tools appear only with a selection, rarer tools sit under "More" and "Tidy".
+test('the toolbar shows selection tools only with a selection, and keeps rarer tools under More and Tidy', async ({ page }) => {
+  await signIn(page);
+  const eventId = await createEvent(page);
+  await openEditor(page, eventId);
+  await expect(page.getByTestId('stageplot-duplicate-button')).toHaveCount(0);
+  await expect(page.getByTestId('stageplot-delete-selected-button')).toHaveCount(0);
+  await expect(page.getByTestId('stageplot-arrow-button')).toHaveCount(0);
+  await expect(page.getByTestId('stageplot-center-all-button')).toHaveCount(0);
+
+  await page.getByTestId('stageplot-tools-more-button').click();
+  await expect(page.getByTestId('stageplot-note-button')).toBeVisible();
+  await expect(page.getByTestId('stageplot-text-button')).toBeVisible();
+  await expect(page.getByTestId('stageplot-calibrate-button')).toBeVisible();
+  await page.getByTestId('stageplot-arrow-button').click();
+  await expect(page.getByTestId('stageplot-tools-more-button')).toContainText('Arrow');
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+
+  await page.getByTestId('stageplot-tidy-more-button').click();
+  await expect(page.getByTestId('stageplot-center-all-button')).toBeVisible();
+  await expect(page.getByTestId('stageplot-auto-align-all-button')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('stageplot-center-all-button')).toHaveCount(0);
+
+  const canvas = await placeVocalMic(page);
+  await selectPlacedMic(page, canvas);
+  await expect(page.getByTestId('stageplot-duplicate-button')).toBeVisible();
+  await expect(page.getByTestId('stageplot-delete-selected-button')).toBeVisible();
+});
