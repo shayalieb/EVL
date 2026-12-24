@@ -64,7 +64,7 @@ function ToolMenu({ label, testId, title, active, children }) {
         aria-haspopup="menu"
         data-testid={testId}
         title={title}
-        className={`${smallButtonClass} ${active ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : ''}`}
+        className={`${smallButtonClass} ${active ? '!border-indigo-600 !bg-indigo-600 !text-white' : ''}`}
       >
         {label} ▾
       </button>
@@ -816,13 +816,14 @@ const StagePlotPageEditor = forwardRef(function StagePlotPageEditor({ venue, onS
           <div className="flex overflow-hidden rounded-lg border border-slate-300" role="group" aria-label="Drawing tool">
           <button type="button" onClick={() => setMode('select')} aria-pressed={mode === 'select'} className={`${segmentClass} ${mode === 'select' ? segmentOnClass : ''}`}>Select</button>
           <button type="button" onClick={() => setMode('draw')} aria-pressed={mode === 'draw'} className={`${segmentClass} ${mode === 'draw' ? segmentOnClass : ''}`}>Draw</button>
+
+          </div>
           <ToolMenu label={['arrow', 'note', 'text', 'calibrate'].includes(mode) ? ({ arrow: 'Arrow', note: 'Note', text: 'Text', calibrate: 'Set scale' })[mode] : 'More'} active={['arrow', 'note', 'text', 'calibrate'].includes(mode)} testId="stageplot-tools-more-button">
           <button type="button" onClick={() => setMode('arrow')} data-testid="stageplot-arrow-button" title="Draw an arrow" aria-pressed={mode === 'arrow'} className={`${menuItemClass} ${mode === 'arrow' ? 'bg-indigo-50 font-semibold text-indigo-700' : ''}`}>Arrow</button>
           <button type="button" onClick={() => setMode('note')} data-testid="stageplot-note-button" title="Add a note" aria-pressed={mode === 'note'} className={`${menuItemClass} ${mode === 'note' ? 'bg-indigo-50 font-semibold text-indigo-700' : ''}`}>Add Note</button>
           <button type="button" onClick={() => setMode('text')} data-testid="stageplot-text-button" title="Add a line of text" aria-pressed={mode === 'text'} className={`${menuItemClass} ${mode === 'text' ? 'bg-indigo-50 font-semibold text-indigo-700' : ''}`}>Add Text</button>
           <button type="button" onClick={() => setMode('calibrate')} data-testid="stageplot-calibrate-button" title="Click two points a known distance apart to set the scale" aria-pressed={mode === 'calibrate'} className={`${menuItemClass} ${mode === 'calibrate' ? 'bg-indigo-50 font-semibold text-indigo-700' : ''}`}>Set Scale</button>
           </ToolMenu>
-          </div>
         </ToolGroup>
 
         {showSystemsToggle && (
