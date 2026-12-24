@@ -37,6 +37,14 @@ test('the sidebar shows a short list, with the rest in folders that remember bei
 
 // A getting-started list on Home ticks off the first jobs from what the account really has, and can be hidden for good.
 test('Home shows a getting-started list that reflects real progress and can be hidden', async ({ page }) => {
+  // The shared test account may have done every job by now, so report a known state: bookings done, email not.
+  await page.route('**/api/dashboard*', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.dashboard.setup = { bookings: 3, contractsSent: 0, invoices: 0, emailConnected: false };
+    body.dashboard.isFreshAccount = false;
+    await route.fulfill({ response, json: body });
+  });
   await signIn(page);
   const list = page.getByTestId('getting-started-checklist');
   await expect(list).toBeVisible();

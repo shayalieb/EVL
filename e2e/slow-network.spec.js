@@ -110,7 +110,8 @@ test('pressing Save twice on a slow connection saves an event once, and edits ma
   const save = page.getByTestId('event-form-submit-button');
   await save.click();
   await save.click({ force: true, timeout: 1000 }).catch(() => {});
-  await page.getByTestId('event-form-event-note-textarea').fill('typed while saving').catch(() => {});
+  await page.getByTestId('event-form-more-note').click().catch(() => {});
+  await page.getByTestId('event-form-event-note-textarea').fill('typed while saving', { timeout: 3000 }).catch(() => {});
   await page.waitForTimeout(6000);
   const stored = (await (await page.request.get(`${API}/events/${id}`)).json()).event;
   expect(stored.name).toBe('Slow gig, renamed');
