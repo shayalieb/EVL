@@ -10,6 +10,7 @@ import { CalendarIcon, ClockIcon, DollarIcon, UsersIcon, WrenchIcon, AlertIcon, 
 
 import Skeleton from '../components/ui/Skeleton';
 import BriefingCard from '../components/ai/BriefingCard';
+import GettingStartedChecklist from '../components/GettingStartedChecklist';
 
 // At-risk window for the "needs attention soon" panel below — events inside
 // this many days that still have unconfirmed vendors are the ones actually
@@ -72,7 +73,7 @@ function WelcomeStep({ icon, title, description, actionLabel, onClick, testId })
 
 export default function HomePage() {
   const { eventStatuses } = useData();
-  const { currentUser } = useAuth();
+  const { currentUser, role } = useAuth();
   const { selectedGroupId, selectedGroup, pathFor } = useAgencyGroup();
   const navigate = useNavigate();
 
@@ -158,6 +159,20 @@ export default function HomePage() {
         </div>
       ) : (
       <>
+      {(role === 'owner' || role === 'admin') && dashboard.setup && (
+        <GettingStartedChecklist
+          userId={currentUser?.id}
+          steps={[
+            { id: 'business', title: 'Add your business name and logo', done: !!currentUser?.businessInfo?.name, to: '/settings?tab=business', action: 'Add details' },
+            { id: 'client', title: 'Add your first client', done: dashboard.counts.clients > 0, to: '/clients', action: 'Add a client' },
+            { id: 'contractor', title: 'Add the people you hire', done: dashboard.counts.contractors > 0, to: '/contractors', action: 'Add a contractor' },
+            { id: 'booking', title: 'Create your first booking', done: dashboard.setup.bookings > 0, to: pathFor('/bookings/new'), action: 'Add a booking' },
+            { id: 'contract', title: 'Send your first contract', done: dashboard.setup.contractsSent > 0, to: '/bookings', action: 'Open a booking' },
+            { id: 'invoice', title: 'Create your first invoice', done: dashboard.setup.invoices > 0, to: '/bookings', action: 'Open a booking' },
+            { id: 'email', title: 'Send email from your own address', done: dashboard.setup.emailConnected, to: '/settings?tab=emailDomain', action: 'Set up email' },
+          ]}
+        />
+      )}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 mb-6">
         <StatTile label="Total Events" value={dashboard.counts.events} color="#64748b" icon={<CalendarIcon />} testId="home-stat-total-events" />
         <StatTile label="Upcoming Events" value={stats.upcomingCount} color="#2563eb" icon={<ClockIcon />} testId="home-stat-upcoming-events" />

@@ -34,3 +34,20 @@ test('the sidebar shows a short list, with the rest in folders that remember bei
   await expect(page.getByTestId('nav-folder-people')).toHaveAttribute('aria-expanded', 'true');
   await expect(nav.getByRole('link', { name: 'Clients', exact: true })).toBeVisible();
 });
+
+// A getting-started list on Home ticks off the first jobs from what the account really has, and can be hidden for good.
+test('Home shows a getting-started list that reflects real progress and can be hidden', async ({ page }) => {
+  await signIn(page);
+  const list = page.getByTestId('getting-started-checklist');
+  await expect(list).toBeVisible();
+  await expect(page.getByTestId('getting-started-step-booking')).toHaveAttribute('data-done', 'true');
+  const open = page.locator('[data-testid^="getting-started-step-"][data-done="false"]');
+  expect(await open.count()).toBeGreaterThan(0);
+  await open.first().getByRole('button').click();
+  await expect(page).not.toHaveURL(/\/home$/);
+  await page.goto('/home');
+  await page.getByTestId('getting-started-dismiss').click();
+  await expect(list).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId('getting-started-checklist')).toHaveCount(0);
+});

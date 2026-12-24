@@ -65,6 +65,12 @@ router.get('/', asyncHandler(async (req, res) => {
     return res.status(400).json({ error: 'Invalid managed group.' });
   }
   const groupFilter = groupId ? { groupId } : {};
+  const [contractTotal, gmail, emailDomain] = await Promise.all([
+    prisma.contract.count({ where: { accountId } }),
+    prisma.gmailConnection.findUnique({ where: { accountId }, select: { status: true } }),
+    prisma.emailDomain.findUnique({ where: { accountId }, select: { status: true } }),
+  ]);
+  const setupCounts = { contracts: contractTotal, emailConnected: gmail?.status === 'active' || emailDomain?.status === 'verified' };
   const [allEvents, allBookings, allClients, allContractors, allInvoices, accountData] = await Promise.all([
     prisma.event.findMany({
       where: { accountId, deletedAt: null, ...groupFilter },
@@ -163,6 +169,8 @@ router.get('/', asyncHandler(async (req, res) => {
   financialGigs.sort((a, b) => b.margin - a.margin);
 
   res.json({ dashboard: {
+    // What the getting-started checklist on Home needs: whether the account has ever done each of the first jobs.
+    setup: { bookings: allBookings.length, contractsSent: setupCounts.contracts, invoices: allInvoices.length, emailConnected: setupCounts.emailConnected },
     isFreshAccount: allBookings.length === 0 && allEvents.length === 0 && allClients.length === 0,
     counts: { events: events.length, clients: clients.length, contractors: contractors.length },
     stats: {

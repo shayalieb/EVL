@@ -119,6 +119,8 @@ test('booking and settings pages use the same tab behaviour', async ({ page }) =
   await expect(page.getByRole('tab', { name: 'Contract' })).toHaveAttribute('aria-selected', 'true');
   await page.goto('/settings');
   const sections = page.getByRole('navigation', { name: 'Settings sections' });
+  await expect(sections.getByRole('button', { name: 'Reminder Rules' })).toHaveCount(0);
+  await page.getByTestId('settings-advanced-toggle').click();
   for (const name of ['Client Payments', 'Your Plan', 'Reminder Rules']) await expect(sections.getByRole('button', { name })).toBeInViewport();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByTestId('settings-section-select').selectOption('reminderRules');

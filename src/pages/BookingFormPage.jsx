@@ -19,6 +19,7 @@ import OverflowMenu from '../components/ui/OverflowMenu';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import PdfPreview from '../components/PdfPreview';
 import UnderlineTabs from '../components/ui/UnderlineTabs';
+import MoreDetails from '../components/ui/MoreDetails';
 import Badge from '../components/ui/Badge';
 import { useData } from '../context/DataContext';
 import { useAuth } from '../context/AuthContext';
@@ -2492,14 +2493,16 @@ export default function BookingFormPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
+              <div>
                   <label className={labelClass}>Disposition</label>
                   <select value={form.bookingStatus} onChange={(e) => update('bookingStatus', e.target.value)} data-testid="booking-form-status-select" className={inputClass}>
                     {BOOKING_DISPOSITIONS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
                   </select>
                   <p className="mt-1 text-xs text-slate-400">Workflow progress is updated automatically from proposals, contracts, events, and payments.</p>
-                </div>
+              </div>
+
+              <MoreDetails title="Priority, follow-up & referral" hint="Optional tracking for your own pipeline" testId="booking-form-more-tracking" hasContent={!!(form.priority || form.nextFollowUpDate || form.referralSource)}>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className={labelClass}>Priority</label>
                   <select value={form.priority} onChange={(e) => update('priority', e.target.value)} data-testid="booking-form-priority-select" className={inputClass}>
@@ -2507,9 +2510,6 @@ export default function BookingFormPage() {
                     {PRIORITIES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
                   </select>
                 </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className={labelClass}>Next Follow-up Date</label>
                   <input type="date" value={form.nextFollowUpDate} onChange={(e) => update('nextFollowUpDate', e.target.value)} data-testid="booking-form-next-followup-date-input" className={inputClass} />
@@ -2519,6 +2519,7 @@ export default function BookingFormPage() {
                   <input value={form.referralSource} onChange={(e) => update('referralSource', e.target.value)} data-testid="booking-form-referral-source-input" className={inputClass} />
                 </div>
               </div>
+              </MoreDetails>
             </div>
           </div>
 
@@ -2549,6 +2550,23 @@ export default function BookingFormPage() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
+                  <label className={labelClass}>City</label>
+                  <input value={form.venue.city} onChange={(e) => updateVenue('city', e.target.value)} data-testid="booking-form-venue-city-input" className={inputClass} />
+                </div>
+                <div className="flex gap-2">
+                  <div className="flex-1">
+                    <label className={labelClass}>State</label>
+                    <input value={form.venue.state} onChange={(e) => updateVenue('state', e.target.value)} data-testid="booking-form-venue-state-input" className={inputClass} />
+                  </div>
+                  <div className="w-24">
+                    <label className={labelClass}>Zip</label>
+                    <input value={form.venue.zip} onChange={(e) => updateVenue('zip', e.target.value)} data-testid="booking-form-venue-zip-input" className={inputClass} />
+                  </div>
+                </div>
+              </div>
+              <MoreDetails title="Venue contact, day-of notes & load-in" hint="Who to call, where to park, how to load in" testId="booking-form-more-venue" hasContent={!!(form.venue.contactName || form.venue.contactPhone || form.venue.contactPhoneExt || form.venue.contactEmail || form.venue.locationNote || form.venue.loadInInfo)}>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
                   <label className={labelClass}>Venue Contact</label>
                   <input value={form.venue.contactName} onChange={(e) => updateVenue('contactName', e.target.value)} data-testid="booking-form-venue-contactname-input" className={inputClass} />
                 </div>
@@ -2575,22 +2593,6 @@ export default function BookingFormPage() {
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className={labelClass}>City</label>
-                  <input value={form.venue.city} onChange={(e) => updateVenue('city', e.target.value)} data-testid="booking-form-venue-city-input" className={inputClass} />
-                </div>
-                <div className="flex gap-2">
-                  <div className="flex-1">
-                    <label className={labelClass}>State</label>
-                    <input value={form.venue.state} onChange={(e) => updateVenue('state', e.target.value)} data-testid="booking-form-venue-state-input" className={inputClass} />
-                  </div>
-                  <div className="w-24">
-                    <label className={labelClass}>Zip</label>
-                    <input value={form.venue.zip} onChange={(e) => updateVenue('zip', e.target.value)} data-testid="booking-form-venue-zip-input" className={inputClass} />
-                  </div>
-                </div>
-              </div>
               <div>
                 <label className={labelClass}>Event-day Venue Notes</label>
                 <textarea
@@ -2613,6 +2615,7 @@ export default function BookingFormPage() {
                   className={inputClass}
                 />
               </div>
+              </MoreDetails>
             </div>
           </div>
         </div>

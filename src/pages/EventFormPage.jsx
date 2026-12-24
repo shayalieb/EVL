@@ -28,6 +28,7 @@ import { uid } from '../lib/storage';
 import { changedFields, mergeEventForm } from '../lib/eventMerge';
 import { loadDraft, saveDraft, clearDraft } from '../lib/draftStorage';
 import { formatCurrency as currency, formatEventDate, formatEventTime, formatPhoneNumber, isValidEmailAddress } from '../lib/format';
+import MoreDetails from '../components/ui/MoreDetails';
 import { getPricingTiers, getPricingTier, getTierPrice, getBookingTotal, getOvertimeHours, getOvertimeAmount } from '../lib/pricingTiers';
 import { getPrepContractors, renderPrepSheetEmail, requestsLabels } from '../lib/prepSheet';
 import { useContractorHydration } from '../lib/useContractorHydration';
@@ -1765,6 +1766,7 @@ export default function EventFormPage() {
                 />
               </div>
 
+              <MoreDetails title="Contact phone & email" hint="Who to reach about this event" testId="event-form-more-contact" hasContent={!!(form.contactPhone || form.contactPhoneExt || form.contactEmail)}>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="flex gap-2">
                   <div className="flex-1">
@@ -1781,6 +1783,7 @@ export default function EventFormPage() {
                   <input type="email" value={form.contactEmail} onChange={(e) => update('contactEmail', e.target.value)} data-testid="event-form-contact-email-input" className={inputClass} />
                 </div>
               </div>
+              </MoreDetails>
 
               <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3">
                 <div>
@@ -1799,6 +1802,7 @@ export default function EventFormPage() {
                 </div>
               </div>
 
+              <MoreDetails title="Event note" hint="Anything the team should know" testId="event-form-more-note" hasContent={!!form.eventNote}>
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className={`${labelClass} mb-0`}>Event Note</label>
@@ -1823,6 +1827,7 @@ export default function EventFormPage() {
                   className={inputClass}
                 />
               </div>
+              </MoreDetails>
             </div>
           </div>
 
@@ -1852,6 +1857,23 @@ export default function EventFormPage() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
+                  <label className={labelClass}>City</label>
+                  <input value={form.venue.city} onChange={(e) => updateVenue('city', e.target.value)} data-testid="event-form-venue-city-input" className={inputClass} />
+                </div>
+                <div className="flex gap-2">
+                  <div className="flex-1">
+                    <label className={labelClass}>State</label>
+                    <input value={form.venue.state} onChange={(e) => updateVenue('state', e.target.value)} data-testid="event-form-venue-state-input" className={inputClass} />
+                  </div>
+                  <div className="w-24">
+                    <label className={labelClass}>Zip</label>
+                    <input value={form.venue.zip} onChange={(e) => updateVenue('zip', e.target.value)} data-testid="event-form-venue-zip-input" className={inputClass} />
+                  </div>
+                </div>
+              </div>
+              <MoreDetails title="Venue contact, day-of notes & load-in" hint="Who to call, where to park, how to load in" testId="event-form-more-venue" hasContent={!!(form.venue.contactName || form.venue.contactPhone || form.venue.contactPhoneExt || form.venue.contactEmail || form.venue.locationNote || form.venue.loadInInfo)}>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
                   <label className={labelClass}>Venue Contact</label>
                   <input value={form.venue.contactName} onChange={(e) => updateVenue('contactName', e.target.value)} data-testid="event-form-venue-contactname-input" className={inputClass} />
                 </div>
@@ -1870,22 +1892,6 @@ export default function EventFormPage() {
                 <div>
                   <label className={labelClass}>Venue Contact Email</label>
                   <input type="email" value={form.venue.contactEmail} onChange={(e) => updateVenue('contactEmail', e.target.value)} data-testid="event-form-venue-contactemail-input" className={inputClass} />
-                </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className={labelClass}>City</label>
-                  <input value={form.venue.city} onChange={(e) => updateVenue('city', e.target.value)} data-testid="event-form-venue-city-input" className={inputClass} />
-                </div>
-                <div className="flex gap-2">
-                  <div className="flex-1">
-                    <label className={labelClass}>State</label>
-                    <input value={form.venue.state} onChange={(e) => updateVenue('state', e.target.value)} data-testid="event-form-venue-state-input" className={inputClass} />
-                  </div>
-                  <div className="w-24">
-                    <label className={labelClass}>Zip</label>
-                    <input value={form.venue.zip} onChange={(e) => updateVenue('zip', e.target.value)} data-testid="event-form-venue-zip-input" className={inputClass} />
-                  </div>
                 </div>
               </div>
               <div>
@@ -1936,6 +1942,7 @@ export default function EventFormPage() {
                   className={inputClass}
                 />
               </div>
+              </MoreDetails>
             </div>
           </div>
         </div>

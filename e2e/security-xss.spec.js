@@ -164,7 +164,8 @@ test.describe('stored XSS: owner-facing pages render other people’s text as te
     test(`${path}`, async ({ page }) => {
       await visitAndWatch(page, path, { showsData: !emptyByDesign.has(path), after: path === '/settings' ? async (target) => {
         // Each tab replaces the last, so remember what every one displayed.
-        for (const name of ['Business Info', 'Custom Fields', 'Proposals & Contracts', 'Users', 'Your Plan', 'Booking Link', 'Email Domain', 'Messaging', 'Integrations']) {
+        await target.getByTestId('settings-advanced-toggle').click().catch(() => {});
+        for (const name of ['Business Info', 'Custom Fields', 'Proposals & Contracts', 'Users', 'Your Plan', 'Booking Link', 'Email & Sending', 'Messaging', 'Integrations']) {
           const tab = target.getByRole('button', { name, exact: true }).or(target.getByRole('tab', { name, exact: true })).first();
           if (await tab.isVisible().catch(() => false)) {
             await tab.click({ timeout: 2000 }).catch(() => {});

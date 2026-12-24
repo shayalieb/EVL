@@ -25,23 +25,25 @@ const labelClass = 'block text-xs font-semibold text-slate-500 mb-1';
 
 const TAB_IDS = ['user', 'business', 'fields', 'templates', 'users', 'plan', 'billing', 'bookingLink', 'emailDomain', 'messaging', 'integrations', 'reminderRules'];
 
-// Every section is listed at once, grouped by what it is about. `adminOnly` ones are for owners and admins.
+// Three headings: who you are, how you work with clients, and an "Advanced" folder for the rarely used. `adminOnly` ones are
+// for owners and admins. Every section keeps its id, so existing links to a section still land on it; the folder holding the
+// current section is always open.
 const SECTIONS = [
-  { group: 'My Profile', tabs: [{ id: 'user', label: 'User Info' }] },
-  { group: 'Business', tabs: [
+  { group: 'Account', tabs: [
+    { id: 'user', label: 'User Info' },
     { id: 'business', label: 'Business Info' },
-    { id: 'fields', label: 'Custom Fields' },
-    { id: 'templates', label: 'Proposals & Contracts' },
-    { id: 'bookingLink', label: 'Booking Link', adminOnly: true },
-    { id: 'emailDomain', label: 'Email Domain', adminOnly: true },
-    { id: 'reminderRules', label: 'Reminder Rules', adminOnly: true },
-  ] },
-  { group: 'Team', tabs: [{ id: 'users', label: 'Users', adminOnly: true }] },
-  { group: 'Money', tabs: [
-    { id: 'billing', label: 'Client Payments', adminOnly: true },
+    { id: 'users', label: 'Users', adminOnly: true },
     { id: 'plan', label: 'Your Plan', adminOnly: true },
   ] },
-  { group: 'Connections', tabs: [
+  { group: 'Clients & payments', tabs: [
+    { id: 'templates', label: 'Proposals & Contracts' },
+    { id: 'bookingLink', label: 'Booking Link', adminOnly: true },
+    { id: 'billing', label: 'Client Payments', adminOnly: true },
+    { id: 'emailDomain', label: 'Email & Sending', adminOnly: true },
+  ] },
+  { group: 'Advanced', collapsible: true, tabs: [
+    { id: 'fields', label: 'Custom Fields' },
+    { id: 'reminderRules', label: 'Reminder Rules', adminOnly: true },
     { id: 'messaging', label: 'Messaging', adminOnly: true },
     { id: 'integrations', label: 'Integrations', adminOnly: true },
   ] },
@@ -59,6 +61,7 @@ export default function SettingsPage() {
   const [searchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
   const [tab, setTab] = useState(TAB_IDS.includes(requestedTab) ? requestedTab : 'user');
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   return (
     <div>
@@ -73,16 +76,28 @@ export default function SettingsPage() {
           ))}
         </select>
         <nav aria-label="Settings sections" className="hidden w-48 shrink-0 space-y-4 lg:block">
-          {sections.map((section) => (
-            <div key={section.group}>
-              <p className="mb-1 px-3 text-xs font-semibold uppercase tracking-wide text-slate-400">{section.group}</p>
-              {section.tabs.map((t) => (
-                <button key={t.id} type="button" onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined} data-testid={`settings-tab-${t.id}`} className={`block w-full rounded-lg px-3 py-2 text-left text-sm font-semibold ${tab === t.id ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'}`}>
-                  {t.label}
-                </button>
-              ))}
-            </div>
-          ))}
+          {sections.map((section) => {
+            const holdsCurrent = section.tabs.some((t) => t.id === tab);
+            const open = !section.collapsible || holdsCurrent || advancedOpen;
+            const tabButton = (t) => (
+              <button key={t.id} type="button" onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined} data-testid={`settings-tab-${t.id}`} className={`block w-full rounded-lg px-3 py-2 text-left text-sm font-semibold ${tab === t.id ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-50'}`}>
+                {t.label}
+              </button>
+            );
+            return (
+              <div key={section.group}>
+                {section.collapsible ? (
+                  <button type="button" onClick={() => setAdvancedOpen((value) => !value)} aria-expanded={open} data-testid="settings-advanced-toggle" className="mb-1 flex w-full items-center justify-between px-3 text-xs font-semibold uppercase tracking-wide text-slate-400 hover:text-slate-600">
+                    {section.group}
+                    <span aria-hidden="true" className={`transition-transform ${open ? 'rotate-90' : ''}`}>▸</span>
+                  </button>
+                ) : (
+                  <p className="mb-1 px-3 text-xs font-semibold uppercase tracking-wide text-slate-400">{section.group}</p>
+                )}
+                {open && section.tabs.map(tabButton)}
+              </div>
+            );
+          })}
         </nav>
         <div className="min-w-0 flex-1">
 
