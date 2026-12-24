@@ -1,0 +1,36 @@
+import { expect, test } from '@playwright/test';
+import { E2E } from '../server/scripts/seedE2e.js';
+
+async function signIn(page) {
+  await page.goto('/auth');
+  await page.getByTestId('auth-signin-email-input').fill(E2E.email);
+  await page.getByTestId('auth-signin-password-input').fill(E2E.password);
+  await page.getByTestId('auth-signin-submit-button').click();
+  await expect(page).toHaveURL(/\/home$/);
+}
+
+// The sidebar leads with a short list; the rest sits in three folders that open on demand, remember their state,
+// and open by themselves when you are on one of their pages.
+test('the sidebar shows a short list, with the rest in folders that remember being open', async ({ page }) => {
+  await signIn(page);
+  const nav = page.locator('#primary-navigation');
+  for (const name of ['Home', 'Bookings', 'Events', 'Inbox', 'Reminders', 'Help', 'Settings']) await expect(nav.getByRole('link', { name })).toBeVisible();
+  for (const name of ['Financials', 'Clients', 'Venues', 'Contractors', 'Offerings']) await expect(nav.getByRole('link', { name, exact: true })).toHaveCount(0);
+
+  const money = page.getByTestId('nav-folder-money');
+  await expect(money).toHaveAttribute('aria-expanded', 'false');
+  await money.click();
+  await expect(money).toHaveAttribute('aria-expanded', 'true');
+  await expect(nav.getByRole('link', { name: 'Financials' })).toBeVisible();
+
+  // It stays open after a reload, and closes again on request.
+  await page.reload();
+  await expect(page.getByTestId('nav-folder-money')).toHaveAttribute('aria-expanded', 'true');
+  await page.getByTestId('nav-folder-money').click();
+  await expect(nav.getByRole('link', { name: 'Financials' })).toHaveCount(0);
+
+  // Going straight to a page inside a closed folder opens that folder.
+  await page.goto('/clients');
+  await expect(page.getByTestId('nav-folder-people')).toHaveAttribute('aria-expanded', 'true');
+  await expect(nav.getByRole('link', { name: 'Clients', exact: true })).toBeVisible();
+});

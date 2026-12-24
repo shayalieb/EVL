@@ -12,41 +12,47 @@ import { getAssistantTrainingProgress, saveAssistantTrainingProgress } from '../
 
 const TRAINING_ORDER = ['setup-business', 'migrate-data', 'first-booking', 'staff-event', 'invoice-payment', 'pay-contractors', 'day-of'];
 
-const NAV_GROUPS = [
+// A short list that is always showing, then three folders that open on demand. Nothing was removed: the folder holding the page
+// you are on opens by itself, and each person's open/closed choices are remembered.
+const NAV = [
+  { to: '/home', label: 'Home', icon: '🏠' },
+  { to: '/bookings', label: 'Bookings', icon: '🤝', permission: 'viewBookings' },
+  { to: '/events', label: 'Events', icon: '📅', permission: 'viewEvents' },
+  { to: '/inbox', label: 'Inbox', icon: '✉️', permission: 'manageBookings' },
+  { to: '/reminders', label: 'Reminders', icon: '🔔' },
   {
-    label: 'Overview',
+    id: 'money', label: 'Money', icon: '💵',
     items: [
-      { to: '/home', label: 'Home', icon: '🏠' },
-      { to: '/bookings', label: 'Bookings', icon: '🤝', permission: 'viewBookings' },
-      { to: '/events', label: 'Events', icon: '📅', permission: 'viewEvents' },
       { to: '/financials', label: 'Financials', icon: '💵', permission: 'viewFinancials' },
       { to: '/settlements', label: 'Settlements', icon: '🧾', permission: 'closeOutGigs' },
-      { to: '/inbox', label: 'Inbox', icon: '✉️', permission: 'manageBookings' },
-      { to: '/reminders', label: 'Reminders', icon: '🔔' },
     ],
   },
   {
-    label: 'Resources',
+    id: 'people', label: 'People & places', icon: '👥',
     items: [
       { to: '/clients', label: 'Clients', icon: '👤', permission: 'viewClients' },
-      { to: '/venues', label: 'Venues', icon: '📍', permission: 'viewVenues' },
       { to: '/contractors', label: 'Contractors', icon: '🧰', permission: 'viewContractors' },
+      { to: '/venues', label: 'Venues', icon: '📍', permission: 'viewVenues' },
+    ],
+  },
+  {
+    id: 'library', label: 'Library & tools', icon: '📚',
+    items: [
       { to: '/offerings', label: 'Offerings', icon: '🎁', permission: 'viewOfferings' },
       { to: '/set-lists', label: 'Set Lists', icon: '🎵', vertical: 'band_orchestra', permission: 'viewEvents' },
       { to: '/stage-plot-library', label: 'Stage Plot Library', icon: '🎛️', vertical: 'band_orchestra', permission: 'viewEvents' },
       { to: '/run-of-show-library', label: 'Run of Show', icon: '🗓️', vertical: 'band_orchestra', permission: 'viewEvents' },
       { to: '/email-templates', label: 'Email Templates', icon: '✉️' },
-    ],
-  },
-  {
-    label: 'Account',
-    items: [
       { to: '/import', label: 'Import Data', icon: '📥', permissions: ['manageBookings', 'manageClients'] },
-      { to: '/help', label: 'Help', icon: '💬' },
-      { to: '/settings', label: 'Settings', icon: '⚙️' },
     ],
   },
 ];
+const NAV_FOOTER = [
+  { to: '/help', label: 'Help', icon: '💬' },
+  { to: '/settings', label: 'Settings', icon: '⚙️' },
+];
+const NAV_OPEN_KEY = 'gigworksNavOpen';
+const readOpenFolders = () => { try { return JSON.parse(localStorage.getItem(NAV_OPEN_KEY) || '[]'); } catch { return []; } };
 
 export default function AppLayout() {
   const { currentUser, logout, sizeWarning, saveError, dismissSaveError, can } = useAuth();
@@ -175,17 +181,20 @@ export default function AppLayout() {
   // stay hidden for accounts that don't have it active — this is UX only,
   // same caveat as VerticalGate in App.jsx: the real authorization is
   // server-side, hiding a link here just avoids showing a dead end.
-  const navGroups = NAV_GROUPS
-    .map((group) => ({
-      ...group,
-      items: group.items.filter((item) => (!item.vertical || currentUser?.activeVerticals?.includes(item.vertical)) && (!item.permission || currentUser?.permissions?.[item.permission]) && (!item.permissions || item.permissions.every((permission) => currentUser?.permissions?.[permission]))),
-    }))
-    .map((group, i) => (
-      currentUser?.isPlatformAdmin && i === NAV_GROUPS.length - 1
-        ? { ...group, items: [...group.items, { to: '/admin', label: 'Admin', icon: '🛡️' }] }
-        : group
-    ));
-  if (currentUser?.planTier === 'agency') navGroups[0] = { ...navGroups[0], items: [...navGroups[0].items, { to: '/agency/groups', label: 'Managed Groups', icon: '🏢' }] };
+  const allowed = (item) => (!item.vertical || currentUser?.activeVerticals?.includes(item.vertical)) && (!item.permission || currentUser?.permissions?.[item.permission]) && (!item.permissions || item.permissions.every((permission) => currentUser?.permissions?.[permission]));
+  const navEntries = NAV
+    .map((entry) => (entry.items ? { ...entry, items: entry.items.filter(allowed) } : entry))
+    .filter((entry) => (entry.items ? entry.items.length > 0 : allowed(entry)));
+  if (currentUser?.planTier === 'agency') navEntries.splice(navEntries.findIndex((entry) => entry.to === '/reminders') + 1, 0, { to: '/agency/groups', label: 'Managed Groups', icon: '🏢' });
+  const navFooter = [...NAV_FOOTER, ...(currentUser?.isPlatformAdmin ? [{ to: '/admin', label: 'Admin', icon: '🛡️' }] : [])];
+  const [openFolders, setOpenFolders] = useState(readOpenFolders);
+  const folderHoldingPage = navEntries.find((entry) => entry.items?.some((item) => location.pathname === item.to || location.pathname.startsWith(`${item.to}/`)))?.id;
+  const folderIsOpen = (id) => id === folderHoldingPage || openFolders.includes(id);
+  function toggleFolder(id) {
+    const next = folderIsOpen(id) ? openFolders.filter((value) => value !== id) : [...openFolders, id];
+    setOpenFolders(next);
+    try { localStorage.setItem(NAV_OPEN_KEY, JSON.stringify(next)); } catch { /* remembering is optional */ }
+  }
 
   async function handleLogout() {
     await logout();
@@ -455,27 +464,52 @@ export default function AppLayout() {
                 </p>
               </div>
             )}
-            {navGroups.map((group) => (
-              <div key={group.label} className="space-y-1">
-                <div className="px-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">{group.label}</div>
-                {group.items.map((item) => (
-                  <NavLink
-                    key={item.to}
-                    to={pathFor(item.to)}
-                    onClick={() => setMobileNavOpen(false)}
-                    className={({ isActive }) =>
-                      `nav-item flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium ${
-                        isActive ? 'bg-indigo-50 text-indigo-700 font-semibold' : 'text-slate-600 hover:bg-slate-50'
-                      }`
-                    }
-                  >
-                    <span aria-hidden="true">{item.icon}</span>
-                    {item.label}
-                    {item.to === '/inbox' && inboxUnread > 0 && <span className="ml-auto rounded-full bg-indigo-600 text-white px-2 text-xs">{inboxUnread}</span>}
-                  </NavLink>
-                ))}
-              </div>
-            ))}
+            {(() => {
+              const link = (item, nested) => (
+                <NavLink
+                  key={item.to}
+                  to={pathFor(item.to)}
+                  onClick={() => setMobileNavOpen(false)}
+                  className={({ isActive }) =>
+                    `nav-item flex items-center gap-2 ${nested ? 'pl-8 pr-3 py-2' : 'px-3 py-2.5'} rounded-lg text-sm font-medium ${
+                      isActive ? 'bg-indigo-50 text-indigo-700 font-semibold' : 'text-slate-600 hover:bg-slate-50'
+                    }`
+                  }
+                >
+                  <span aria-hidden="true">{item.icon}</span>
+                  {item.label}
+                  {item.to === '/inbox' && inboxUnread > 0 && <span className="ml-auto rounded-full bg-indigo-600 text-white px-2 text-xs">{inboxUnread}</span>}
+                </NavLink>
+              );
+              return (
+                <>
+                  <div className="space-y-1">
+                    {navEntries.map((entry) => {
+                      if (!entry.items) return link(entry, false);
+                      const open = folderIsOpen(entry.id);
+                      return (
+                        <div key={entry.id}>
+                          <button
+                            type="button"
+                            onClick={() => toggleFolder(entry.id)}
+                            aria-expanded={open}
+                            aria-controls={`nav-folder-${entry.id}`}
+                            data-testid={`nav-folder-${entry.id}`}
+                            className="nav-item flex w-full items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-50"
+                          >
+                            <span aria-hidden="true">{entry.icon}</span>
+                            {entry.label}
+                            <span aria-hidden="true" className={`ml-auto text-xs text-slate-400 transition-transform ${open ? 'rotate-90' : ''}`}>▸</span>
+                          </button>
+                          {open && <div id={`nav-folder-${entry.id}`} className="space-y-1">{entry.items.map((item) => link(item, true))}</div>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="space-y-1 border-t border-slate-100 pt-3">{navFooter.map((item) => link(item, false))}</div>
+                </>
+              );
+            })()}
           </div>
         </nav>
 

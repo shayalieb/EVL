@@ -156,6 +156,7 @@ test('on a phone the Sign button explains what is missing and clicking it points
 test('a member whose view switches are off sees none of those areas', async ({ page }) => {
   await createMember({ manageContractors: false, manageClients: false, manageVenues: false, manageBookings: false, manageEvents: false, manageEmailTemplates: false, manageOfferings: false, manageSettings: false, viewClients: false, viewContractors: false, viewBookings: false, viewEvents: false, viewVenues: false, viewOfferings: false });
   await signIn(page, MEMBER.email, MEMBER.password);
+  for (const folder of ['people', 'library']) await expect(page.getByTestId(`nav-folder-${folder}`)).toHaveCount(0);
   for (const name of ['Bookings', 'Events', 'Clients', 'Venues', 'Contractors', 'Offerings']) {
     await expect(page.getByRole('link', { name, exact: true })).toHaveCount(0);
   }
@@ -169,6 +170,7 @@ test('a member whose view switches are off sees none of those areas', async ({ p
 test('a member keeps seeing every area until an owner turns a switch off', async ({ page }) => {
   await createMember({ manageBookings: true });
   await signIn(page, MEMBER.email, MEMBER.password);
+  for (const folder of ['people', 'library']) await page.getByTestId(`nav-folder-${folder}`).click();
   for (const name of ['Bookings', 'Events', 'Clients', 'Venues', 'Contractors', 'Offerings']) {
     await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
   }
@@ -299,7 +301,7 @@ test('a view-only member is not offered buttons that would be refused', async ({
   await createMember({ manageContractors: false, manageClients: false, manageVenues: false, manageBookings: false, manageEvents: false, manageEmailTemplates: false, manageOfferings: false, manageSettings: false, recordFinancialTransactions: false, viewFinancials: false, exportFinancialReports: false, closeOutGigs: false });
   await signIn(page, MEMBER.email, MEMBER.password);
   await page.goto('/reminders');
-  await expect(page.getByText('Create your first follow-up reminder').or(page.getByRole('table'))).toBeVisible();
+  await expect(page.getByText('Create your first follow-up reminder').or(page.getByRole('table')).first()).toBeVisible();
   await expect(page.getByRole('button', { name: '+ Add Reminder' })).toHaveCount(0);
 });
 
