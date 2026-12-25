@@ -102,16 +102,28 @@ const FEATURE_GROUPS = [
 // from the admin UI would just be dead weight). Revisit if that changes.
 const AI_FEATURES = [
   {
+    title: 'Tell it what to do, then confirm',
+    description: 'Ask the GigWorks Assistant to add a booking, an event, a client or a reminder. It prepares the change and shows it to you first, and saves it only when you click Confirm.',
+  },
+  {
+    title: 'Ask about your own business',
+    description: "What's still unconfirmed this week? Who owes me money? What's on the calendar? Answers come from your real bookings, events and invoices, not a guess.",
+  },
+  {
     title: 'Contractors confirm without you asking twice',
-    description: "When a contractor replies to a booking email, GigWorks reads it and updates their status automatically — confirmed or not available — the moment the reply lands. A small AI mark shows exactly which statuses it set, so you always know what happened on its own versus what you changed by hand.",
+    description: 'When a contractor replies to a booking email, GigWorks reads it and updates their status automatically, confirmed or not available. A small AI mark shows which statuses it set.',
   },
   {
     title: "Proposals drafted before you've finished reading the inquiry",
-    description: 'Paste in a client\'s inquiry and GigWorks drafts a full proposal — pulling real pricing from your own catalog, not a guess — ready for you to review and send, not to fill in from scratch.',
+    description: "Paste a client's email or text and GigWorks fills in the booking and drafts a proposal with pricing from your own catalog, ready for you to review and send.",
   },
   {
-    title: 'Learn and work with GigWorks Assistant',
-    description: "A proactive in-app guide that teaches each teammate the workflows they can use, remembers their progress across devices, and answers questions about real work. It can also prepare supported changes, but always shows what it's about to do first — nothing happens until you confirm.",
+    title: 'A production list that builds itself',
+    description: 'Tell the assistant about the show ("add 8pc drum mics") or let it review your whole list. It asks what it needs, suggests mics, backline and PA/LED details, and applies only what you tick.',
+  },
+  {
+    title: 'Help on every page, and guided lessons',
+    description: 'A ? button opens the help article for the page you are on, and the assistant teaches each teammate the workflows they can use, remembering their progress across devices.',
   },
 ];
 
@@ -120,10 +132,11 @@ const AI_FEATURES = [
 // a seeded demo account, not stock photography or mockups), so what a
 // visitor sees here is exactly what they'd see after signing up.
 const SCREENSHOTS = [
-  { src: '/landing/home-dashboard.png', caption: 'The Home dashboard — upcoming events and at-risk alerts, at a glance' },
+  { src: '/landing/home.png', caption: 'Home: what needs attention, upcoming events and at-risk gigs, at a glance', wide: true, w: 2304, h: 1600 },
+  { src: '/landing/bookings.png', caption: 'Bookings: every deal you are closing, one click to turn a confirmed one into an event' },
   { src: '/landing/event-roster.png', caption: "An event's roster, with each contractor's confirm status tracked live" },
-  { src: '/landing/stage-plot.png', caption: 'The stage plot builder — drag-and-drop, tied to the real lineup' },
-  { src: '/landing/contractors-list.png', caption: 'Your full contractor roster — searchable, with rates on file' },
+  { src: '/landing/stageplot.png', caption: 'The stage plot builder: PA systems, LED walls and truss, tied to the real lineup' },
+  { src: '/landing/production-list.png', caption: 'A production list built from the plot, with an assistant to fill the gaps' },
 ];
 
 const NAV_LINKS = [
@@ -584,11 +597,11 @@ export default function LandingPage({ previewConfig } = {}) {
         <div className="text-center max-w-2xl mx-auto mb-14">
           <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600 mb-3">See it in action</p>
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">This is what running a gig actually looks like</h2>
-          <p className="text-slate-500 mt-3">Real screens from the app, not mockups — four you'll actually use.</p>
+          <p className="text-slate-500 mt-3">Real screens from the app, shown with sample data. Not mockups.</p>
         </div>
         <div className="grid sm:grid-cols-2 gap-8 sm:gap-10">
           {SCREENSHOTS.map((s, i) => (
-            <Reveal key={s.caption} delay={i * 90} data-testid="landing-screenshot" className="group min-w-0">
+            <Reveal key={s.caption} delay={i * 90} data-testid="landing-screenshot" className={`group min-w-0 ${s.wide ? 'sm:col-span-2' : ''}`}>
               <div className="rounded-2xl border border-slate-200 shadow-sm group-hover:shadow-lg transition-all duration-300 ease-out group-hover:-translate-y-1.5 overflow-hidden bg-white">
                 <img src={s.src} alt={s.caption} className="w-full h-auto block" loading="lazy" />
               </div>
@@ -613,7 +626,7 @@ export default function LandingPage({ previewConfig } = {}) {
             <h2 className="mt-4 text-2xl sm:text-3xl font-bold tracking-tight">One of the first AI-native platforms built for gig entertainment businesses</h2>
             <p className="mt-3 text-slate-300">Most software in this space still expects you to read every email and fill in every field yourself. GigWorks doesn't.</p>
           </div>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {AI_FEATURES.map((feature, i) => (
               <Reveal key={feature.title} delay={i * 90} data-testid="landing-ai-feature" className="rounded-2xl border border-white/10 bg-white/[0.06] p-5 backdrop-blur-sm">
                 <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-400/15 text-emerald-300">
@@ -624,6 +637,23 @@ export default function LandingPage({ previewConfig } = {}) {
               </Reveal>
             ))}
           </div>
+          <Reveal className="mt-14" data-testid="landing-assistant-example">
+            <div className="text-center max-w-2xl mx-auto mb-8">
+              <h3 className="text-xl sm:text-2xl font-bold tracking-tight">Just say what you need</h3>
+              <p className="mt-2 text-sm text-slate-300">Adding a booking, in plain English. GigWorks finds the client, shows you exactly what it will save, and waits for your OK.</p>
+            </div>
+            <div className="grid gap-6 sm:grid-cols-2 items-start max-w-5xl mx-auto">
+              <figure className="min-w-0">
+                <img src="/landing/assistant-confirm.png" alt="The GigWorks Assistant chat: a request to add a wedding for Sam Rivera, and a card showing the booking it will create with Confirm and Dismiss buttons" className="w-full h-auto rounded-2xl border border-white/10 shadow-2xl shadow-black/40" loading="lazy" />
+                <figcaption className="mt-3 text-center text-xs font-semibold text-slate-200">1. You ask. It shows what it will save.</figcaption>
+              </figure>
+              <figure className="min-w-0">
+                <img src="/landing/assistant-done.png" alt="The same chat after clicking Confirm, showing Saved in Gigworks with a link to view the booking" className="w-full h-auto rounded-2xl border border-white/10 shadow-2xl shadow-black/40" loading="lazy" />
+                <figcaption className="mt-3 text-center text-xs font-semibold text-slate-200">2. You confirm. It is saved, with a link to the booking.</figcaption>
+              </figure>
+            </div>
+            <p className="mt-5 text-center text-xs text-slate-400">Example conversation shown with sample data. Bookings, events, clients, reminders, emails and deletions always wait for your confirmation.</p>
+          </Reveal>
         </Reveal>
       </section>
 

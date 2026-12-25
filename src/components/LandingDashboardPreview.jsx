@@ -7,8 +7,8 @@ const NAV_ITEMS = [
   { icon: '🏠', label: 'Home', active: true },
   { icon: '🤝', label: 'Bookings' },
   { icon: '📅', label: 'Events' },
-  { icon: '🧰', label: 'Contractors' },
-  { icon: '🎵', label: 'Set Lists' },
+  { icon: '✉️', label: 'Inbox' },
+  { icon: '🔔', label: 'Reminders' },
 ];
 
 const STATS = [
