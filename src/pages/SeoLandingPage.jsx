@@ -1,5 +1,5 @@
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import { SEO_PAGE_BY_PATH } from '../lib/seoPages';
+import { SEO_LANDING_PAGES, SEO_NAV_LABELS, SEO_PAGE_BY_PATH } from '../lib/seoPages';
 
 function labelFor(path) {
   return SEO_PAGE_BY_PATH[path]?.headline || path;
@@ -51,6 +51,37 @@ export default function SeoLandingPage() {
           </div>
         </section>
 
+        {page.image && (
+          <section className="mx-auto max-w-5xl px-4 sm:px-6">
+            <img src={page.image.src} alt={page.image.alt} width={page.image.width} height={page.image.height} loading="lazy" className="w-full rounded-2xl border border-slate-200 shadow-lg" />
+          </section>
+        )}
+
+        {page.sections?.length > 0 && (
+          <section className="mx-auto max-w-3xl px-4 py-16 sm:px-6 md:py-24">
+            {page.sections.map((section) => (
+              <div key={section.heading} className="mb-12 last:mb-0">
+                <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">{section.heading}</h2>
+                {section.body.map((paragraph) => <p key={paragraph} className="mt-4 text-lg leading-8 text-slate-600">{paragraph}</p>)}
+              </div>
+            ))}
+          </section>
+        )}
+
+        {page.faq?.length > 0 && (
+          <section className="mx-auto max-w-3xl px-4 pb-16 sm:px-6 md:pb-24">
+            <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">Frequently asked questions</h2>
+            <dl className="mt-6 space-y-6">
+              {page.faq.map((item) => (
+                <div key={item.q}>
+                  <dt className="text-lg font-semibold text-slate-900">{item.q}</dt>
+                  <dd className="mt-1 text-slate-600">{item.a}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        )}
+
         <section className="border-y border-slate-200 bg-slate-50">
           <div className="mx-auto max-w-5xl px-4 py-16 sm:px-6">
             <h2 className="text-3xl font-bold tracking-tight">Explore more GigWorks workflows</h2>
@@ -70,6 +101,9 @@ export default function SeoLandingPage() {
       <footer className="border-t border-slate-200 bg-slate-950 text-slate-300">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-8 text-sm sm:px-6">
           <span>© {new Date().getFullYear()} GigWorks</span>
+          <nav aria-label="GigWorks solutions" className="flex w-full flex-wrap gap-x-4 gap-y-2">
+            {SEO_LANDING_PAGES.map((item) => <Link key={item.path} to={item.path} className="hover:text-white">{SEO_NAV_LABELS[item.path]}</Link>)}
+          </nav>
           <div className="flex flex-wrap gap-4"><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><Link to="/cookies">Cookies</Link></div>
         </div>
       </footer>

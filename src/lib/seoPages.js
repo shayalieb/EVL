@@ -42,6 +42,28 @@ export const SEO_LANDING_PAGES = [
     benefits: ['Respond to inquiries with consistent packages', 'Create proposals and contracts from booking details', 'Track deposits and open invoice balances', 'Keep venue, timeline, and contact information together'],
     workflow: ['Receive the request', 'Build and send the offer', 'Collect signatures and deposits', 'Run the event from one record'],
     related: ['/entertainment-agency-software', '/proposal-contract-invoice-software', '/contractor-management-software'],
+    image: { src: '/landing/bookings.png', alt: 'The GigWorks bookings screen listing DJ inquiries, holds and confirmed events', width: 2304, height: 1600 },
+    sections: [
+      {
+        heading: 'DJ invoicing software that follows the booking',
+        body: ['A DJ invoice should not be typed from scratch. In GigWorks the invoice is built from the same booking record as the proposal and contract, so the client, date, venue, package and price carry over and are never retyped.', 'Set a deposit amount and a due date, send the invoice, and see what has been paid and what is still open. Automatic reminders go out for unpaid balances, so you are not chasing clients by text the week before the party.'],
+      },
+      {
+        heading: 'DJ contracts and e-signatures',
+        body: ['Turn an accepted proposal into a contract with the event details already filled in. The client signs electronically, and the signed contract stays attached to the booking.', 'Because the contract, invoice and event live together, you can see at a glance which bookings are signed, which have paid their deposit, and which still need a follow-up.'],
+      },
+      {
+        heading: 'Gig management for a one-person DJ or a multi-DJ company',
+        body: ['Keep every inquiry, hold and confirmed event in one list. Reuse your packages for weddings, corporate events and private parties, so replies to new inquiries stay consistent and quick.', 'If you run a company with more than one DJ, assign people to events, track who has confirmed, and keep each event timeline, venue contact and load-in note in one place.'],
+      },
+    ],
+    faq: [
+      { q: 'Can I send DJ contracts and invoices from GigWorks?', a: 'Yes. You create a proposal, convert the accepted offer into a contract the client signs electronically, and issue invoices from the same booking.' },
+      { q: 'Does it handle deposits and balances?', a: 'Yes. Invoices support deposits, balances and due dates, and automatic reminders can follow up on open invoices.' },
+      { q: 'Can I reuse my packages?', a: 'Yes. Save your offerings once, such as wedding, corporate and private party packages, and add them to proposals.' },
+      { q: 'Is there a free trial?', a: 'Yes. The pricing section on the homepage shows the plans and the length of the free trial.' },
+      { q: 'Can I manage more than one DJ?', a: 'Yes. You can add contractors, assign them to events and track who has confirmed.' },
+    ],
   },
   {
     path: '/musician-scheduling-software',
@@ -88,6 +110,16 @@ export const SEO_LANDING_PAGES = [
     related: ['/band-management-software', '/dj-booking-software', '/entertainment-agency-software'],
   },
 ];
+
+export const SEO_NAV_LABELS = {
+  '/band-management-software': 'Band management',
+  '/entertainment-agency-software': 'Entertainment agencies',
+  '/dj-booking-software': 'DJ booking, contracts & invoices',
+  '/musician-scheduling-software': 'Musician scheduling',
+  '/contractor-management-software': 'Contractor management',
+  '/stage-plot-software': 'Stage plots & 3D',
+  '/proposal-contract-invoice-software': 'Proposals, contracts & invoices',
+};
 
 export const SEO_PAGE_BY_PATH = Object.fromEntries(SEO_LANDING_PAGES.map((page) => [page.path, page]));
 

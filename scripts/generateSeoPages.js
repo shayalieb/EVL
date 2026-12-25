@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { HOME_SEO, LEGAL_SEO_PAGES, SEO_LANDING_PAGES, SITE_URL } from '../src/lib/seoPages.js';
+import { HOME_SEO, LEGAL_SEO_PAGES, SEO_LANDING_PAGES, SEO_NAV_LABELS, SITE_URL } from '../src/lib/seoPages.js';
 
 const outputRoot = path.resolve('dist');
 const template = await readFile(path.join(outputRoot, 'index.html'), 'utf8');
@@ -26,15 +26,21 @@ const styles = `<style>.seo-snapshot{font-family:system-ui,sans-serif;color:#0f1
 
 function marketingSnapshot(page) {
   const related = page.related.map((relatedPath) => SEO_LANDING_PAGES.find((candidate) => candidate.path === relatedPath)).filter(Boolean);
-  return `${styles}<main class="seo-snapshot"><section class="seo-hero"><div class="seo-wrap"><strong>${escapeHtml(page.eyebrow)}</strong><h1>${escapeHtml(page.headline)}</h1><p>${escapeHtml(page.summary)}</p><a href="/#pricing">View plans and pricing</a></div></section><section class="seo-content"><div class="seo-wrap"><div class="seo-grid"><article class="seo-card"><h2>What you can manage</h2><ul>${page.benefits.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul></article><article class="seo-card"><h2>A clearer workflow</h2><ol>${page.workflow.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ol></article></div><h2>Explore more GigWorks workflows</h2><ul>${related.map((item) => `<li><a href="${item.path}">${escapeHtml(item.headline)}</a></li>`).join('')}</ul><p><a href="/">Learn more about GigWorks</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p></div></section></main>`;
+  return `${styles}<main class="seo-snapshot"><section class="seo-hero"><div class="seo-wrap"><strong>${escapeHtml(page.eyebrow)}</strong><h1>${escapeHtml(page.headline)}</h1><p>${escapeHtml(page.summary)}</p><a href="/#pricing">View plans and pricing</a></div></section><section class="seo-content"><div class="seo-wrap"><div class="seo-grid"><article class="seo-card"><h2>What you can manage</h2><ul>${page.benefits.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul></article><article class="seo-card"><h2>A clearer workflow</h2><ol>${page.workflow.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ol></article></div>${page.sections ? page.sections.map((section) => `<h2>${escapeHtml(section.heading)}</h2>${section.body.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join('')}`).join('') : ''}${page.faq ? `<h2>Frequently asked questions</h2><dl>${page.faq.map((item) => `<dt><strong>${escapeHtml(item.q)}</strong></dt><dd>${escapeHtml(item.a)}</dd>`).join('')}</dl>` : ''}<h2>Explore more GigWorks workflows</h2><ul>${related.map((item) => `<li><a href="${item.path}">${escapeHtml(item.headline)}</a></li>`).join('')}</ul><nav aria-label="GigWorks solutions"><ul>${SEO_LANDING_PAGES.map((item) => `<li><a href="${item.path}">${escapeHtml(SEO_NAV_LABELS[item.path])}</a></li>`).join('')}</ul></nav><p><a href="/">Learn more about GigWorks</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p></div></section></main>`;
 }
 
 function homeSnapshot() {
   return `${styles}<main class="seo-snapshot"><section class="seo-hero"><div class="seo-wrap"><strong>For bands, DJs, orchestras, and entertainment agencies</strong><h1>${escapeHtml(HOME_SEO.headline)}</h1><p>${escapeHtml(HOME_SEO.summary)}</p><a href="#pricing">View plans and pricing</a></div></section><section class="seo-content"><div class="seo-wrap"><h2>Run the business behind every gig</h2><div class="seo-grid">${['Inquiries and bookings', 'Proposals, contracts, and invoices', 'Contractor scheduling', 'Stage plots and set lists'].map((item) => `<article class="seo-card"><h3>${item}</h3><p>Keep the details connected to the client, venue, roster, and event.</p></article>`).join('')}</div><h2>Built for live entertainment</h2><ul>${SEO_LANDING_PAGES.map((page) => `<li><a href="${page.path}">${escapeHtml(page.headline)}</a></li>`).join('')}</ul></div></section></main>`;
 }
 
+function faqSchema(page) {
+  if (!page.faq) return '';
+  const data = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: page.faq.map((item) => ({ '@type': 'Question', name: item.q, acceptedAnswer: { '@type': 'Answer', text: item.a } })) };
+  return `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
+}
+
 async function writePage(page, snapshot) {
-  const html = metadata(template, page).replace('<div id="root"></div>', `<div id="root">${snapshot}</div>`);
+  const html = metadata(template, page).replace('</head>', `${faqSchema(page)}</head>`).replace('<div id="root"></div>', `<div id="root">${snapshot}</div>`);
   const directory = page.path === '/' ? outputRoot : path.join(outputRoot, page.path.slice(1));
   await mkdir(directory, { recursive: true });
   await writeFile(path.join(directory, 'index.html'), html);

@@ -7,6 +7,7 @@ import {
   CalendarIcon, ClockIcon, DollarIcon, WrenchIcon, AlertIcon, InfoIcon, MapPinIcon, NoteIcon, SearchIcon,
   StarIcon, ShieldIcon, ChartIcon, BoltIcon, SparkleIcon,
 } from '../components/ui/icons';
+import { SEO_LANDING_PAGES, SEO_NAV_LABELS } from '../lib/seoPages';
 import { getLandingConfig, joinWaitlist, sendContactMessage } from '../lib/landing';
 
 const inputClass = 'w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 outline-none transition';
@@ -983,6 +984,14 @@ export default function LandingPage({ previewConfig } = {}) {
               <Link to="/auth" className="text-sm font-medium text-slate-500 hover:text-indigo-700 transition-colors">{navigation?.login || 'Log In'}</Link>
             </nav>
           </div>
+          <nav aria-label="Solutions" data-testid="landing-solutions-links" className="mt-6 pt-6 border-t border-slate-200">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Solutions</p>
+            <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
+              {SEO_LANDING_PAGES.map((page) => (
+                <li key={page.path}><Link to={page.path} className="text-sm font-medium text-slate-500 hover:text-indigo-700 transition-colors">{SEO_NAV_LABELS[page.path]}</Link></li>
+              ))}
+            </ul>
+          </nav>
           <div className="mt-6 pt-6 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
             <p>{footerContent?.tagline || 'GigWorks — built for the gig.'}</p>
             <nav className="flex items-center gap-4">
