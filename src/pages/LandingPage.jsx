@@ -631,7 +631,7 @@ export default function LandingPage({ previewConfig } = {}) {
             <p className="text-slate-500 mt-3">Place the band, a PA system, an LED wall and truss on the plot, then open the 3D view and check what the audience will see before anyone loads in.</p>
           </div>
           <Reveal className="max-w-5xl mx-auto rounded-2xl border border-slate-200 shadow-xl overflow-hidden bg-white">
-            <img src="/landing/stage3d-angle.png" alt="The GigWorks 3D stage view: a full-width LED wall showing GigWorks on the back truss, flown line arrays outside the truss, and the drums on a riser" width="2048" height="1152" className="w-full h-auto block" loading="lazy" />
+            <img src="/landing/stage3d-angle.png" alt="The GigWorks 3D stage view: a full-width LED wall, flown line arrays and ground subs outside the truss, lighting on the truss, and the band on a raised riser" width="1141" height="776" className="w-full h-auto block" loading="lazy" />
           </Reveal>
           <div className="mt-8 grid gap-8 lg:grid-cols-[1.15fr_0.85fr] items-center">
             <Reveal className="rounded-2xl border border-slate-200 shadow-lg overflow-hidden bg-white">
