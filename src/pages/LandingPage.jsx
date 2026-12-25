@@ -2,7 +2,6 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Logo from '../components/ui/Logo';
 import SubmitButton from '../components/ui/SubmitButton';
-import LandingDashboardPreview from '../components/LandingDashboardPreview';
 import {
   FileIcon, UsersIcon, ClipboardIcon, BellIcon, ChevronDownIcon,
   CalendarIcon, ClockIcon, DollarIcon, WrenchIcon, AlertIcon, InfoIcon, MapPinIcon, NoteIcon, SearchIcon,
@@ -500,7 +499,7 @@ export default function LandingPage({ previewConfig } = {}) {
 
         <div className="flex-1 flex items-center">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 lg:py-12 w-full">
-            <div className="grid lg:grid-cols-[1.08fr_0.92fr] gap-10 lg:gap-10 items-center">
+            <div className="grid lg:grid-cols-[0.92fr_1.08fr] gap-10 lg:gap-10 items-center">
               <Reveal className="text-center lg:text-left">
                 <span className="inline-flex items-center rounded-full border border-white/15 bg-white/10 backdrop-blur px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-indigo-200 mb-5">
                   {hero?.eyebrow || 'For bands, DJs & orchestras booking out a roster'}
@@ -532,7 +531,16 @@ export default function LandingPage({ previewConfig } = {}) {
               <Reveal delay={150} className="w-full max-w-lg mx-auto lg:mx-0 lg:max-w-none">
                 <div className="relative">
                   <div className="absolute -inset-6 bg-gradient-to-br from-indigo-400/30 via-fuchsia-400/10 to-transparent blur-2xl -z-10 rounded-[2rem]" aria-hidden="true" />
-                  <LandingDashboardPreview />
+                  <div data-testid="landing-hero-screenshot" className="rounded-2xl overflow-hidden bg-white shadow-2xl shadow-black/40 ring-1 ring-white/20">
+                    <div className="flex items-center gap-1.5 bg-slate-100 border-b border-slate-200 px-3.5 py-2.5" aria-hidden="true">
+                      <span className="h-2.5 w-2.5 rounded-full bg-red-400" />
+                      <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+                      <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+                      <span className="ml-3 text-[11px] font-mono text-slate-500">app.gigworks.io</span>
+                    </div>
+                    <img src="/landing/home.png" alt="The GigWorks Home screen: what needs attention, upcoming events and at-risk gigs" width="2304" height="1600" className="w-full h-auto block" fetchpriority="high" />
+                  </div>
+                  <img src="/landing/assistant-confirm.png" alt="The GigWorks Assistant prepares a booking and waits for you to confirm" width="1075" height="973" className="hidden lg:block absolute -bottom-10 -left-4 w-56 rounded-xl border border-slate-200 bg-white shadow-2xl shadow-black/40" />
                 </div>
               </Reveal>
             </div>
