@@ -81,3 +81,28 @@ test('bookings and events explain themselves, and a new booking hides steps it c
     await expect(page.getByRole('tablist', { name: 'Booking sections' })).toBeVisible();
   }
 });
+
+// Help is one click from the page you are on, and busy pages greet you with one line that stays dismissed.
+test('the ? button opens help for the current page, and first-visit hints stay dismissed', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/bookings');
+  await expect(page.getByTestId('hint-bookings')).toBeVisible();
+  await page.getByTestId('hint-bookings-dismiss').click();
+  await page.reload();
+  await expect(page.getByTestId('bookings-subtitle')).toBeVisible();
+  await expect(page.getByTestId('hint-bookings')).toHaveCount(0);
+
+  await page.getByTestId('page-help-button').click();
+  const drawer = page.getByTestId('page-help-drawer');
+  await expect(drawer.getByRole('heading', { name: /Bookings|Events/ })).toBeVisible();
+  await expect(drawer).toContainText('Confirm & make event');
+  await page.keyboard.press('Escape');
+  await expect(drawer).toHaveCount(0);
+
+  await page.goto('/financials');
+  await page.getByTestId('page-help-button').click();
+  await expect(page.getByTestId('page-help-drawer')).toBeVisible();
+  await page.getByTestId('page-help-full-link').click();
+  await expect(page).toHaveURL(/\/help\?article=financials-overview/);
+  await expect(page.getByTestId('page-help-button')).toHaveCount(0);
+});

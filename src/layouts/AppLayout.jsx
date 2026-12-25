@@ -7,6 +7,8 @@ import { BellIcon, SparkleIcon } from '../components/ui/icons';
 import { fetchReminders, completeReminder, relatedRecordPath } from '../lib/reminders';
 import { freshMessages, alertTitle, pageTitleWithCount } from '../lib/newMessageAlerts';
 import AssistantModal from '../components/AssistantModal';
+import PageHelpDrawer from '../components/PageHelpDrawer';
+import { helpArticleForPath } from '../lib/pageHelp';
 import { ASSISTANT_GUIDES } from '../lib/assistantGuides';
 import { getAssistantTrainingProgress, saveAssistantTrainingProgress } from '../lib/assistant';
 
@@ -73,6 +75,7 @@ export default function AppLayout() {
   const [reminders, setReminders] = useState([]);
   const [bellOpen, setBellOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [pageHelpOpen, setPageHelpOpen] = useState(false);
   const [assistantInitialView, setAssistantInitialView] = useState('chat');
   const [assistantInitialGuideId, setAssistantInitialGuideId] = useState(null);
   const [trainingProgress, setTrainingProgress] = useState([]);
@@ -229,6 +232,9 @@ export default function AppLayout() {
     setTrainingProgress((previous) => [...previous.filter((item) => item.guideId !== saved.guideId), saved]);
   }
 
+  const pageHelpArticle = helpArticleForPath(location.pathname);
+  useEffect(() => { setPageHelpOpen(false); }, [location.pathname]);
+
   async function dismissTrainingRecommendation() {
     if (!recommendedGuide) return;
     try {
@@ -294,6 +300,18 @@ export default function AppLayout() {
         </div>
 
         <div className="flex items-center gap-2">
+        {currentUser && pageHelpArticle && (
+          <button
+            type="button"
+            onClick={() => setPageHelpOpen(true)}
+            data-testid="page-help-button"
+            title="Help with this page"
+            aria-label="Help with this page"
+            className="min-w-11 min-h-11 flex items-center justify-center rounded-full border border-slate-200 bg-white text-sm font-bold text-slate-500 hover:border-indigo-300 hover:text-indigo-600"
+          >
+            ?
+          </button>
+        )}
         {currentUser && (
           <button
             type="button"
@@ -569,6 +587,7 @@ export default function AppLayout() {
           <Outlet />
         </main>
       </div>
+      {pageHelpOpen && <PageHelpDrawer article={pageHelpArticle} onClose={() => setPageHelpOpen(false)} />}
       <AssistantModal open={assistantOpen} onClose={() => setAssistantOpen(false)} initialView={assistantInitialView} initialGuideId={assistantInitialGuideId} onTrainingChanged={handleTrainingChanged} />
     </div>
   );

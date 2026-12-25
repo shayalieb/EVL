@@ -171,10 +171,10 @@ export const HELP_CATEGORIES = [
           { type: 'h', text: "How a Booking becomes an Event" },
           { type: 'list', items: [
             "As soon as both sides have signed the contract, GigWorks creates the Event automatically.",
-            "Or click \"Create Event →\" on the booking, or on its row in the Bookings list, at any time.",
+            "Or click \"Confirm & make event →\" on the booking, or on its row in the Bookings list, at any time.",
           ] },
           { type: 'p', text: "A booking that has become an event shows a \"Converted to an event.\" banner with a \"View Event\" link." },
-          { type: 'image', src: '/help/bookings-list-converted.png', alt: "The Bookings list, where a converted booking offers View Event instead of Create Event" },
+          { type: 'image', src: '/help/bookings-list-converted.png', alt: "The Bookings list, where a converted booking offers View Event instead of Confirm & make event" },
           { type: 'h', text: "Deleting and completing" },
           { type: 'p', text: "The Bookings and Events pages keep completed and deleted records on their own tabs. A deleted booking or event can be restored for 30 days, after which it is permanently erased." },
         ],

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import FirstVisitHint from '../components/FirstVisitHint';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useAgencyGroup } from '../context/AgencyGroupContext';
@@ -319,6 +320,7 @@ export default function FinancialsPage() {
         {pageSections.map(([id, label]) => <button key={id} type="button" onClick={() => selectSection(id)} aria-current={activeSection === id ? 'page' : undefined} className={`min-h-11 flex-1 whitespace-nowrap rounded-lg px-4 text-sm font-semibold transition-colors ${activeSection === id ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}`}>{label}</button>)}
       </nav>
 
+      <FirstVisitHint id="financials" className="!mb-0">"Received" and "spent" count only payments you have recorded. "Expected" is a planning estimate from your bookings and events, not money in the bank.</FirstVisitHint>
       {error && <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
       {activeSection === 'payments' && <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold text-slate-800">Payments</h2><p className="mt-1 text-sm text-slate-500">Review recorded money in and money out, or add an expense.</p></div>{can('recordFinancialTransactions') && <button type="button" onClick={() => showExpense ? closeExpenseForm() : setShowExpense(true)} className="min-h-11 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">{showExpense ? 'Cancel' : '+ Add money paid out'}</button>}</div>}
       {activeSection === 'payments' && showExpense && <FinancialExpenseForm unpaidGigs={reports?.payables.rows || []} gig={expenseGig} setGig={setExpenseGig} form={form} setForm={setForm} receiptFile={receiptFile} setReceiptFile={setReceiptFile} groups={groups} selectedGroup={selectedGroup} saving={saving} onSubmit={saveExpense} onCancel={closeExpenseForm} />}

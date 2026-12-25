@@ -15,6 +15,7 @@ import PrepEmailModal from '../components/PrepEmailModal';
 import GroupChipSelector from '../components/GroupChipSelector';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import UnderlineTabs from '../components/ui/UnderlineTabs';
+import FirstVisitHint from '../components/FirstVisitHint';
 import Modal from '../components/ui/Modal';
 import SidePanel from '../components/ui/SidePanel';
 import HistoryModal from '../components/HistoryModal';
@@ -1628,6 +1629,8 @@ export default function EventFormPage() {
           </button>
         </div>
       )}
+
+      {isEditing && <FirstVisitHint id="event">Work left to right through the tabs: <b>Details</b>, <b>Contractors</b>, <b>Prep</b>, <b>Financials</b>. Stage Plot, Set Lists and Run of Show are the buttons on the right. The <b>?</b> at the top explains each step.</FirstVisitHint>}
 
       <UnderlineTabs
         label="Event sections"

@@ -16,6 +16,7 @@ import Pagination from '../components/ui/Pagination';
 import { useToast } from '../components/ui/Toast';
 import { formatCurrency as currency, formatEventDate } from '../lib/format';
 import { queryBookings } from '../lib/bookings';
+import FirstVisitHint from '../components/FirstVisitHint';
 import { getEvent } from '../lib/events';
 import { useServerList } from '../lib/useServerList';
 import { listInquiryLinks, deleteInquiryLink } from '../lib/inquiryLinks';
@@ -238,6 +239,8 @@ export default function BookingsPage() {
           </button>
         </div>
       </div>
+
+      <FirstVisitHint id="bookings">Start with <b>+ Add Booking</b>. If a client emailed you, use <b>Paste it here</b> on that form and GigWorks fills the details in for you. The <b>?</b> at the top has a step-by-step guide.</FirstVisitHint>
 
       {pendingInquiries.length > 0 && (
         <div data-testid="bookings-pending-inquiries-banner" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
