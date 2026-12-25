@@ -134,13 +134,14 @@ const SCREENSHOTS = [
   { src: '/landing/home.png', caption: 'Home: what needs attention, upcoming events and at-risk gigs, at a glance', wide: true, w: 2304, h: 1600 },
   { src: '/landing/bookings.png', caption: 'Bookings: every deal you are closing, one click to turn a confirmed one into an event' },
   { src: '/landing/event-roster.png', caption: "An event's roster, with each contractor's confirm status tracked live" },
-  { src: '/landing/stageplot.png', caption: 'The stage plot builder: PA systems, LED walls and truss, tied to the real lineup' },
+  { src: '/landing/stageplot.png', caption: 'The stage plot builder: drag in the band, add PA systems, LED walls and truss' },
   { src: '/landing/production-list.png', caption: 'A production list built from the plot, with an assistant to fill the gaps' },
 ];
 
 const NAV_LINKS = [
   { href: '#story', label: 'Story' },
   { href: '#features', label: 'Features' },
+  { href: '#stage', label: '3D stage' },
   { href: '#ai', label: 'AI' },
   { href: '#pricing', label: 'Pricing' },
   { href: '#faq', label: 'FAQ' },
@@ -339,7 +340,8 @@ export default function LandingPage({ previewConfig } = {}) {
   const navLinks = [
     { href: '#story', label: navigation?.story || NAV_LINKS[0].label },
     { href: '#features', label: navigation?.features || NAV_LINKS[1].label },
-    { href: '#ai', label: 'AI' },
+    { href: '#stage', label: '3D stage' },
+  { href: '#ai', label: 'AI' },
     { href: '#pricing', label: navigation?.pricing || NAV_LINKS[3].label },
     { href: '#faq', label: navigation?.faq || NAV_LINKS[4].label },
   ];
@@ -616,6 +618,41 @@ export default function LandingPage({ previewConfig } = {}) {
               <p className="mt-4 text-center text-sm font-semibold text-slate-700">{s.caption}</p>
             </Reveal>
           ))}
+        </div>
+      </section>
+
+      {/* Stage designer + 3D view — real captures (public/landing/stage3d-*.png)
+          of a plot with a flown PA, subs, an LED wall and a perimeter truss. */}
+      <section id="stage" data-testid="landing-stage-3d" className="bg-slate-50 border-y border-slate-200 scroll-mt-16">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 md:py-24">
+          <div className="text-center max-w-2xl mx-auto mb-10">
+            <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600 mb-3">Stage designer</p>
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Design the stage, then walk around it in 3D</h2>
+            <p className="text-slate-500 mt-3">Place the band, a PA system, an LED wall and truss on the plot, then open the 3D view and check what the audience will see before anyone loads in.</p>
+          </div>
+          <Reveal className="max-w-5xl mx-auto rounded-2xl border border-slate-200 shadow-xl overflow-hidden bg-white">
+            <img src="/landing/stage3d-angle.png" alt="The GigWorks 3D stage view: a stage with a flown PA, subwoofers, an LED wall and truss around the band" width="2048" height="1152" className="w-full h-auto block" loading="lazy" />
+          </Reveal>
+          <div className="mt-8 grid gap-8 lg:grid-cols-[1.15fr_0.85fr] items-center">
+            <Reveal className="rounded-2xl border border-slate-200 shadow-lg overflow-hidden bg-white">
+              <img src="/landing/stage3d-audience.png" alt="The same stage from the audience's point of view" width="2048" height="1152" className="w-full h-auto block" loading="lazy" />
+            </Reveal>
+            <Reveal delay={90}>
+              <ul className="space-y-3 text-slate-700">
+                {[
+                  ['PA systems', 'flown arrays, ground stacks and subs, placed beside the stage'],
+                  ['LED walls and truss', 'sized in real units, fitted to the stage'],
+                  ['Camera views', 'audience, three-quarter, top down and side, then orbit and zoom'],
+                  ['Tied to the gig', 'the plot lives on the event, with the lineup, input list and production list, and goes out as a rider PDF'],
+                ].map(([title, text]) => (
+                  <li key={title} className="flex gap-3">
+                    <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-indigo-500" aria-hidden="true" />
+                    <span><strong className="text-slate-900">{title}</strong>: {text}</span>
+                  </li>
+                ))}
+              </ul>
+            </Reveal>
+          </div>
         </div>
       </section>
 

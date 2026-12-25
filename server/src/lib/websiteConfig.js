@@ -19,7 +19,7 @@ function iconKey(value, fallback) { return ICON_KEYS.includes(value) ? value : f
 const featureGroups = [
   ['clients', 'file', 'For your clients', ['Inquiry-to-booking pipeline', 'Proposals your client accepts online', 'Contracts with e-signature', 'Invoicing with built-in Stripe payments', 'AI drafts a priced proposal straight from a client’s inquiry', 'Paste a client’s email and the booking fills itself in']],
   ['roster', 'users', 'For your roster', ['Contractor roster & availability', 'Per-event confirm/decline tracking', 'Ensembles — save a group once, add its whole lineup in one click', 'A home-screen link every contractor can check themselves, or subscribe to in Apple, Google or Outlook Calendar', 'AI reads a contractor’s email reply and updates their status automatically']],
-  ['dayOf', 'clipboard', 'For the day of', ['Stage plots with a live drag-and-drop canvas, PA systems, LED walls and truss', 'A production list that builds itself, with an AI assistant to fill the gaps', 'Rider and tech pack PDFs, plus a 3D view of the stage', 'Set lists with email + PDF export', 'Backline lists', 'Prep sheets & crew schedules']],
+  ['dayOf', 'clipboard', 'For the day of', ['Stage plots with a live drag-and-drop canvas, PA systems, LED walls, truss and a 3D view', 'A production list that builds itself, with an AI assistant to fill the gaps', 'Rider and tech pack PDFs, plus a 3D view of the stage', 'Set lists with email + PDF export', 'Backline lists', 'Prep sheets & crew schedules']],
   ['oversight', 'bell', 'For staying on top of it', ['A dashboard that surfaces what actually needs attention', 'Automatic alerts for at-risk events and overdue invoices', 'Email templates with merge fields for real event details', 'Manual reminders tied to any client or contractor', 'A Financials page tracking money in, money out, contractor payments due, and bookkeeper-ready exports', 'A ? help button on every page, and guided lessons with GigWorks Assistant']],
   ['communication', 'bolt', 'Contractor Messaging', ['A dedicated Gigworks phone number managed for your business', 'Send and receive operational SMS from the contractor strip', 'Contact History keeps texts, replies, and delivery status connected to the gig', 'Open WhatsApp as an external shortcut when preferred']],
 ].map(([id, icon, title, items]) => ({ id, icon, title, items }));
@@ -80,7 +80,7 @@ const comparisonCategories = [
     ['Contractor gig calendars', 'Included', 'Included', 'Included'],
   ]],
   ['Event preparation', [
-    ['Stage plot builder with PA, LED and truss systems, and a global library', 'Included', 'Included', 'Included'],
+    ['Stage plot builder with PA, LED and truss systems, a 3D view, and a global library', 'Included', 'Included', 'Included'],
     ['Production list with AI assistant', 'Included', 'Included', 'Included'],
     ['Set lists and reusable library', 'Included', 'Included', 'Included'],
     ['Backline and production lists', 'Included', 'Included', 'Included'],
