@@ -70,7 +70,7 @@ function diffBookingFields(before, after, bookingStatuses) {
   const changes = [];
   if ((before.bookingStatus || '') !== (after.bookingStatus || '')) {
     changes.push({
-      label: 'Disposition',
+      label: 'Deal status',
       from: dispositionInfo(before.bookingStatus, bookingStatuses).label,
       to: dispositionInfo(after.bookingStatus, bookingStatuses).label,
     });

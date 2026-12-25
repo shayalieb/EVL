@@ -372,7 +372,7 @@ function CustomFieldsTab() {
       <div>
         <h3 className="text-sm font-bold text-slate-700 mb-1">Booking workflow</h3>
         <p className="text-xs text-slate-400">
-          Workflow Stage advances automatically as proposals, contracts, events, and payments are completed. Disposition is reserved for Active, On Hold, Lost, or Cancelled bookings.
+          "Where it is" advances automatically as proposals, contracts, events, and payments are completed. "Deal status" is Active, On Hold, Lost, or Cancelled.
         </p>
       </div>
     </div>

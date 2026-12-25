@@ -55,3 +55,29 @@ test('settings leads with two headings and keeps the rarely used sections under 
   await page.goto('/settings?tab=integrations');
   await expect(sections.getByRole('button', { name: 'Integrations' })).toBeVisible();
 });
+
+// Plain-language cues: what Bookings and Events are, no steps or tabs you cannot use yet, the lesson banner only on Home.
+test('bookings and events explain themselves, and a new booking hides steps it cannot use yet', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/bookings');
+  await expect(page.getByTestId('bookings-subtitle')).toContainText('turn it into an event');
+  await expect(page.getByRole('columnheader', { name: 'Deal status' })).toBeVisible();
+  await expect(page.getByText('Disposition')).toHaveCount(0);
+  await expect(page.getByTestId('assistant-training-banner')).toHaveCount(0);
+  await page.goto('/events');
+  await expect(page.getByTestId('events-subtitle')).toContainText('Confirmed gigs');
+
+  await page.goto('/bookings/new');
+  await expect(page.getByTestId('booking-form-event-name-input')).toBeVisible();
+  await expect(page.getByRole('tablist', { name: 'Booking sections' })).toHaveCount(0);
+  await expect(page.getByText('Proposal: Not Started')).toHaveCount(0);
+  await expect(page.getByText('Deal status', { exact: true })).toBeVisible();
+
+  // Once saved, the steps and tabs appear.
+  const made = await page.request.post(`${API}/bookings`, { data: { eventName: 'Hint booking', eventDate: '2027-07-01' } });
+  if (made.status() < 300) {
+    const body = await made.json();
+    await page.goto(`/bookings/${body.id}`);
+    await expect(page.getByRole('tablist', { name: 'Booking sections' })).toBeVisible();
+  }
+});

@@ -213,7 +213,10 @@ export default function BookingsPage() {
   return (
     <div>
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
-        <h2 className="text-2xl font-bold text-slate-800">Bookings</h2>
+        <div>
+          <h2 className="text-2xl font-bold text-slate-800">Bookings</h2>
+          <p data-testid="bookings-subtitle" className="mt-0.5 text-sm text-slate-500">Deals you are still closing. Once one is confirmed, turn it into an event.</p>
+        </div>
         <div className="grid grid-cols-1 min-[390px]:grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
@@ -333,7 +336,7 @@ export default function BookingsPage() {
         <FilterSelect
           value={statusFilter}
           onChange={setStatusFilter}
-          allLabel="All Dispositions"
+          allLabel="All deal statuses"
           options={BOOKING_DISPOSITIONS.map((item) => ({ value: item.id, label: item.label }))}
           testId="bookings-status-filter"
         />
@@ -385,8 +388,8 @@ export default function BookingsPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-slate-100 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">
-                <th className="hidden sm:table-cell px-3 py-3">Workflow Stage</th>
-                <th className="hidden sm:table-cell px-3 py-3">Disposition</th>
+                <th className="hidden sm:table-cell px-3 py-3">Where it is</th>
+                <th className="hidden sm:table-cell px-3 py-3">Deal status</th>
                 <th className="px-4 py-3">Client</th>
                 <th className="px-4 py-3">Event</th>
                 <th className="hidden sm:table-cell px-3 py-3">Follow-up</th>
@@ -547,7 +550,7 @@ export default function BookingsPage() {
                               data-testid="booking-row-convert-button"
                               className="px-2.5 py-2 rounded-lg text-xs font-semibold text-indigo-600 hover:bg-indigo-50 whitespace-nowrap"
                             >
-                              Create Event →
+                              Confirm & make event →
                             </button>
                           )}
                           <button
@@ -556,6 +559,7 @@ export default function BookingsPage() {
                             data-testid="booking-row-edit-button"
                             className="p-2 min-w-9 min-h-9 inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50"
                             aria-label="Edit booking"
+                            title="Edit booking"
                           >
                             ✎
                           </button>
@@ -565,6 +569,7 @@ export default function BookingsPage() {
                             data-testid="booking-row-complete-button"
                             className="p-2 min-w-9 min-h-9 inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-emerald-50"
                             aria-label="Mark booking complete"
+                            title="Mark complete (moves it to Completed)"
                           >
                             ✓
                           </button>
@@ -574,6 +579,7 @@ export default function BookingsPage() {
                             data-testid="booking-row-delete-button"
                             className="p-2 min-w-9 min-h-9 inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50"
                             aria-label="Delete booking"
+                            title="Delete (kept for 30 days)"
                           >
                             🗑
                           </button>

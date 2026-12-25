@@ -142,7 +142,10 @@ export default function EventsPage() {
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-2xl font-bold text-slate-800">Events</h2>
+        <div>
+          <h2 className="text-2xl font-bold text-slate-800">Events</h2>
+          <p data-testid="events-subtitle" className="mt-0.5 text-sm text-slate-500">Confirmed gigs you are running: people, plans and money for each one.</p>
+        </div>
         <button
           type="button"
           onClick={() => navigate(groupId ? `/events/new?groupId=${groupId}` : '/events/new')}

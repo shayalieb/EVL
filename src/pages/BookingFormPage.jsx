@@ -2268,7 +2268,7 @@ export default function BookingFormPage() {
               data-testid="booking-form-convert-button"
               className="min-h-11 shrink-0 px-4 py-2 rounded-lg border border-indigo-300 text-indigo-600 text-sm font-semibold hover:bg-indigo-50"
             >
-              {converting ? 'Creating…' : 'Create Event →'}
+              {converting ? 'Creating…' : 'Confirm & make event →'}
             </button>
           )}
           {booking && can('manageBookings') && <EmailButton type="booking" id={booking.id} name={booking.eventName || title} />}
@@ -2315,16 +2315,16 @@ export default function BookingFormPage() {
         </div>
       )}
 
-      <PipelineStepper steps={pipelineSteps(booking, form.proposal, contract, invoices, proposalResponse)} />
+      {isEditing && <PipelineStepper steps={pipelineSteps(booking, form.proposal, contract, invoices, proposalResponse)} />}
 
-      <div className="flex items-center gap-2 mb-5 flex-wrap">
+      {isEditing && <div className="flex items-center gap-2 mb-5 flex-wrap">
         <Badge color={proposalStatusInfo(form.proposal, proposalResponse).color}>Proposal: {proposalStatusInfo(form.proposal, proposalResponse).label}</Badge>
         <Badge color={contractStatusInfo(contract).color}>Contract: {contractStatusInfo(contract).label}</Badge>
-      </div>
+      </div>}
 
       {!bookingId && <InquiryPasteCard onFill={applyInquiry} />}
 
-      <UnderlineTabs
+      {isEditing && <UnderlineTabs
         label="Booking sections"
         active={activeTab}
         onSelect={setActiveTab}
@@ -2337,7 +2337,7 @@ export default function BookingFormPage() {
             ),
           };
         })}
-      />
+      />}
 
       {error && <div data-testid="booking-form-error-banner" className="mb-6 text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{error}</div>}
 
@@ -2494,11 +2494,11 @@ export default function BookingFormPage() {
               </div>
 
               <div>
-                  <label className={labelClass}>Disposition</label>
+                  <label className={labelClass}>Deal status</label>
                   <select value={form.bookingStatus} onChange={(e) => update('bookingStatus', e.target.value)} data-testid="booking-form-status-select" className={inputClass}>
                     {BOOKING_DISPOSITIONS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
                   </select>
-                  <p className="mt-1 text-xs text-slate-400">Workflow progress is updated automatically from proposals, contracts, events, and payments.</p>
+                  <p className="mt-1 text-xs text-slate-400">Active unless the deal is on hold, lost or cancelled. Where it is in the process (proposal, contract, event, payment) updates by itself.</p>
               </div>
 
               <MoreDetails title="Priority, follow-up & referral" hint="Optional tracking for your own pipeline" testId="booking-form-more-tracking" hasContent={!!(form.priority || form.nextFollowUpDate || form.referralSource)}>
