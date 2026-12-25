@@ -631,7 +631,7 @@ export default function LandingPage({ previewConfig } = {}) {
             <p className="text-slate-500 mt-3">Place the band, a PA system, an LED wall and truss on the plot, then open the 3D view and check what the audience will see before anyone loads in.</p>
           </div>
           <Reveal className="max-w-5xl mx-auto rounded-2xl border border-slate-200 shadow-xl overflow-hidden bg-white">
-            <img src="/landing/stage3d-angle.png" alt="The GigWorks 3D stage view: a stage with a flown PA, subwoofers, an LED wall and truss around the band" width="2048" height="1152" className="w-full h-auto block" loading="lazy" />
+            <img src="/landing/stage3d-angle.png" alt="The GigWorks 3D stage view: a full-width LED wall showing GigWorks on the back truss, flown line arrays outside the truss, and the drums on a riser" width="2048" height="1152" className="w-full h-auto block" loading="lazy" />
           </Reveal>
           <div className="mt-8 grid gap-8 lg:grid-cols-[1.15fr_0.85fr] items-center">
             <Reveal className="rounded-2xl border border-slate-200 shadow-lg overflow-hidden bg-white">
@@ -640,8 +640,8 @@ export default function LandingPage({ previewConfig } = {}) {
             <Reveal delay={90}>
               <ul className="space-y-3 text-slate-700">
                 {[
-                  ['PA systems', 'flown arrays, ground stacks and subs, placed beside the stage'],
-                  ['LED walls and truss', 'sized in real units, fitted to the stage'],
+                  ['PA systems', 'flown line arrays hung outside the truss, ground stacks and subs beside the stage'],
+                  ['LED walls and truss', 'a full-width LED wall on the back truss, with the drums raised on a riser'],
                   ['Camera views', 'audience, three-quarter, top down and side, then orbit and zoom'],
                   ['Tied to the gig', 'the plot lives on the event, with the lineup, input list and production list, and goes out as a rider PDF'],
                 ].map(([title, text]) => (
