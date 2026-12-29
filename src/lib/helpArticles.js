@@ -35,6 +35,7 @@ export const HELP_CATEGORIES = [
             "You build the roster, send invoices, prepare the stage plot, set list and run of show, then settle the gig afterward.",
           ] },
           { type: 'p', text: "You don't have to start every gig this way. \"+ Add Event\" on the Events page creates an Event directly, with no Booking behind it." },
+          { type: 'p', text: "Stuck anywhere? The \"Help with this page\" button opens the article for the page you are on, beside your work. Home also has a \"Getting started\" checklist for your first gig." },
           { type: 'h', text: "Where things are in the menu" },
           { type: 'list', items: [
             "Overview: Home, Bookings, Events, Financials, Settlements, Inbox and Reminders.",
@@ -138,6 +139,14 @@ export const HELP_CATEGORIES = [
             "\"Check with AI\" on a settlement.",
             "\"What should I do first?\" on Home.",
           ] },
+          { type: 'h', text: "What you will see in an answer" },
+          { type: 'list', items: [
+            "Answers appear as they are written, so you can start reading right away.",
+            "A \"Checked\" line under an answer lists the records it looked at. Click one to open it and confirm the answer yourself.",
+            "Suggested follow-up questions appear under the latest answer. Click one to ask it.",
+            "On a phone, tap \"Dictate\" and speak your question. Your words land in the box for you to read; nothing is sent until you press Send.",
+          ] },
+          { type: 'tip', text: "Add GigWorks to your phone's home screen and press and hold its icon to find an Ask shortcut that opens the Assistant directly. See the article Use GigWorks on your phone." },
           { type: 'note', text: "Read anything the Assistant drafts before you save or send it." },
         ],
       },
@@ -219,6 +228,8 @@ export const HELP_CATEGORIES = [
             "On an event's Contractors tab, \"+ Add Ensemble\" adds every member as their own row.",
             "On a proposal or contract it is one priced line item. The client sees the instruments, never the musicians' names.",
           ] },
+          { type: 'h', text: "Rates" },
+          { type: 'p', text: "If your musicians have more than one rate level, choose each musician's level when you make the ensemble. That level is the starting rate on every proposal and roster that uses the ensemble, and the proposal line is priced from those rates. Members and their rates stay internal." },
         ],
       },
       {
@@ -231,7 +242,8 @@ export const HELP_CATEGORIES = [
           { type: 'list', items: [
             "Buttons for email, text and WhatsApp.",
             "The current status, the price, and \"Pay.\"",
-            "\"Edit\" opens the status list, lets you pick an email template and send it, and set start time, end time and overtime hours.",
+            "\"Edit\" opens the status list, lets you pick an email template and send it, and set start time, end time and overtime hours. It also shows the musician's rate, with the price of each rate level, and the extra pay overtime would add.",
+            "\"Log msg\" records a text or WhatsApp you sent or received on your own phone with that contractor. See the article Text and WhatsApp from your own phone.",
             "A line underneath showing their schedule, rate, payment and any payment request.",
           ] },
           { type: 'p', text: "Above the rows, \"Bulk send\" emails one template to everyone on the selected category tab." },
@@ -255,6 +267,7 @@ export const HELP_CATEGORIES = [
             "Use \"Accept Gig\" or \"Decline\" on a gig that is still pending.",
             "Request payment for a gig. It is a request only; you review it under Financials → Payment requests.",
           ] },
+          { type: 'p', text: "A contractor can also add their gigs to their own calendar. \"Connect Google Calendar\" on their page keeps a calendar of just their gigs up to date, with no pay information in it. Apple and Outlook users can subscribe to the same gigs. They can disconnect at any time." },
           { type: 'image', src: '/help/contractor-gig-page.png', alt: "A contractor's own gig page on a phone, listing confirmed gigs and a month calendar" },
           { type: 'note', text: "The regenerate button beside the link replaces it and turns off the old one." },
         ],
@@ -709,6 +722,58 @@ export const HELP_CATEGORIES = [
         ],
       },
       {
+        id: "phone-messages",
+        title: "Text and WhatsApp from your own phone",
+        summary: "Message with your own number, then keep the conversation with the client or contractor.",
+        blocks: [
+          { type: 'p', text: "You do not need a business texting number. GigWorks opens your own Messages or WhatsApp with your text ready. You press Send there, and GigWorks keeps a record next to the person's emails." },
+          { type: 'h', text: "Send a message" },
+          { type: 'steps', items: [
+            "Open a client and go to the Messages tab. Choose Text or WhatsApp, and type your message.",
+            "Under \"Or send from your own phone,\" open WhatsApp or Messages. Press Send there.",
+            "Come back to GigWorks. When it asks \"Did you send it?\", click \"Yes, log it.\" Click \"Not yet\" if you changed your mind.",
+          ] },
+          { type: 'h', text: "Keep their reply" },
+          { type: 'p', text: "GigWorks cannot see your phone, so replies are added by you. Click \"Log a reply they sent,\" paste what they wrote and click \"Save reply.\" For a contractor, click \"Log msg\" on their row in the event roster." },
+          { type: 'h', text: "Find the chat again" },
+          { type: 'list', items: [
+            "\"Open chat\" under a message opens that person's chat in WhatsApp or Messages. WhatsApp cannot jump to a single message, so it opens the chat.",
+            "\"Copy message\" copies the text, so you can find or reuse it.",
+          ] },
+          { type: 'note', text: "Messages you logged are marked \"from your phone.\" GigWorks only stores what you enter. It does not read your phone, and nothing is sent by GigWorks. The person needs a phone number saved on their record." },
+        ],
+      },
+      {
+        id: "phone-app",
+        title: "Use GigWorks on your phone",
+        summary: "Add it to your home screen and talk to the Assistant while you are on the move.",
+        blocks: [
+          { type: 'steps', items: [
+            "Open GigWorks in your phone's browser and sign in.",
+            "On iPhone, tap Share, then Add to Home Screen. On Android, open the browser menu and choose Install app or Add to Home screen.",
+            "Open GigWorks from the new icon. It opens like an app, without the browser bars.",
+          ] },
+          { type: 'list', items: [
+            "Press and hold the icon to find the Ask shortcut, which opens the Assistant straight away.",
+            "In the Assistant, tap \"Dictate\" to speak your question instead of typing it.",
+            "Use an AI app you already have, such as Claude or ChatGPT, to work with GigWorks by chat. See the article Use GigWorks from Claude, ChatGPT and other AI apps.",
+          ] },
+          { type: 'tip', text: "Gig day: ask what is on your schedule today, and tap a result to open the event." },
+        ],
+      },
+      {
+        id: "connect-gmail",
+        title: "Sign in with Google and send from your Gmail",
+        summary: "Use your Google account to sign in, and send GigWorks email from your own Gmail address.",
+        blocks: [
+          { type: 'list', items: [
+            "Sign in: on the sign-in page, use the Google button. If your Google email matches an existing login, GigWorks links them. Otherwise it creates your account on the plan you chose.",
+            "Send from your Gmail: open Settings → Email Domain and click \"Connect Gmail.\" Email GigWorks sends for you then comes from that address, with no domain setup.",
+          ] },
+          { type: 'note', text: "GigWorks asks Google only for permission to send. Replies still arrive in Inbox through your GigWorks reply address. Click \"Disconnect\" in the same card to stop using Gmail." },
+        ],
+      },
+      {
         id: "connect-ai-app",
         title: "Use GigWorks from Claude, ChatGPT and other AI apps",
         summary: "Connect an AI app once, then check your schedule, add a client or send a document from your phone.",
@@ -726,7 +791,7 @@ export const HELP_CATEGORIES = [
             "It can prepare changes such as a new client, a reminder, a booking or a document to send. Nothing changes until you tell the AI app to go ahead.",
             "Contracts are legal documents. Before one is sent you are asked to review it and confirm you did.",
           ] },
-          { type: 'tip', text: "Add the AI app to your phone too, then you can use it while you are traveling to a gig." },
+          { type: 'tip', text: "Add the AI app to your phone too, then you can use it while you are traveling to a gig. The in-app Assistant works the same way: it asks you before it changes anything, and your permissions apply to both." },
           { type: 'note', text: "Your AI app may need a paid plan to add custom connectors. To stop an app from using GigWorks, click \"Disconnect\" next to it in Settings → User Info." },
         ],
       },
