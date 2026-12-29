@@ -9,6 +9,9 @@ import { useAuth } from '../context/AuthContext';
 import { ASSISTANT_GUIDES } from '../lib/assistantGuides';
 
 const inputClass = 'w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';
+// Dictation uses the browser's built-in speech recognition (on phones, the system's), so it only
+// appears where the browser offers it. The words land in the box for review: nothing is sent until Ask.
+const SpeechRecognitionImpl = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition || null) : null;
 const STARTER_PROMPTS = ['What needs my attention this week?', 'Teach me how to create and send an invoice', 'Show my overdue invoices', 'How do I build a stage plot?', 'Create a set list of 20 wedding reception songs', 'Find a venue online and add it to my venues'];
 
 function formatActivityTime(iso) {
@@ -69,6 +72,8 @@ export default function AssistantModal({ open, onClose, initialView = 'chat', in
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [question, setQuestion] = useState('');
   const [asking, setAsking] = useState(false);
+  const [listening, setListening] = useState(false);
+  const recognitionRef = useRef(null);
   const [streamText, setStreamText] = useState('');
   const [statusText, setStatusText] = useState('');
   const [confirmingIndex, setConfirmingIndex] = useState(null);
@@ -123,6 +128,34 @@ export default function AssistantModal({ open, onClose, initialView = 'chat', in
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [messages, asking, streamText]);
+
+  useEffect(() => {
+    if (!open) recognitionRef.current?.abort?.();
+    return () => recognitionRef.current?.abort?.();
+  }, [open]);
+
+  function toggleListening() {
+    if (!SpeechRecognitionImpl) return;
+    if (listening) { recognitionRef.current?.stop(); return; }
+    const recognition = new SpeechRecognitionImpl();
+    recognition.lang = navigator.language || 'en-US';
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    const base = question.trim() ? `${question.trim()} ` : '';
+    recognition.onresult = (event) => {
+      let heard = '';
+      for (let i = 0; i < event.results.length; i++) heard += event.results[i][0].transcript;
+      setQuestion(`${base}${heard}`.trimStart());
+    };
+    recognition.onerror = (event) => {
+      setListening(false);
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') showToast('Microphone access is blocked. Allow it in your browser settings to dictate.', 'error');
+      else if (event.error !== 'aborted' && event.error !== 'no-speech') showToast('Could not hear that. Please try again.', 'error');
+    };
+    recognition.onend = () => setListening(false);
+    recognitionRef.current = recognition;
+    try { recognition.start(); setListening(true); } catch { setListening(false); }
+  }
 
   async function handleAsk(inputQuestion = question) {
     const trimmed = String(inputQuestion || '').trim();
@@ -462,7 +495,19 @@ export default function AssistantModal({ open, onClose, initialView = 'chat', in
                 data-testid="assistant-input-textarea"
                 className={inputClass}
               />
-              <div className="flex justify-end mt-2">
+              <div className="flex justify-end items-center gap-2 mt-2">
+                {SpeechRecognitionImpl && (
+                  <button
+                    type="button"
+                    onClick={toggleListening}
+                    aria-label={listening ? 'Stop dictation' : 'Dictate your question'}
+                    aria-pressed={listening}
+                    data-testid="assistant-mic-button"
+                    className={`min-h-9 rounded-lg border px-3 py-2 text-sm font-semibold ${listening ? 'border-red-300 bg-red-50 text-red-700' : 'border-slate-300 text-slate-700 hover:bg-slate-50'}`}
+                  >
+                    {listening ? '● Listening… tap to stop' : '🎤 Dictate'}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => handleAsk()}

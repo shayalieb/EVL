@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth, apiFetch } from '../context/AuthContext';
 import { useAgencyGroup } from '../context/AgencyGroupContext';
 import Logo from '../components/ui/Logo';
@@ -227,6 +227,17 @@ export default function AppLayout() {
     setAssistantInitialGuideId(guideId);
     setAssistantOpen(true);
   }
+
+  // The home-screen shortcut "Ask the assistant" opens /home?assistant=1.
+  const [launchParams, setLaunchParams] = useSearchParams();
+  useEffect(() => {
+    if (launchParams.get('assistant') !== '1') return;
+    openAssistant();
+    const next = new URLSearchParams(launchParams);
+    next.delete('assistant');
+    setLaunchParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [launchParams]);
 
   function handleTrainingChanged(saved) {
     setTrainingProgress((previous) => [...previous.filter((item) => item.guideId !== saved.guideId), saved]);
