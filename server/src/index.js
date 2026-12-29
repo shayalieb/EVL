@@ -11,6 +11,7 @@ import { withTouchThrottle } from './lib/touchThrottledStore.js';
 import authRouter from './routes/auth.js';
 import googleAuthRouter from './routes/googleAuth.js';
 import oauthConsentRouter from './mcp/oauthRoutes.js';
+import messageLogRouter from './routes/messageLog.js';
 import { mountMcp } from './mcp/mcpServer.js';
 import gmailRouter from './routes/gmail.js';
 import { startGmailSyncScheduler } from './lib/gmailSync.js';
@@ -251,6 +252,7 @@ app.get('/api/ready', asyncHandler(async (req, res) => {
 }));
 mountMcp(app);
 app.use('/api/oauth', oauthConsentRouter);
+app.use('/api/message-log', messageLogRouter);
 app.use('/api/auth/google', googleAuthRouter);
 app.use('/api/gmail', gmailRouter);
 app.use('/api/auth', authRouter);

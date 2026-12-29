@@ -2452,6 +2452,7 @@ model InboxMessage {
   providerMessageId String?           @unique
   internetMessageId String?
   deliveryStatus    String            @default("queued")
+  loggedManually    Boolean           @default(false) // a text/WhatsApp the person sent or received on their own phone and logged by hand
   readAt            DateTime?
   aiIntent          String? // what an incoming client email is asking for, when AI has read it
   aiSummary         String?

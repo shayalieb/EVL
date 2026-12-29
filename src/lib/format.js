@@ -36,6 +36,27 @@ export function buildWhatsAppClickToChatUrl({ recipientPhone, contractorName, ev
   return `https://wa.me/${internationalPhone}?text=${encodeURIComponent(message)}`;
 }
 
+// Digits for a phone number in international form without the plus (what wa.me and sms: links
+// need), or '' when the number can't be read. Ten digits are taken as US/Canada.
+export function internationalPhoneDigits(phone) {
+  const rawPhone = String(phone || '').trim();
+  const digits = rawPhone.replace(/\D/g, '');
+  if (rawPhone.startsWith('+') && digits.length >= 8 && digits.length <= 15) return digits;
+  if (digits.length === 10) return `1${digits}`;
+  if (digits.length === 11 && digits.startsWith('1')) return digits;
+  return '';
+}
+
+// A link that opens this person's chat in the phone's own WhatsApp or Messages app, optionally
+// with the text already typed. It cannot open a particular message: neither app offers that.
+export function chatLinkFor(channel, phone, text = '') {
+  const digits = internationalPhoneDigits(phone);
+  if (!digits) return '';
+  const message = String(text || '').trim();
+  if (channel === 'whatsapp') return `https://wa.me/${digits}${message ? `?text=${encodeURIComponent(message)}` : ''}`;
+  return `sms:+${digits}${message ? `?&body=${encodeURIComponent(message)}` : ''}`;
+}
+
 export function formatZip(value) {
   return value.replace(/\D/g, '').slice(0, 5);
 }

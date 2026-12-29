@@ -1,3 +1,5 @@
+import PhoneSendBlock from './PhoneSendBlock';
+import { chatLinkFor } from '../lib/format';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
 import RichNoteEditor, { richNoteClass } from './RichNoteEditor';
@@ -51,6 +53,11 @@ export default function ClientMessagesPanel({ client, initialChannel, onChanged 
   const fileInput = useRef(null);
   const endRef = useRef(null);
   const clientId = client.id;
+
+  async function copyMessage(m) {
+    const plain = String(m.body || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+    try { await navigator.clipboard.writeText(plain); showToast('Message copied'); } catch { showToast('Could not copy. Select the text instead.', 'error'); }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -159,7 +166,11 @@ export default function ClientMessagesPanel({ client, initialChannel, onChanged 
               <div className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-sm ${outbound ? 'bg-indigo-600 text-white' : 'bg-white text-slate-800 border border-slate-200'}`}>
                 <div className="break-words" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(m.body, { ALLOWED_TAGS: ['br'] }) }} />
                 <div className={`mt-1 text-[11px] ${outbound ? 'text-indigo-200' : 'text-slate-400'}`}>
-                  {meta.icon} {meta.label} · {when(m.createdAt)}{outbound && m.sentByName ? ` · ${m.sentByName}` : ''}{outbound && STATUS_LABEL[m.deliveryStatus] ? ` · ${STATUS_LABEL[m.deliveryStatus]}` : ''}
+                  {meta.icon} {meta.label} · {when(m.createdAt)}{outbound && m.sentByName ? ` · ${m.sentByName}` : ''}{m.loggedManually ? ' · from your phone' : outbound && STATUS_LABEL[m.deliveryStatus] ? ` · ${STATUS_LABEL[m.deliveryStatus]}` : ''}
+                </div>
+                <div className={`mt-1 flex gap-3 text-[11px] font-semibold ${outbound ? 'text-indigo-100' : 'text-indigo-600'}`}>
+                  {chatLinkFor(m.channel, availability[m.channel]?.phone || client.phone) && <a href={chatLinkFor(m.channel, availability[m.channel]?.phone || client.phone)} target="_blank" rel="noreferrer" data-testid="message-open-chat" className="hover:underline">Open chat</a>}
+                  <button type="button" onClick={() => copyMessage(m)} data-testid="message-copy" className="hover:underline">Copy message</button>
                 </div>
               </div>
             </div>
@@ -189,13 +200,16 @@ export default function ClientMessagesPanel({ client, initialChannel, onChanged 
               </div>
             </>
           )}
-          {status.ready && channel !== 'email' && (
+          {channel !== 'email' && (
             <>
               <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} maxLength={TEXT_LIMIT} placeholder={channel === 'sms' ? `Text ${client.firstName}…` : `WhatsApp ${client.firstName}…`} aria-label="Message" data-testid="client-text-input" className={inputClass} />
-              <div className="flex items-center justify-between text-xs text-slate-400">
-                <span>{channel === 'whatsapp' && status.windowUntil ? `You can reply until ${when(status.windowUntil)}` : `${text.length}/${TEXT_LIMIT}`}</span>
-                <button type="submit" disabled={sending || !ready} data-testid="client-message-send" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-40">{sending ? 'Sending…' : channel === 'sms' ? 'Send text' : 'Send WhatsApp'}</button>
-              </div>
+              {status.ready ? (
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span>{channel === 'whatsapp' && status.windowUntil ? `You can reply until ${when(status.windowUntil)}` : `${text.length}/${TEXT_LIMIT}`}</span>
+                  <button type="submit" disabled={sending || !ready} data-testid="client-message-send" className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-40">{sending ? 'Sending…' : channel === 'sms' ? 'Send text' : 'Send WhatsApp'}</button>
+                </div>
+              ) : <div className="text-right text-xs text-slate-400">{text.length}/{TEXT_LIMIT}</div>}
+              <PhoneSendBlock channel={channel} phone={availability[channel]?.phone || client.phone} text={text} personKey={{ clientId }} personName={client.firstName} onLogged={load} onTextCleared={() => setText('')} />
             </>
           )}
         </form>
