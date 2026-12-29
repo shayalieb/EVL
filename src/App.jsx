@@ -47,6 +47,7 @@ const AdminAccountProfilePage = lazy(() => import('./pages/admin/AdminAccountPro
 const AdminSupportPage = lazy(() => import('./pages/admin/AdminSupportPage'));
 const AdminAdminsPage = lazy(() => import('./pages/admin/AdminAdminsPage'));
 const AdminWaitlistPage = lazy(() => import('./pages/admin/AdminWaitlistPage'));
+const AdminAssistantUsagePage = lazy(() => import('./pages/admin/AdminAssistantUsagePage'));
 const AdminWebsitePage = lazy(() => import('./pages/admin/AdminWebsitePage'));
 const DesignPartnerAgreementPrintPage = lazy(() => import('./pages/admin/DesignPartnerAgreementPrintPage'));
 const CanvasEngineDemoPage = lazy(() => import('./pages/dev/CanvasEngineDemoPage'));
@@ -277,6 +278,7 @@ function AppRoutes() {
         <Route path="accounts" element={<AdminAccountsPage />} />
         <Route path="accounts/:accountId" element={<AdminAccountProfilePage />} />
         <Route path="waitlist" element={<AdminWaitlistPage />} />
+        <Route path="ai-usage" element={<AdminAssistantUsagePage />} />
         <Route path="website" element={<AdminWebsitePage />} />
         <Route path="support" element={<AdminSupportPage />} />
         <Route path="admins" element={<AdminAdminsPage />} />

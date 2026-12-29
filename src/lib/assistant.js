@@ -1,4 +1,4 @@
-import { apiFetch } from '../context/AuthContext';
+import { API_BASE, apiFetch } from '../context/AuthContext';
 
 // Conversation history now lives server-side (see getAssistantMessages/
 // clearAssistantMessages below) — the server loads recent turns itself,
@@ -11,6 +11,71 @@ export async function askAssistant(question) {
     method: 'POST',
     body: JSON.stringify({ question }),
   });
+}
+
+// Same as askAssistant, but the reply arrives as it is written. `handlers` may include
+// onDelta(text), onReset() (discard what was streamed so far: the assistant is using a
+// tool), and onStatus(text). Resolves with the same { answer, pendingAction, link, meta }
+// as askAssistant. If streaming cannot start (a proxy that buffers, an old server), it
+// falls back to the plain request so the question is never lost.
+export async function askAssistantStream(question, handlers = {}) {
+  let res;
+  try {
+    res = await fetch(`${API_BASE}/assistant/ask-stream`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      body: JSON.stringify({ question }),
+    });
+  } catch {
+    return askAssistant(question);
+  }
+  const type = res.headers.get('content-type') || '';
+  if (!res.ok || !type.includes('text/event-stream') || !res.body) {
+    // Errors (limits, permissions) come back as ordinary JSON; the plain path reports them.
+    if (res.ok || res.status === 404) return askAssistant(question);
+    let body = null;
+    try { body = await res.json(); } catch { /* empty */ }
+    const err = new Error(body?.error || 'Something went wrong. Please try again.');
+    err.status = res.status;
+    throw err;
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let result = null;
+  let failure = null;
+  const handle = (block) => {
+    let event = 'message';
+    let data = '';
+    for (const line of block.split('\n')) {
+      if (line.startsWith('event:')) event = line.slice(6).trim();
+      else if (line.startsWith('data:')) data += line.slice(5).trim();
+    }
+    if (!data) return;
+    let payload;
+    try { payload = JSON.parse(data); } catch { return; }
+    if (event === 'delta') handlers.onDelta?.(payload.text || '');
+    else if (event === 'reset') handlers.onReset?.();
+    else if (event === 'status') handlers.onStatus?.(payload.text || '');
+    else if (event === 'done') result = payload;
+    else if (event === 'error') failure = payload.error || 'The assistant is unavailable right now.';
+  };
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let index;
+    while ((index = buffer.indexOf('\n\n')) !== -1) {
+      handle(buffer.slice(0, index));
+      buffer = buffer.slice(index + 2);
+    }
+  }
+  if (buffer.trim()) handle(buffer);
+  if (failure) throw new Error(failure);
+  if (!result) throw new Error('The connection dropped before the answer finished. Please try again.');
+  return result;
 }
 
 // The executable proposal stays server-side. The client returns only its

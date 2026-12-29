@@ -82,6 +82,7 @@ model Account {
   reminders                 Reminder[]
   assistantActions          AssistantAction[]
   assistantMessages         AssistantMessage[]
+  assistantUsage            AssistantUsage[]
   assistantProposals        AssistantProposal[]
   assistantTrainingProgress AssistantTrainingProgress[]
   emailDomain               EmailDomain?
@@ -1270,6 +1271,31 @@ model AssistantMessage {
   createdAt DateTime @default(now())
 
   @@index([accountId, userId, createdAt])
+}
+
+// One row per assistant question: what it cost to answer. Powers the usage and
+// cost report in Admin; holds no question or answer text.
+model AssistantUsage {
+  id        String  @id @default(cuid())
+  accountId String
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  userId    String
+
+  inputTokens      Int     @default(0)
+  outputTokens     Int     @default(0)
+  cacheReadTokens  Int     @default(0)
+  cacheWriteTokens Int     @default(0)
+  requests         Int     @default(0)
+  toolCalls        Int     @default(0)
+  durationMs       Int     @default(0)
+  streamed         Boolean @default(false)
+  failed           Boolean @default(false)
+  costUsd          Float   @default(0)
+
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([accountId, createdAt])
 }
 
 model AssistantTrainingProgress {

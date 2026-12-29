@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Modal from './ui/Modal';
 import AssistantActionCard from './AssistantActionCard';
-import { askAssistant, confirmAssistantAction, listAssistantActivity, getAssistantMessages, clearAssistantMessages, getAssistantTrainingProgress, saveAssistantTrainingProgress } from '../lib/assistant';
+import { askAssistantStream, confirmAssistantAction, listAssistantActivity, getAssistantMessages, clearAssistantMessages, getAssistantTrainingProgress, saveAssistantTrainingProgress } from '../lib/assistant';
 import { relatedRecordPath } from '../lib/reminders';
 import { useToast } from './ui/Toast';
 import { useAuth } from '../context/AuthContext';
@@ -69,6 +69,8 @@ export default function AssistantModal({ open, onClose, initialView = 'chat', in
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [question, setQuestion] = useState('');
   const [asking, setAsking] = useState(false);
+  const [streamText, setStreamText] = useState('');
+  const [statusText, setStatusText] = useState('');
   const [confirmingIndex, setConfirmingIndex] = useState(null);
   const [clearing, setClearing] = useState(false);
   const [activity, setActivity] = useState([]);
@@ -120,7 +122,7 @@ export default function AssistantModal({ open, onClose, initialView = 'chat', in
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [messages, asking]);
+  }, [messages, asking, streamText]);
 
   async function handleAsk(inputQuestion = question) {
     const trimmed = String(inputQuestion || '').trim();
@@ -128,15 +130,23 @@ export default function AssistantModal({ open, onClose, initialView = 'chat', in
     setMessages((prev) => [...prev, { role: 'user', content: trimmed }]);
     setQuestion('');
     setAsking(true);
+    setStreamText('');
+    setStatusText('');
     try {
-      const { answer, pendingAction, link } = await askAssistant(trimmed);
-      setMessages((prev) => [...prev, { role: 'assistant', content: answer, pendingAction, link }]);
+      const { answer, pendingAction, link, meta } = await askAssistantStream(trimmed, {
+        onDelta: (text) => { setStatusText(''); setStreamText((prev) => prev + text); },
+        onReset: () => setStreamText(''),
+        onStatus: (text) => setStatusText(text),
+      });
+      setMessages((prev) => [...prev, { role: 'assistant', content: answer, pendingAction, link, sources: meta?.sources || null, suggestions: meta?.suggestions || [] }]);
     } catch (err) {
       showToast(err.message || 'The assistant is unavailable right now.', 'error');
       setMessages((prev) => prev.slice(0, -1));
       setQuestion(trimmed);
     } finally {
       setAsking(false);
+      setStreamText('');
+      setStatusText('');
     }
   }
 
@@ -381,6 +391,21 @@ export default function AssistantModal({ open, onClose, initialView = 'chat', in
                         <AssistantMessageContent content={m.content} />
                       </div>
                     )}
+                    {m.sources && (m.sources.checked?.length > 0 || m.sources.records?.length > 0) && (
+                      <div data-testid="assistant-sources" className="flex max-w-[85%] flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                        {m.sources.checked?.length > 0 && <span>Checked {m.sources.checked.join(', ')}.</span>}
+                        {m.sources.records?.map((record) => (
+                          <button key={`${record.type}:${record.id}`} type="button" onClick={() => goTo(record.type, record.id)} data-testid="assistant-source-link" className="rounded-full border border-slate-200 bg-white px-2 py-0.5 font-semibold text-indigo-600 hover:border-indigo-300 hover:bg-indigo-50">{record.label}</button>
+                        ))}
+                      </div>
+                    )}
+                    {m.suggestions?.length > 0 && i === messages.length - 1 && !asking && !m.pendingAction && (
+                      <div data-testid="assistant-suggestions" className="flex max-w-[95%] flex-wrap gap-2">
+                        {m.suggestions.map((suggestion) => (
+                          <button key={suggestion} type="button" onClick={() => handleAsk(suggestion)} className="rounded-full border border-indigo-100 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100">{suggestion}</button>
+                        ))}
+                      </div>
+                    )}
                     {m.link && (
                       <button
                         type="button"
@@ -415,8 +440,13 @@ export default function AssistantModal({ open, onClose, initialView = 'chat', in
                   </div>
                 ))}
                 {asking && (
-                  <div className="flex justify-start">
-                    <div className="rounded-2xl px-4 py-2.5 text-sm bg-slate-100 text-slate-400">Thinking…</div>
+                  <div className="flex flex-col items-start gap-1" data-testid="assistant-streaming">
+                    {streamText ? (
+                      <div className="max-w-[85%] rounded-2xl bg-slate-100 px-4 py-2.5 text-sm text-slate-800 break-words"><AssistantMessageContent content={streamText} /></div>
+                    ) : (
+                      <div className="rounded-2xl px-4 py-2.5 text-sm bg-slate-100 text-slate-400" data-testid="assistant-status">{statusText || 'Thinking…'}</div>
+                    )}
+                    {streamText && statusText && <div className="text-xs text-slate-400">{statusText}</div>}
                   </div>
                 )}
               </div>

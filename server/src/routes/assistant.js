@@ -9,6 +9,7 @@ import { sendContractorEmail } from './emailThreads.js';
 import { sendContractAction, sendProposalAction } from '../lib/assistantSend.js';
 import { applyResourceAction, resourcePermission, RESOURCE_ACTION_TYPES } from '../lib/assistantResources.js';
 import { activeVerticals } from '../lib/verticals.js';
+import { estimateCostUsd } from '../lib/assistantInsights.js';
 import { convertBookingToEventAction, recordInvoicePaymentAction, sendInvoiceAction, voidInvoiceAction } from '../lib/assistantDocuments.js';
 import { assistantEmailBodyHtml, assistantEmailPermissions, buildAssistantEmailDraft, isAssistantEmailAction, sendAssistantPricingEmail } from '../lib/assistantEmail.js';
 import {
@@ -102,10 +103,10 @@ function publicProposal({ fields, ...proposal }) {
   return proposal;
 }
 
-router.post('/ask', assistantLimiter, asyncHandler(async (req, res) => {
-  const { question } = req.body || {};
-  const trimmedQuestion = question?.trim();
-  if (!trimmedQuestion) return res.status(400).json({ error: 'A question is required.' });
+// Shared by the plain and streaming endpoints. Throws on a failed request; the caller
+// decides how to report it.
+async function runAsk(req, trimmedQuestion, onEvent = null) {
+  const startedAt = Date.now();
 
   // History now lives server-side (AssistantMessage), not sent by the
   // client — one source of truth, and it's what makes a reloaded chat able
@@ -118,46 +119,116 @@ router.post('/ask', assistantLimiter, asyncHandler(async (req, res) => {
   });
   const history = recent.reverse();
 
+  let result;
   try {
-    let result;
-    try {
-      result = await answerAssistantQuestion(req.membership.accountId, trimmedQuestion, history, effectivePermissions(req.membership), { userId: req.session.userId, verticals: activeVerticals(req.membership.account) });
-    } catch (error) {
-      result = fallbackTrainingAnswer(trimmedQuestion);
-      if (!result) throw error;
+    result = await answerAssistantQuestion(req.membership.accountId, trimmedQuestion, history, effectivePermissions(req.membership), { userId: req.session.userId, verticals: activeVerticals(req.membership.account), onEvent });
+  } catch (error) {
+    result = fallbackTrainingAnswer(trimmedQuestion);
+    if (!result) {
+      recordAssistantUsage(req, { failed: true, durationMs: Date.now() - startedAt, streamed: Boolean(onEvent) });
+      throw error;
     }
-    if (result.pendingAction) {
-      const action = result.pendingAction;
-      const proposal = await prisma.assistantProposal.create({ data: { accountId: req.membership.accountId, userId: req.session.userId, type: action.type, description: action.description, fields: action.fields, candidates: action.candidates || [], expiresAt: new Date(Date.now() + PROPOSAL_TTL_MS) } });
-      result.pendingAction = publicProposal({ id: proposal.id, type: proposal.type, description: proposal.description, candidates: proposal.candidates, expiresAt: proposal.expiresAt, fields: proposal.fields });
-      result.answer = isAssistantEmailAction(proposal.type)
-        ? 'Review the recipients and message below before sending.'
-        : 'Review the details below, then click Confirm. This record is not saved in Gigworks yet.';
-      // Something may already have been saved before this question, such as a new set list before its links.
-      if (result.saved?.length) result.answer = `Saved: ${result.saved.join(', ')}. Review the details below, then click Confirm to apply them as well.`;
-    }
-    delete result.saved;
-    // A proposed action can come back with no accompanying text (e.g. the
-    // model went straight to propose_update_booking) — pendingAction/link
-    // themselves are never persisted (a stale re-confirmable card for a
-    // days-old proposal would be actively wrong to show), but falling back
-    // to its description at least avoids a reloaded chat showing the
-    // user's question with no reply at all.
-    const persistedAnswer = result.answer || (result.pendingAction ? `Proposed: ${result.pendingAction.description}` : null) || (result.link ? `Linked to: ${result.link.label}` : null);
-    // Best-effort, same reasoning as the activity log below — persisting
-    // history should never block the answer the user is already waiting on.
-    Promise.all([
-      prisma.assistantMessage.create({ data: { accountId: req.membership.accountId, userId: req.session.userId, role: 'user', content: trimmedQuestion } }),
-      persistedAnswer && prisma.assistantMessage.create({ data: { accountId: req.membership.accountId, userId: req.session.userId, role: 'assistant', content: persistedAnswer } }),
-    ]).then(() => {
-      const cutoff = new Date(Date.now() - HISTORY_RETENTION_DAYS * 24 * 60 * 60 * 1000);
-      return prisma.assistantMessage.deleteMany({ where: { accountId: req.membership.accountId, userId: req.session.userId, createdAt: { lt: cutoff } } });
-    }).then(() => prisma.assistantProposal.deleteMany({ where: { expiresAt: { lt: new Date(Date.now() - 24 * 60 * 60 * 1000) } } })).catch((err) => console.error('Failed to persist assistant chat history:', err));
-    res.json(result);
+  }
+  // The built-in training answer makes no model call, so there is no cost to record.
+  if (!result.fallback) recordAssistantUsage(req, { meta: result.meta, durationMs: Date.now() - startedAt, streamed: Boolean(onEvent) });
+  if (result.pendingAction) {
+    const action = result.pendingAction;
+    const proposal = await prisma.assistantProposal.create({ data: { accountId: req.membership.accountId, userId: req.session.userId, type: action.type, description: action.description, fields: action.fields, candidates: action.candidates || [], expiresAt: new Date(Date.now() + PROPOSAL_TTL_MS) } });
+    result.pendingAction = publicProposal({ id: proposal.id, type: proposal.type, description: proposal.description, candidates: proposal.candidates, expiresAt: proposal.expiresAt, fields: proposal.fields });
+    result.answer = isAssistantEmailAction(proposal.type)
+      ? 'Review the recipients and message below before sending.'
+      : 'Review the details below, then click Confirm. This record is not saved in Gigworks yet.';
+    // Something may already have been saved before this question, such as a new set list before its links.
+    if (result.saved?.length) result.answer = `Saved: ${result.saved.join(', ')}. Review the details below, then click Confirm to apply them as well.`;
+  }
+  delete result.saved;
+  // A proposed action can come back with no accompanying text (e.g. the
+  // model went straight to propose_update_booking) — pendingAction/link
+  // themselves are never persisted (a stale re-confirmable card for a
+  // days-old proposal would be actively wrong to show), but falling back
+  // to its description at least avoids a reloaded chat showing the
+  // user's question with no reply at all.
+  const persistedAnswer = result.answer || (result.pendingAction ? `Proposed: ${result.pendingAction.description}` : null) || (result.link ? `Linked to: ${result.link.label}` : null);
+  // Best-effort, same reasoning as the activity log below — persisting
+  // history should never block the answer the user is already waiting on.
+  Promise.all([
+    prisma.assistantMessage.create({ data: { accountId: req.membership.accountId, userId: req.session.userId, role: 'user', content: trimmedQuestion } }),
+    persistedAnswer && prisma.assistantMessage.create({ data: { accountId: req.membership.accountId, userId: req.session.userId, role: 'assistant', content: persistedAnswer } }),
+  ]).then(() => {
+    const cutoff = new Date(Date.now() - HISTORY_RETENTION_DAYS * 24 * 60 * 60 * 1000);
+    return prisma.assistantMessage.deleteMany({ where: { accountId: req.membership.accountId, userId: req.session.userId, createdAt: { lt: cutoff } } });
+  }).then(() => prisma.assistantProposal.deleteMany({ where: { expiresAt: { lt: new Date(Date.now() - 24 * 60 * 60 * 1000) } } })).catch((err) => console.error('Failed to persist assistant chat history:', err));
+  return result;
+}
+
+// Best-effort, like the chat history: a failed write must never block an answer.
+function recordAssistantUsage(req, { meta = null, failed = false, durationMs = 0, streamed = false }) {
+  const usage = meta?.usage || {};
+  prisma.assistantUsage.create({
+    data: {
+      accountId: req.membership.accountId,
+      userId: req.session.userId,
+      inputTokens: usage.inputTokens || 0,
+      outputTokens: usage.outputTokens || 0,
+      cacheReadTokens: usage.cacheReadTokens || 0,
+      cacheWriteTokens: usage.cacheWriteTokens || 0,
+      requests: usage.requests || 0,
+      toolCalls: meta?.toolNames?.length || 0,
+      durationMs: Math.min(Math.round(durationMs), 2_000_000_000),
+      streamed,
+      failed,
+      costUsd: meta?.usage ? estimateCostUsd(usage) : 0,
+    },
+  }).catch((err) => console.error('Failed to record assistant usage:', err));
+}
+
+router.post('/ask', assistantLimiter, asyncHandler(async (req, res) => {
+  const trimmedQuestion = req.body?.question?.trim();
+  if (!trimmedQuestion) return res.status(400).json({ error: 'A question is required.' });
+  try {
+    res.json(await runAsk(req, trimmedQuestion));
   } catch (err) {
     console.error('GigWorks Assistant /ask failed:', err);
     res.status(502).json({ error: err.message || 'The assistant is unavailable right now.' });
   }
+}));
+
+// Same answer, delivered as server-sent events so the reply appears as it is written:
+//   event: delta   { text }      a piece of the reply
+//   event: reset   {}            discard streamed text (the assistant is using a tool)
+//   event: status  { text }      what it is checking
+//   event: done    { ...result } the final answer, exactly what /ask returns
+//   event: error   { error }
+router.post('/ask-stream', assistantLimiter, asyncHandler(async (req, res) => {
+  const trimmedQuestion = req.body?.question?.trim();
+  if (!trimmedQuestion) return res.status(400).json({ error: 'A question is required.' });
+  res.status(200).set({
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  res.flushHeaders?.();
+  let open = true;
+  res.on('close', () => { open = false; });
+  // The compression middleware holds small writes back unless they are flushed.
+  const send = (event, data) => {
+    if (!open) return;
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    res.flush?.();
+  };
+  try {
+    const result = await runAsk(req, trimmedQuestion, (event) => {
+      if (event.type === 'delta') send('delta', { text: event.text });
+      else if (event.type === 'reset') send('reset', {});
+      else if (event.type === 'status') send('status', { text: event.text });
+    });
+    send('done', result);
+  } catch (err) {
+    console.error('GigWorks Assistant /ask-stream failed:', err);
+    send('error', { error: err.message || 'The assistant is unavailable right now.' });
+  }
+  res.end();
 }));
 
 // Last 7 days only — older messages are opportunistically purged above

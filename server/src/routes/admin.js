@@ -662,6 +662,41 @@ router.delete('/accounts/:id', asyncHandler(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// Assistant cost and usage over the last N days (default 30): what the AI chat costs,
+// how much the prompt cache saves, and which accounts use it most. Estimated from token
+// counts at list prices; the provider invoice is the source of truth.
+router.get('/assistant-usage', requireAdminPermission('manageAccounts'), asyncHandler(async (req, res) => {
+  const days = Math.min(365, Math.max(1, Number.parseInt(req.query.days, 10) || 30));
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const where = { createdAt: { gte: since } };
+  const [totals, failed, byAccount, slowest] = await Promise.all([
+    prisma.assistantUsage.aggregate({ where, _count: true, _sum: { inputTokens: true, outputTokens: true, cacheReadTokens: true, cacheWriteTokens: true, requests: true, toolCalls: true, costUsd: true, durationMs: true }, _max: { costUsd: true, durationMs: true } }),
+    prisma.assistantUsage.count({ where: { ...where, failed: true } }),
+    prisma.assistantUsage.groupBy({ by: ['accountId'], where, _count: true, _sum: { costUsd: true, inputTokens: true, outputTokens: true }, orderBy: { _sum: { costUsd: 'desc' } }, take: 10 }),
+    prisma.assistantUsage.findMany({ where, orderBy: { costUsd: 'desc' }, take: 5, select: { accountId: true, costUsd: true, requests: true, toolCalls: true, inputTokens: true, outputTokens: true, durationMs: true, createdAt: true } }),
+  ]);
+  const accounts = await prisma.account.findMany({ where: { id: { in: [...new Set([...byAccount, ...slowest].map((row) => row.accountId))] } }, select: { id: true, name: true } });
+  const nameById = new Map(accounts.map((account) => [account.id, account.name]));
+  const sum = totals._sum;
+  const asks = totals._count;
+  const cachedShare = (sum.inputTokens || 0) + (sum.cacheReadTokens || 0) + (sum.cacheWriteTokens || 0);
+  res.json({
+    days,
+    asks,
+    failed,
+    estimatedCostUsd: sum.costUsd || 0,
+    averageCostPerAskUsd: asks ? (sum.costUsd || 0) / asks : 0,
+    mostExpensiveAskUsd: totals._max.costUsd || 0,
+    averageModelRequestsPerAsk: asks ? (sum.requests || 0) / asks : 0,
+    averageToolCallsPerAsk: asks ? (sum.toolCalls || 0) / asks : 0,
+    averageSeconds: asks ? (sum.durationMs || 0) / asks / 1000 : 0,
+    tokens: { input: sum.inputTokens || 0, output: sum.outputTokens || 0, cacheRead: sum.cacheReadTokens || 0, cacheWrite: sum.cacheWriteTokens || 0 },
+    cacheReadShare: cachedShare ? (sum.cacheReadTokens || 0) / cachedShare : 0,
+    topAccounts: byAccount.map((row) => ({ accountId: row.accountId, name: nameById.get(row.accountId) || null, asks: row._count, estimatedCostUsd: row._sum.costUsd || 0 })),
+    mostExpensiveAsks: slowest.map((row) => ({ ...row, accountName: nameById.get(row.accountId) || null })),
+  });
+}));
+
 router.get('/website/config', asyncHandler(async (req, res) => {
   res.json({ config: await getWebsiteAdminConfig() });
 }));

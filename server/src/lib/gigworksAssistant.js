@@ -7,6 +7,7 @@ import { assistantResourceTools, assistantResourceProposalNames, assistantResour
 import { randomUUID } from 'node:crypto';
 import { prisma } from './prisma.js';
 import { getAnthropicClient } from './anthropic.js';
+import { addUsage, buildSources, emptyUsage, followUpSuggestions, recordSourcesFromResult, statusForTool } from './assistantInsights.js';
 import { invoiceTotal } from '../routes/invoices.js';
 import { createWithPreservedId } from './idPreservingCreate.js';
 // A synced copy, not the real src/lib/helpArticles.js — a plain relative
@@ -854,7 +855,28 @@ function systemPrompt() {
 
 const savedNote = (saved) => (saved.length ? `\n\nSaved: ${saved.map((item) => item.name).join(', ')}.` : '');
 
-export async function answerAssistantQuestion(accountId, question, history = [], permissions = {}, { userId, verticals, anthropic = getAnthropicClient() } = {}) {
+// Answers one question. Besides { answer, pendingAction, link }, the result carries
+// `meta` (not stored in the chat): which data the answer drew on, suggested
+// follow-ups, and token usage. Pass `onEvent` to stream: it receives
+// { type: 'delta', text } while the reply is written, { type: 'reset' } when that
+// text is superseded by a tool call, and { type: 'status', text } as tools run.
+export async function answerAssistantQuestion(accountId, question, history = [], permissions = {}, { userId, verticals, anthropic = getAnthropicClient(), onEvent = null } = {}) {
+  const tracker = { usage: emptyUsage(), toolNames: [], records: [], startedAt: Date.now() };
+  const result = await assistantLoop(accountId, question, history, permissions, { userId, verticals, anthropic, onEvent, tracker });
+  const sources = buildSources(tracker.toolNames, tracker.records);
+  return {
+    ...result,
+    meta: {
+      usage: tracker.usage,
+      durationMs: Date.now() - tracker.startedAt,
+      toolNames: tracker.toolNames,
+      sources: sources.checked.length || sources.records.length ? sources : null,
+      suggestions: result.pendingAction ? [] : followUpSuggestions(tracker.toolNames, { askedQuestion: question }),
+    },
+  };
+}
+
+async function assistantLoop(accountId, question, history, permissions, { userId, verticals, anthropic, onEvent, tracker }) {
   const context = { accountId, userId, permissions, verticals, foundUrls: new Set() };
   const messages = [
     ...history.filter((m) => m?.role && m?.content).map((m) => ({ role: m.role, content: m.content })),
@@ -867,13 +889,21 @@ export async function answerAssistantQuestion(accountId, question, history = [],
   const saved = [];
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
     const useTools = round < MAX_TOOL_ROUNDS;
-    const request = () => anthropic.messages.create({
-      model: MODEL,
-      max_tokens: 8000,
-      system: systemPrompt(),
-      ...(useTools ? { tools: [...allowedTools, ...webSearch] } : {}),
-      messages,
-    });
+    // The system prompt and tool list are identical from one question to the next, so
+    // mark them cacheable: repeat questions read them at a fraction of the input price.
+    const request = () => {
+      const params = {
+        model: MODEL,
+        max_tokens: 8000,
+        system: [{ type: 'text', text: systemPrompt(), cache_control: { type: 'ephemeral' } }],
+        ...(useTools ? { tools: [...allowedTools, ...webSearch] } : {}),
+        messages,
+      };
+      if (!onEvent || typeof anthropic.messages.stream !== 'function') return anthropic.messages.create(params);
+      const stream = anthropic.messages.stream(params);
+      stream.on('text', (delta) => onEvent({ type: 'delta', text: delta }));
+      return stream.finalMessage();
+    };
     let response;
     try {
       response = await request();
@@ -883,7 +913,9 @@ export async function answerAssistantQuestion(accountId, question, history = [],
       webSearch = [];
       response = await request();
     }
+    addUsage(tracker.usage, response.usage);
     for (const block of response.content) {
+      if (block.type === 'server_tool_use' && block.name === 'web_search') tracker.toolNames.push('web_search');
       if (block.type === 'web_search_tool_result' && Array.isArray(block.content)) for (const result of block.content) context.foundUrls.add(result.url);
     }
     // A long search pauses the turn; sending it back lets it finish.
@@ -937,8 +969,10 @@ export async function answerAssistantQuestion(accountId, question, history = [],
     messages.push({ role: 'assistant', content: response.content });
     // One at a time: two saves at once could both pass the duplicate check.
     const toolResults = [];
+    onEvent?.({ type: 'reset' });
     for (const block of toolUses) {
       let result;
+      onEvent?.({ type: 'status', text: statusForTool(block.name) });
       try {
         if (TERMINAL_TOOLS.has(block.name)) result = { error: 'Not done yet. Ask for this in your next step, after the save.' };
         else if (assistantAutoWriteNames.has(block.name)) {
@@ -952,6 +986,10 @@ export async function answerAssistantQuestion(accountId, question, history = [],
       } catch (error) {
         if (error.name !== 'AssistantDocumentError') throw error;
         result = { error: error.message };
+      }
+      if (!result?.error) {
+        tracker.toolNames.push(block.name);
+        tracker.records.push(...recordSourcesFromResult(block.name, result));
       }
       toolResults.push({ type: 'tool_result', tool_use_id: block.id, content: JSON.stringify(result) });
     }
