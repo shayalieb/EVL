@@ -150,6 +150,7 @@ export const HELP_CATEGORIES = [
             "Suggested follow-up questions appear under the latest answer. Click one to ask it.",
             "On a phone, tap \"Dictate\" and speak your question. Your words land in the box for you to read; nothing is sent until you press Send.",
           ] },
+          { type: 'image', src: '/help/assistant-answer.png', alt: "An Assistant answer with a Checked line naming what it looked at, two suggested follow-up questions, and a Dictate button beside Ask" },
           { type: 'tip', text: "Add GigWorks to your phone's home screen and press and hold its icon to find an Ask shortcut that opens the Assistant directly. See the article Use GigWorks on your phone." },
           { type: 'note', text: "Read anything the Assistant drafts before you save or send it." },
         ],
@@ -737,6 +738,7 @@ export const HELP_CATEGORIES = [
             "Under \"Or send from your own phone,\" open WhatsApp or Messages. Press Send there.",
             "Come back to GigWorks. When it asks \"Did you send it?\", click \"Yes, log it.\" Click \"Not yet\" if you changed your mind.",
           ] },
+          { type: 'image', src: '/help/phone-messages.png', alt: "A client's Messages tab with logged WhatsApp messages marked from your phone, Open chat and Copy message links, and the Did you send it question under the message box" },
           { type: 'h', text: "Keep their reply" },
           { type: 'p', text: "GigWorks cannot see your phone, so replies are added by you. Click \"Log a reply they sent,\" paste what they wrote and click \"Save reply.\" For a contractor, click \"Log msg\" on their row in the event roster." },
           { type: 'h', text: "Find the chat again" },
@@ -789,6 +791,7 @@ export const HELP_CATEGORIES = [
             "Your AI app sends you to GigWorks. Sign in if asked, check the app name, and click \"Allow.\"",
             "Ask your AI app a question about your gigs.",
           ] },
+          { type: 'image', src: '/help/connect-ai-app.png', alt: "Settings, User Info, the card with the address to copy and the three steps for adding GigWorks to an AI app" },
           { type: 'h', text: "What it can and cannot do" },
           { type: 'list', items: [
             "It can look up your schedule, bookings, clients, invoices and more, using only what you are allowed to see in GigWorks.",
