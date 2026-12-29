@@ -17,6 +17,7 @@ import MessagingTab from './settings/MessagingTab';
 import IntegrationsTab from './settings/IntegrationsTab';
 import { resizeImageToDataUrl } from '../lib/resizeImage';
 import { formatPhoneNumber } from '../lib/format';
+import ConnectedAppsCard from './settings/ConnectedAppsCard';
 import { BUCKETS, statusBucket } from '../lib/inquiryStatusBucket';
 import { DOCUMENT_LAYOUTS, TEXT_SCALE_STEPS, DEFAULT_LAYOUT_ID, DEFAULT_TEXT_SCALE } from '../lib/documentLayouts';
 
@@ -207,6 +208,7 @@ function UserInfoTab() {
           Update Password
         </button>
       </form>
+      <ConnectedAppsCard />
     </div>
   );
 }

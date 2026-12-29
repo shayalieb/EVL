@@ -72,6 +72,7 @@ const ReviewSubmissionPage = lazy(() => import('./pages/ReviewSubmissionPage'));
 const PublicStagePlotPage = lazy(() => import('./pages/PublicStagePlotPage'));
 const PublicRunOfShowPage = lazy(() => import('./pages/PublicRunOfShowPage'));
 const ImportDataPage = lazy(() => import('./pages/ImportDataPage'));
+const ConnectAuthorizePage = lazy(() => import('./pages/ConnectAuthorizePage'));
 const SeoLandingPage = lazy(() => import('./pages/SeoLandingPage'));
 
 // The marketing site lives at the exact root path, which otherwise sits
@@ -108,10 +109,17 @@ function ProtectedArea() {
   );
 }
 
+// After signing in, return to where the person was headed, but only to the connect screen: a
+// `next` taken from the address must never send anyone somewhere else.
+function safeNextPath(value) {
+  return typeof value === 'string' && /^\/connect\/authorize\?request=[A-Za-z0-9-]+$/.test(value) ? value : null;
+}
+
 function AuthGate({ children }) {
   const { currentUser, authLoading } = useAuth();
+  const location = useLocation();
   if (authLoading) return null;
-  if (currentUser) return <Navigate to="/home" replace />;
+  if (currentUser) return <Navigate to={safeNextPath(new URLSearchParams(location.search).get('next')) || '/home'} replace />;
   return children;
 }
 
@@ -211,6 +219,7 @@ function AppRoutes() {
       <Route path="/terms" element={<TermsOfServicePage />} />
       <Route path="/privacy" element={<PrivacyPolicyPage />} />
       <Route path="/cookies" element={<CookiePolicyPage />} />
+      <Route path="/connect/authorize" element={<ConnectAuthorizePage />} />
       <Route path="/band-management-software" element={<SeoLandingPage />} />
       <Route path="/entertainment-agency-software" element={<SeoLandingPage />} />
       <Route path="/dj-booking-software" element={<SeoLandingPage />} />

@@ -55,7 +55,7 @@ function requireBookingsPermission(req, res) {
 // still exceed this before it exceeds 7 days).
 const HISTORY_CONTEXT_TURNS = 20;
 const HISTORY_RETENTION_DAYS = 7;
-const PROPOSAL_TTL_MS = 30 * 60 * 1000;
+export const PROPOSAL_TTL_MS = 30 * 60 * 1000;
 const TRAINING_GUIDE_STEP_COUNTS = new Map([['setup-business', 4], ['migrate-data', 5], ['first-booking', 4], ['staff-event', 4], ['invoice-payment', 4], ['pay-contractors', 3], ['day-of', 3]]);
 
 export function fallbackTrainingAnswer(question) {
@@ -93,7 +93,7 @@ export function fallbackTrainingAnswer(question) {
 const LEGAL_ACK_TYPES = new Set(['send_contract']);
 const LEGAL_ACK_MESSAGE = 'Please confirm you have reviewed this legal document before sending it.';
 
-function publicProposal({ fields, ...proposal }) {
+export function publicProposal({ fields, ...proposal }) {
   // Checked before the email branch so the flag survives if a legal document ever becomes an email action.
   const legal = LEGAL_ACK_TYPES.has(proposal.type)
     ? { requiresLegalAcknowledgement: true, bookingId: fields?.bookingId || null }
@@ -326,44 +326,52 @@ for (const type of RESOURCE_ACTION_TYPES) {
   ACTION_HANDLERS[type] = { handler: (req, fields, db) => applyResourceAction(req.membership.accountId, type, fields, db), permissionFrom: resourcePermission, targetType: null };
 }
 
+// Applies a saved proposal. Shared by the in-app confirm button and the MCP confirm tool, so
+// both go through the same expiry, one-use, permission and legal-acknowledgement checks.
+// `req` only needs { membership, session: { userId } }.
+export async function confirmAssistantProposal(req, { proposalId, clientChoice = null, acknowledged = false, source = 'the app' }) {
+  const completed = await prisma.$transaction(async (tx) => {
+    const proposal = await tx.assistantProposal.findFirst({ where: { id: proposalId, accountId: req.membership.accountId, userId: req.session.userId, usedAt: null, expiresAt: { gt: new Date() } } });
+    if (!proposal) throw new Error('This Assistant proposal expired or was already used. Ask the Assistant to prepare it again.');
+    const action = ACTION_HANDLERS[proposal.type];
+    if (!action) throw new Error('Unknown action type.');
+    const permissions = effectivePermissions(req.membership);
+    const needed = action.permissionFrom ? action.permissionFrom(proposal.fields) || 'manageSettings' : action.requirePermission;
+    if (action.requireContribute && !canContribute(req.membership)) throw Object.assign(new Error('Not authorized.'), { status: 403 });
+    if (needed && ![needed].flat().every((permission) => permissions[permission])) throw Object.assign(new Error('Not authorized.'), { status: 403 });
+    if (LEGAL_ACK_TYPES.has(proposal.type) && acknowledged !== true) throw Object.assign(new Error(LEGAL_ACK_MESSAGE), { status: 400 });
+    const fields = { ...proposal.fields };
+    if (proposal.type === 'add_client' && clientChoice && clientChoice !== 'new') {
+      const allowedIds = Array.isArray(proposal.candidates) ? proposal.candidates.map((candidate) => candidate.id) : [];
+      if (!allowedIds.includes(clientChoice)) throw new Error('Choose one of the clients shown in this proposal.');
+      fields.useExistingClientId = clientChoice;
+    }
+    const claimed = await tx.assistantProposal.updateMany({ where: { id: proposal.id, usedAt: null }, data: { usedAt: new Date() } });
+    if (claimed.count !== 1) throw new Error('This Assistant proposal was already used.');
+    const result = await action.handler(req, fields, tx);
+    if (action.targetType && result?.id) {
+      const model = action.targetType === 'booking' ? tx.booking : action.targetType === 'event' ? tx.event : null;
+      if (model) {
+        const persisted = await model.findFirst({ where: { id: result.id, accountId: req.membership.accountId }, select: { id: true } });
+        if (!persisted) throw new Error(`The ${action.targetType} could not be verified after saving. Please try again.`);
+      }
+    }
+    await tx.assistantAction.create({ data: { accountId: req.membership.accountId, userId: req.session.userId, type: proposal.type, description: `${LEGAL_ACK_TYPES.has(proposal.type) ? `${proposal.description} (acknowledged by the user in ${source})` : proposal.description}${source === 'the app' ? '' : ` [via ${source}]`}`, targetType: action.targetType, targetId: action.targetType ? result?.id || null : null } });
+    return { type: proposal.type, targetType: action.targetType, result };
+  });
+  // Email goes out only after the change is saved; its outcome is reported, not rolled back.
+  if (typeof completed.result?.afterCommit === 'function') {
+    const { afterCommit, ...rest } = completed.result;
+    completed.result = { ...rest, ...(await afterCommit().catch(() => ({ emailError: 'The email could not be delivered.' }))) };
+  }
+  return completed;
+}
+
 router.post('/confirm-action', assistantLimiter, asyncHandler(async (req, res) => {
   const proposalId = String(req.body?.proposalId || '');
   if (!proposalId) return res.status(400).json({ error: 'A valid Assistant proposal is required.' });
   try {
-    const completed = await prisma.$transaction(async (tx) => {
-      const proposal = await tx.assistantProposal.findFirst({ where: { id: proposalId, accountId: req.membership.accountId, userId: req.session.userId, usedAt: null, expiresAt: { gt: new Date() } } });
-      if (!proposal) throw new Error('This Assistant proposal expired or was already used. Ask the Assistant to prepare it again.');
-      const action = ACTION_HANDLERS[proposal.type];
-      if (!action) throw new Error('Unknown action type.');
-      const permissions = effectivePermissions(req.membership);
-      const needed = action.permissionFrom ? action.permissionFrom(proposal.fields) || 'manageSettings' : action.requirePermission;
-      if (action.requireContribute && !canContribute(req.membership)) throw Object.assign(new Error('Not authorized.'), { status: 403 });
-      if (needed && ![needed].flat().every((permission) => permissions[permission])) throw Object.assign(new Error('Not authorized.'), { status: 403 });
-      if (LEGAL_ACK_TYPES.has(proposal.type) && req.body?.acknowledged !== true) throw Object.assign(new Error(LEGAL_ACK_MESSAGE), { status: 400 });
-      const fields = { ...proposal.fields };
-      if (proposal.type === 'add_client' && req.body?.clientChoice && req.body.clientChoice !== 'new') {
-        const allowedIds = Array.isArray(proposal.candidates) ? proposal.candidates.map((candidate) => candidate.id) : [];
-        if (!allowedIds.includes(req.body.clientChoice)) throw new Error('Choose one of the clients shown in this proposal.');
-        fields.useExistingClientId = req.body.clientChoice;
-      }
-      const claimed = await tx.assistantProposal.updateMany({ where: { id: proposal.id, usedAt: null }, data: { usedAt: new Date() } });
-      if (claimed.count !== 1) throw new Error('This Assistant proposal was already used.');
-      const result = await action.handler(req, fields, tx);
-      if (action.targetType && result?.id) {
-        const model = action.targetType === 'booking' ? tx.booking : action.targetType === 'event' ? tx.event : null;
-        if (model) {
-          const persisted = await model.findFirst({ where: { id: result.id, accountId: req.membership.accountId }, select: { id: true } });
-          if (!persisted) throw new Error(`The ${action.targetType} could not be verified after saving. Please try again.`);
-        }
-      }
-      await tx.assistantAction.create({ data: { accountId: req.membership.accountId, userId: req.session.userId, type: proposal.type, description: LEGAL_ACK_TYPES.has(proposal.type) ? `${proposal.description} (acknowledged by the user in the app)` : proposal.description, targetType: action.targetType, targetId: action.targetType ? result?.id || null : null } });
-      return { type: proposal.type, targetType: action.targetType, result };
-    });
-    // Email goes out only after the change is saved; its outcome is reported, not rolled back.
-    if (typeof completed.result?.afterCommit === 'function') {
-      const { afterCommit, ...rest } = completed.result;
-      completed.result = { ...rest, ...(await afterCommit().catch(() => ({ emailError: 'The email could not be delivered.' }))) };
-    }
+    const completed = await confirmAssistantProposal(req, { proposalId, clientChoice: req.body?.clientChoice, acknowledged: req.body?.acknowledged === true });
     res.status(201).json(completed);
   } catch (err) {
     console.error('GigWorks Assistant /confirm-action failed:', err);

@@ -10,6 +10,8 @@ import { prisma } from './lib/prisma.js';
 import { withTouchThrottle } from './lib/touchThrottledStore.js';
 import authRouter from './routes/auth.js';
 import googleAuthRouter from './routes/googleAuth.js';
+import oauthConsentRouter from './mcp/oauthRoutes.js';
+import { mountMcp } from './mcp/mcpServer.js';
 import gmailRouter from './routes/gmail.js';
 import { startGmailSyncScheduler } from './lib/gmailSync.js';
 import teamRouter from './routes/team.js';
@@ -247,6 +249,8 @@ app.get('/api/ready', asyncHandler(async (req, res) => {
   }
   res.json({ ok: true, ...releaseInfo() });
 }));
+mountMcp(app);
+app.use('/api/oauth', oauthConsentRouter);
 app.use('/api/auth/google', googleAuthRouter);
 app.use('/api/gmail', gmailRouter);
 app.use('/api/auth', authRouter);

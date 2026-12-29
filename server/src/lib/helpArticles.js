@@ -713,6 +713,28 @@ export const HELP_CATEGORIES = [
         ],
       },
       {
+        id: "connect-ai-app",
+        title: "Use GigWorks from Claude, ChatGPT and other AI apps",
+        summary: "Connect an AI app once, then check your schedule, add a client or send a document from your phone.",
+        blocks: [
+          { type: 'p', text: "If you already use an AI app such as Claude or ChatGPT, you can add GigWorks to it as a connector. Then you can ask it things like \"What is on my schedule this week?\" or to add a new client by name, without opening GigWorks." },
+          { type: 'steps', items: [
+            "Open Settings → User Info and find \"Use GigWorks from your AI app.\" Click \"Copy address.\"",
+            "In your AI app, open its connector settings and choose to add a custom connector. Paste the address.",
+            "Your AI app sends you to GigWorks. Sign in if asked, check the app name, and click \"Allow.\"",
+            "Ask your AI app a question about your gigs.",
+          ] },
+          { type: 'h', text: "What it can and cannot do" },
+          { type: 'list', items: [
+            "It can look up your schedule, bookings, clients, invoices and more, using only what you are allowed to see in GigWorks.",
+            "It can prepare changes such as a new client, a reminder, a booking or a document to send. Nothing changes until you tell the AI app to go ahead.",
+            "Contracts are legal documents. Before one is sent you are asked to review it and confirm you did.",
+          ] },
+          { type: 'tip', text: "Add the AI app to your phone too, then you can use it while you are traveling to a gig." },
+          { type: 'note', text: "Your AI app may need a paid plan to add custom connectors. To stop an app from using GigWorks, click \"Disconnect\" next to it in Settings → User Info." },
+        ],
+      },
+      {
         id: "dashboard",
         title: "Your dashboard (Home)",
         summary: "What needs attention and what is coming up.",

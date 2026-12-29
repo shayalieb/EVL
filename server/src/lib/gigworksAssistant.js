@@ -393,6 +393,37 @@ export function assistantToolNamesForPermissions(permissions = {}, verticals) {
   }).map((tool) => tool.name);
 }
 
+// ---- The MCP surface (see server/src/mcp) ----
+// The same tools the in-app assistant uses, split into two kinds. Read tools look things up.
+// Propose tools change nothing: they return a summary and a proposal that only the confirm
+// step applies. Tools that save immediately, send email drafts, or browse the web are not
+// offered to outside apps.
+export function assistantMcpTools(permissions = {}, verticals) {
+  const allowed = new Set(assistantToolNamesForPermissions(permissions, verticals));
+  const usable = ALL_TOOLS.filter((tool) => allowed.has(tool.name)
+    && !assistantResourceToolNames.has(tool.name)
+    && !assistantAutoWriteNames.has(tool.name)
+    && !assistantEmailPermissions[tool.name]
+    && tool.name !== 'navigate_to'
+    && tool.type !== 'web_search_20250305');
+  return {
+    read: usable.filter((tool) => !TERMINAL_TOOLS.has(tool.name)),
+    propose: usable.filter((tool) => TERMINAL_TOOLS.has(tool.name)),
+  };
+}
+
+export const runAssistantReadTool = (name, input, accountId) => runTool(name, input || {}, accountId);
+
+export async function buildAssistantProposal(accountId, userId, name, input, permissions, verticals) {
+  const context = { accountId, userId, permissions, verticals, foundUrls: new Set() };
+  try {
+    return await buildPendingAction(accountId, name, input || {}, context);
+  } catch (error) {
+    if (['AssistantDocumentError', 'AssistantSendError', 'AssistantEmailDraftError'].includes(error.name)) throw Object.assign(new Error(error.message), { expected: true });
+    throw error;
+  }
+}
+
 async function runTool(name, input, accountId) {
   const today = new Date().toISOString().slice(0, 10);
   const nowISO = new Date().toISOString();

@@ -83,6 +83,7 @@ model Account {
   assistantActions          AssistantAction[]
   assistantMessages         AssistantMessage[]
   assistantUsage            AssistantUsage[]
+  oauthTokens               OAuthToken[]
   assistantProposals        AssistantProposal[]
   assistantTrainingProgress AssistantTrainingProgress[]
   emailDomain               EmailDomain?
@@ -2587,4 +2588,59 @@ model GmailConnection {
   lastSyncedAt          DateTime?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
+}
+
+// ---- Connected apps (Claude, ChatGPT and other AI apps using the GigWorks MCP server) ----
+// Public clients only (PKCE); no client secrets are stored. Tokens are stored as SHA-256
+// hashes, so a database leak does not expose a usable token.
+model OAuthClient {
+  id        String   @id // the client_id
+  metadata  Json
+  createdAt DateTime @default(now())
+
+  authRequests OAuthAuthRequest[]
+  tokens       OAuthToken[]
+}
+
+// A sign-in waiting for the person to approve it on the GigWorks consent screen.
+model OAuthAuthRequest {
+  id            String      @id @default(uuid())
+  clientId      String
+  client        OAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  redirectUri   String
+  codeChallenge String
+  state         String?
+  scopes        String[]
+  resource      String?
+  expiresAt     DateTime
+  createdAt     DateTime    @default(now())
+
+  @@index([expiresAt])
+}
+
+// An authorization code, access token or refresh token. `familyId` ties the three
+// together so disconnecting an app revokes all of them.
+model OAuthToken {
+  id            String      @id @default(cuid())
+  tokenHash     String      @unique
+  kind          String // 'code' | 'access' | 'refresh'
+  clientId      String
+  client        OAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  userId        String
+  accountId     String
+  account       Account     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  scopes        String[]
+  codeChallenge String?
+  redirectUri   String?
+  resource      String?
+  familyId      String
+  expiresAt     DateTime
+  usedAt        DateTime?
+  revokedAt     DateTime?
+  lastUsedAt    DateTime?
+  createdAt     DateTime    @default(now())
+
+  @@index([userId, kind])
+  @@index([familyId])
+  @@index([expiresAt])
 }
