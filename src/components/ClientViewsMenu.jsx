@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import useConfirm from './ui/useConfirm';
 import { PRESET_CLIENT_VIEWS, createClientView, deleteClientView, listClientViews } from '../lib/clients';
 
 // Pick a ready-made or saved set of filters, or save the current ones.
@@ -20,9 +21,12 @@ export default function ClientViewsMenu({ filters, hasFilters, canEdit, onApply 
     } catch (err) { setError(err.message); }
   }
 
-  async function remove(view) {
+  const [askConfirm, confirmDialog] = useConfirm();
+  async function doRemove(view) {
     try { await deleteClientView(view.id); load(); } catch (err) { setError(err.message); }
   }
+
+  const remove = (view) => askConfirm({ title: `Delete the view "${view.name}"?`, description: 'This only removes the saved filter. Your clients are not affected.', confirmLabel: 'Delete view', onConfirm: () => doRemove(view) });
 
   function apply(event) {
     const id = event.target.value;
@@ -33,6 +37,7 @@ export default function ClientViewsMenu({ filters, hasFilters, canEdit, onApply 
 
   return (
     <div className="flex flex-wrap items-center gap-2">
+      {confirmDialog}
       <select defaultValue="" onChange={apply} aria-label="Views" data-testid="clients-views-select" className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600">
         <option value="" disabled>Views…</option>
         <optgroup label="Ready-made">

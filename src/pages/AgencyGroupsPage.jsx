@@ -5,6 +5,7 @@ import { useToast } from '../components/ui/Toast';
 import { resizeImageToDataUrl } from '../lib/resizeImage';
 import { useAuth } from '../context/AuthContext';
 import Modal from '../components/ui/Modal';
+import { SkeletonTable } from '../components/ui/Skeleton';
 
 const empty = { name: '', description: '', logo: '', active: true, stationery: { businessName: '', address: '', addressLine1: '', addressLine2: '', city: '', state: '', postalCode: '', country: '', phone: '', email: '', accentColor: '#6366f1', documentLayout: 'classic', footer: '' } };
 const inputClass = 'w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';
@@ -13,6 +14,7 @@ const PAGE_SIZE = 9;
 
 export default function AgencyGroupsPage() {
   const [groups, setGroups] = useState([]);
+  const [loaded, setLoaded] = useState(false);
   const [groupView, setGroupView] = useState('active');
   const [search, setSearch] = useState('');
   const [attention, setAttention] = useState('all');
@@ -32,7 +34,7 @@ export default function AgencyGroupsPage() {
   useEffect(() => {
     if (!isAgency) return undefined;
     let cancelled = false;
-    listAgencyGroups().then((rows) => { if (!cancelled) setGroups(rows); }).catch((error) => { if (!cancelled) showToast(error.message, 'error'); });
+    listAgencyGroups().then((rows) => { if (!cancelled) setGroups(rows); }).catch((error) => { if (!cancelled) showToast(error.message, 'error'); }).finally(() => { if (!cancelled) setLoaded(true); });
     return () => { cancelled = true; };
   }, [isAgency]); // eslint-disable-line react-hooks/exhaustive-deps
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
@@ -106,6 +108,7 @@ export default function AgencyGroupsPage() {
   useEffect(() => { setPage(1); }, [attention, groupView, search, sort]);
   useEffect(() => { if (page > pageCount) setPage(pageCount); }, [page, pageCount]);
   if (!isAgency) return <AgencyPlanNotice canChangePlan={role === 'owner' || role === 'admin'} />;
+  if (!loaded) return <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8" data-testid="agency-groups-loading" aria-busy="true"><SkeletonTable rows={5} /></div>;
   return <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-7">
     <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-wide text-indigo-600">Agency workspace</p><h1 className="text-3xl font-bold text-slate-900">Managed Groups</h1><p className="text-slate-500 mt-1">Each group has its own workflow identity and stationery. Agency contacts, contractors, venues, catalogs, and searches stay shared.</p></div><button type="button" onClick={openNew} data-testid="agency-groups-add-button" className="min-h-11 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">+ Add group</button></div>
     <div className="grid sm:grid-cols-3 gap-4"><Metric label="Managed groups" value={groups.filter((g) => g.active).length} /><Metric label="Active bookings" value={totals.bookings} /><Metric label="Upcoming events" value={totals.events} /></div>

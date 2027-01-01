@@ -11,6 +11,7 @@ import StagePlotChannelList from '../components/StagePlotChannelList';
 import StagePlotBacklineList from '../components/StagePlotBacklineList';
 import StagePlotReadiness from '../components/StagePlotReadiness';
 import { useToast } from '../components/ui/Toast';
+import useConfirm from '../components/ui/useConfirm';
 
 const inputClass = 'px-2 py-1 rounded-lg border border-slate-300 text-lg font-bold text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';
 
@@ -99,6 +100,11 @@ export default function StagePlotLibraryEditorPage() {
     if (await flushActivePage()) navigate('/stage-plot-library');
   }
 
+  const [askConfirm, confirmDialog] = useConfirm();
+  function confirmDeletePage(pageId) {
+    askConfirm({ title: 'Delete this page?', description: 'Its drawing and the channels placed on it are removed from this template.', confirmLabel: 'Delete page', onConfirm: () => handleDeletePage(pageId) });
+  }
+
   async function handleDeletePage(pageId) {
     if (!item || item.pages.length <= 1) return;
     if (pageId === activePageId) {
@@ -154,6 +160,7 @@ export default function StagePlotLibraryEditorPage() {
 
   return (
     <div className="p-6 w-full">
+      {confirmDialog}
       <div className="flex items-center justify-between mb-4">
         <div>
           <Link to="/stage-plot-library" onClick={handleBack} className="text-xs font-semibold text-slate-400 hover:text-slate-600">&larr; Back to Stage Plot Library</Link>
@@ -201,7 +208,7 @@ export default function StagePlotLibraryEditorPage() {
         {sortedPages.length > 1 && activePage && (
           <button
             type="button"
-            onClick={() => handleDeletePage(activePage.id)}
+            onClick={() => confirmDeletePage(activePage.id)}
             data-testid="stageplot-delete-page-button"
             className="ml-auto px-3 py-2 text-xs font-semibold text-red-500"
           >
